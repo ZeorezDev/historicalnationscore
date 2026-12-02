@@ -1,5 +1,26 @@
 # Sürüm geçmişi
 
+## 12.2.0 - International Spawn & Travel
+
+- Belediye ve ulusal spawn noktaları için ayrı ziyaretçi izinleri ve para birimine bağlı ücretler eklendi.
+- Ücretli seyahat teklifleri sunucuda tekrar doğrulanır. Gelir şehir bankasına veya devlet hazinesine aktarılır.
+- Siyasi harita ve yönetim paneli ziyaretçi erişimini gösterir. Savaş, işgal, çatışma ve tehlikeli hedef denetimleri tüm seyahat yollarında uygulanır.
+
+## 12.1.0 - Realistic Voting & Ballot Box
+
+- Normal oyuncu oyunu yalnızca fiziksel sandığa teslim ederek kaydeder. Ulusal, yerel ve parti içi seçimler mevcut seçmen listesi ve sayım mekanizmasını kullanır.
+- Blockbench ile modellikleri hazırlanan ceviz masa, kilitli sandık ve katlanmış pusula eklendi. Kâğıt pusula aday portreleri, parti sütunları ve sesli EVET mührü içerir.
+- Bekleyen oy tercihi sunucuda kalır. Yeniden düzenlenen pusula eski kimliği geçersizleştirir. Sandık teslimi ve sandığın yerel toplamı aynı kurtarma kaydına yazılır.
+- Sandık sesi ve dokular proje için üretildi. Sağlanan örnek ses yerel test paketinde kullanılabilir.
+
+## 12.0.0 - Ideology, Political Parties & Elections
+
+- Dokuz ideoloji, altı yönetim biçimi, ülkeye bağlı siyasi partiler ve sunucu saatine göre seçim takvimi eklendi.
+- Ulusal seçim sonucu HNC yürütme yetkisini devreder. Anayasal monarşide hükümdar ve hükümet başkanı ayrı tutulur. İsteğe bağlı belediye seçimlerinde mevcut arazi devir kuralları uygulanır.
+- Gizli oy, seçmen listesi, ikinci tur, seçim geçmişi, idari denetim, haleflik ve onaylı reform işlemleri eklendi.
+- Yönetim paneli ve siyasi harita seçim bilgilerini gösterir. Eski dünyalarda siyasi yapılandırma isteğe bağlıdır.
+- Oy onayından önce ayrı bir disk kaydı oluşturulur. Yeniden başlatmada yalnızca eşleşen seçim kimliğinin kaydı uygulanır.
+
 ## 11.0.0 — Flag War & Territorial Conquest Update
 
 - Devletler arası resmî savaş ilanı (`/war declare <devlet>`), varsayılan **24 saatlik** hazırlık süresi (`preparationHours`), **48 saatlik** savaş sonrası ateşkes (`truceHours`), karşılıklı ittifaklar (`/nation ally <devlet>`, `/nation unally <devlet>`) ve müttefiklerin savaşa katılımı (`/war join <devlet>`) eklendi.

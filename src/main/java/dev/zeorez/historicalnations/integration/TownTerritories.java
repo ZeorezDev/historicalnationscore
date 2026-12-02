@@ -6,6 +6,7 @@ import com.mojang.logging.LogUtils;
 import dev.zeorez.historicalnations.TerritoryConfig;
 import dev.zeorez.historicalnations.api.Nation;
 import dev.zeorez.historicalnations.api.Town;
+import dev.zeorez.historicalnations.core.Travel;
 import dev.zeorez.historicalnations.core.GoldCosts;
 import dev.zeorez.historicalnations.core.SpawnPoint;
 import dev.zeorez.historicalnations.core.Territory;
@@ -393,37 +394,17 @@ public final class TownTerritories {
         }
     }
 
-    public void teleportToTownSpawn(ServerPlayer player, Town targetTown, boolean adminBypass) throws CommandSyntaxException {
-        boolean sameTown = data.getPlayerTown(player.getUUID()).map(t -> t.id().equals(targetTown.id())).orElse(false);
-        boolean sameNation = !sameTown && data.getTownNation(targetTown.id())
-                .map(n -> data.isPlayerCitizenOfNation(player.getUUID(), n.id()))
-                .orElse(false);
-        if (!sameTown && !sameNation && !adminBypass) {
-            throw error("spawn_restricted");
-        }
-        SpawnPoint sp = data.townSpawn(targetTown.id());
-        if (sp == null) throw error("no_spawn");
-        Territory link = verified(sp.chunkLocation());
-        if (link == null || !link.town().equals(targetTown.id())) {
-            throw error("spawn_invalid");
-        }
-        safeTeleport(player, sp);
+    public void teleportToTownSpawn(ServerPlayer player,Town town,boolean admin) throws CommandSyntaxException {
+        Travel.request(player,new Travel.Target(false,town.id()));
     }
-
-    public void teleportToNationSpawn(ServerPlayer player, Nation targetNation, boolean adminBypass) throws CommandSyntaxException {
-        if (!data.isPlayerCitizenOfNation(player.getUUID(), targetNation.id()) && !adminBypass) {
-            throw error("spawn_restricted");
-        }
-        SpawnPoint sp = data.nationSpawn(targetNation.id());
-        if (sp == null) {
-            sp = data.townSpawn(targetNation.capitalTown());
-        }
-        if (sp == null) throw error("no_spawn");
-        Territory link = verified(sp.chunkLocation());
-        if (link == null || !data.getTownNation(link.town()).map(n -> n.id().equals(targetNation.id())).orElse(false)) {
-            throw error("spawn_invalid");
-        }
-        safeTeleport(player, sp);
+    public void teleportToNationSpawn(ServerPlayer player,Nation nation,boolean admin) throws CommandSyntaxException {
+        Travel.request(player,new Travel.Target(true,nation.id()));
+    }
+    public void validateDestination(ServerPlayer p,Travel.Target target,SpawnPoint sp) throws CommandSyntaxException {
+        var link=verified(sp.chunkLocation());
+        if(link==null || !(target.national()?data.getTownNation(link.town()).map(n->n.id().equals(target.id())).orElse(false)
+                : link.town().equals(target.id()))) throw error("spawn_invalid");
+        safeLevel(p,sp);
     }
 
     private void validateStandingSpot(ServerPlayer player) throws CommandSyntaxException {
@@ -439,7 +420,7 @@ public final class TownTerritories {
         }
     }
 
-    private void safeTeleport(ServerPlayer player, SpawnPoint sp) throws CommandSyntaxException {
+    private ServerLevel safeLevel(ServerPlayer player, SpawnPoint sp) throws CommandSyntaxException {
         if (!player.isAlive() || player.isSpectator()) throw error("invalid_actor");
         ServerLevel targetLevel = server.getLevel(ResourceKey.create(Registries.DIMENSION, sp.dimension()));
         if (targetLevel == null) throw error("spawn_invalid");
@@ -451,6 +432,23 @@ public final class TownTerritories {
         if (isHazardous(targetLevel, feet, head)) {
             throw error("spawn_obstructed");
         }
+        var bounds=dev.zeorez.historicalnations.map.WorldBoundsEnforcer.bounds(server);
+        var body=player.getDimensions(net.minecraft.world.entity.Pose.STANDING).makeBoundingBox(sp.x(),sp.y(),sp.z());
+        if ((bounds.enforce() && bounds.dimension().equals(sp.dimension()) && bounds.isOutside(sp.x(),sp.z()))
+                || !targetLevel.getWorldBorder().isWithinBounds(body) || !targetLevel.noCollision(player,body)
+                || !targetLevel.getBlockCollisions(player,body.move(0,-0.06,0)).iterator().hasNext()
+                || net.minecraft.core.BlockPos.betweenClosedStream(body.inflate(0,0.05,0)).anyMatch(pos -> {
+                    var state=targetLevel.getBlockState(pos);
+                    return state.is(net.minecraft.tags.BlockTags.FIRE) || state.is(net.minecraft.world.level.block.Blocks.CACTUS)
+                        || state.is(net.minecraft.world.level.block.Blocks.MAGMA_BLOCK) || state.is(net.minecraft.world.level.block.Blocks.CAMPFIRE)
+                        || state.is(net.minecraft.world.level.block.Blocks.SOUL_CAMPFIRE) || state.is(net.minecraft.world.level.block.Blocks.POWDER_SNOW)
+                        || state.getFluidState().is(FluidTags.LAVA);
+                })) throw error("spawn_obstructed");
+        return targetLevel;
+    }
+
+    public void finishTravel(ServerPlayer player,SpawnPoint sp) throws CommandSyntaxException {
+        ServerLevel targetLevel=safeLevel(player,sp);
         if (player.isPassenger()) {
             player.stopRiding();
         }
@@ -463,6 +461,7 @@ public final class TownTerritories {
             }
         } else {
             player.teleportTo(targetLevel, sp.x(), sp.y(), sp.z(), sp.yaw(), sp.pitch());
+            if(player.serverLevel()!=targetLevel || player.distanceToSqr(sp.x(),sp.y(),sp.z())>0.01) throw error("spawn_invalid");
         }
     }
 

@@ -113,8 +113,11 @@ public final class MapModels {
             int townCount,
             int population,
             int claimCount,
-            String currencyCode
+            String currencyCode, String ideology, boolean electionActive
     ) {
+        public NationSummary(UUID id,String name,UUID capitalTownId,String leaderName,int colorRgb,int townCount,int population,int claimCount,String currencyCode) {
+            this(id,name,capitalTownId,leaderName,colorRgb,townCount,population,claimCount,currencyCode,"",false);
+        }
         public void write(FriendlyByteBuf b) {
             b.writeUUID(id);
             b.writeUtf(name, 64);
@@ -125,6 +128,7 @@ public final class MapModels {
             b.writeVarInt(population);
             b.writeVarInt(claimCount);
             b.writeUtf(currencyCode, 16);
+            b.writeUtf(ideology,32); b.writeBoolean(electionActive);
         }
 
         public static NationSummary read(FriendlyByteBuf b) {
@@ -137,7 +141,7 @@ public final class MapModels {
                     b.readVarInt(),
                     b.readVarInt(),
                     b.readVarInt(),
-                    b.readUtf(16)
+                    b.readUtf(16), b.readUtf(32), b.readBoolean()
             );
         }
     }

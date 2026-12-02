@@ -5,7 +5,7 @@ plugins {
 }
 
 group = 'dev.zeorez.historicalnations'
-version = '11.0.0'
+version = '12.2.0'
 java.toolchain.languageVersion = JavaLanguageVersion.of(17)
 
 sourceSets {
@@ -27,7 +27,10 @@ minecraft {
             def testPlayer = project.findProperty('hnTestClient')
             if (testPlayer) {
                 if (!(testPlayer in ['HnNetA', 'HnNetB'])) throw new GradleException('Use HnNetA or HnNetB')
-                if (project.hasProperty('hnCityWidgetTest')) {
+                if (project.hasProperty('hnElectionWidgetTest')) {
+                    workingDirectory project.file("build/election-widget-client")
+                    property 'hn.test.electionWidgets', 'true'
+                } else if (project.hasProperty('hnCityWidgetTest')) {
                     workingDirectory project.file("build/city-widget-client")
                     property 'hn.test.cityWidgets', 'true'
                 } else {

@@ -18,6 +18,8 @@ public final class WorldRegistry extends SavedData implements HistoricalNationsA
             new dev.zeorez.historicalnations.property.PropertyBook(this);
     public final dev.zeorez.historicalnations.war.WarBook wars =
             new dev.zeorez.historicalnations.war.WarBook(this);
+    public final Politics politics = new Politics(this);
+    public UUID leader(Nation nation) { return politics.executive(nation); }
     PoliticalPanel.Counts directoryCounts;
     final Map<UUID, List<CityEvaluation>> evaluations = new HashMap<>();
 
@@ -45,6 +47,7 @@ public final class WorldRegistry extends SavedData implements HistoricalNationsA
         mapDirty = true;
         super.setDirty();
     }
+    void politicalDataChanged() { super.setDirty(); }
     public UUID mapId() { return mapId; }
     public boolean consumeMapDirty() {
         if (!mapDirty) return false;
@@ -58,6 +61,7 @@ public final class WorldRegistry extends SavedData implements HistoricalNationsA
     final Map<UUID, Town> towns = new LinkedHashMap<>();
     final Map<UUID, Nation> nations = new LinkedHashMap<>();
     final Map<UUID, Integer> nationColors = new HashMap<>();
+    final Map<Travel.Target, Travel.Policy> travelPolicies = new HashMap<>();
     final Map<UUID, SpawnPoint> townSpawns = new HashMap<>();
     final Map<UUID, SpawnPoint> nationSpawns = new HashMap<>();
     final Map<UUID, UUID> deputies = new HashMap<>();
@@ -139,8 +143,7 @@ public final class WorldRegistry extends SavedData implements HistoricalNationsA
         return getPlayerTown(player).map(t -> t.mayor().equals(player)).orElse(false);
     }
     public boolean isNationLeader(UUID player) {
-        return getPlayerNation(player).flatMap(n -> getTownById(n.capitalTown()))
-                .map(capital -> capital.mayor().equals(player)).orElse(false);
+        return getPlayerNation(player).map(n -> player.equals(leader(n))).orElse(false);
     }
     public boolean isPlayerCitizenOfNation(UUID player, UUID nation) {
         return getPlayerNation(player).map(n -> n.id().equals(nation)).orElse(false);
@@ -195,6 +198,7 @@ public final class WorldRegistry extends SavedData implements HistoricalNationsA
         String clean = checkCreateTown(actor, name);
         Town town = new Town(UUID.randomUUID(), clean, actor);
         towns.put(town.id(), town);
+        travelPolicies.put(new Travel.Target(false,town.id()),Travel.initial(false));
         joinTown(actor, town);
         return town;
     }
@@ -205,6 +209,7 @@ public final class WorldRegistry extends SavedData implements HistoricalNationsA
         require(!territories.containsKey(location), "land_occupied");
         Town town = new Town(townId, clean, actor);
         towns.put(town.id(), town);
+        travelPolicies.put(new Travel.Target(false,town.id()),Travel.initial(false));
         joinTown(actor, town);
         territories.put(location, territory);
         properties.add(location);
@@ -213,6 +218,8 @@ public final class WorldRegistry extends SavedData implements HistoricalNationsA
     }
     private void joinTown(UUID player, Town town) {
         playerTowns.put(player, town.id());
+        politics.joined(player);
+        Politics.child(politics.root,"townJoined").putLong(player.toString(),System.currentTimeMillis());
         townInvites.removeIf(i -> i.recipient().equals(player));
         setDirty();
     }
@@ -290,8 +297,11 @@ public final class WorldRegistry extends SavedData implements HistoricalNationsA
     public void leaveTown(UUID actor) {
         Town town = home(actor);
         require(!town.mayor().equals(actor), "transfer_first");
+        require(!wars.isTownInOngoingWar(town.id()), "in_active_war");
         deputies.remove(town.id(), actor);
         properties.depart(actor);
+        politics.leftTown(actor,town.id());
+        politics.departed(actor,townNations.get(town.id()));
         playerTowns.remove(actor);
         setDirty();
     }
@@ -311,7 +321,11 @@ public final class WorldRegistry extends SavedData implements HistoricalNationsA
         townSpawns.remove(town.id());
         properties.disband(town.id());
         wars.onTownDisbanded(town.id());
+        members(town.id()).forEach(p -> politics.departed(p,townNations.get(town.id())));
+        politics.root.getCompound("municipal").remove(town.id().toString());
+        politics.root.getCompound("stations").remove(town.id().toString());
         towns.remove(town.id());
+        travelPolicies.remove(new Travel.Target(false,town.id()));
         evaluations.remove(town.id());
         members(town.id()).forEach(properties::depart);
         playerTowns.values().removeIf(town.id()::equals);
@@ -324,6 +338,7 @@ public final class WorldRegistry extends SavedData implements HistoricalNationsA
     public String checkCreateNation(UUID actor, String name) {
         Town town = mayorTown(actor);
         require(!townNations.containsKey(town.id()), "already_in_nation");
+        require(!wars.isTownInOngoingWar(town.id()), "in_active_war");
         String clean = cleanName(name);
         require(findNation(clean).isEmpty(), "name_taken");
         ledger.available();
@@ -336,6 +351,7 @@ public final class WorldRegistry extends SavedData implements HistoricalNationsA
         UUID id = UUID.randomUUID();
         Nation nation = new Nation(id, clean, town.id());
         nations.put(nation.id(), nation);
+        travelPolicies.put(new Travel.Target(true,nation.id()),Travel.initial(true));
         nationColors.put(nation.id(), NationPalette.pickDistinct(nationColors.values(), nation.id()));
         ledger.market.bank(nation.id());
         joinNation(town, nation);
@@ -385,6 +401,7 @@ public final class WorldRegistry extends SavedData implements HistoricalNationsA
     }
     private void joinNation(Town town, Nation nation) {
         townNations.put(town.id(), nation.id());
+        members(town.id()).forEach(politics::joined);
         nationInvites.removeIf(i -> i.recipient().equals(town.id()));
         setDirty();
     }
@@ -415,6 +432,7 @@ public final class WorldRegistry extends SavedData implements HistoricalNationsA
         Nation nation = country(actor);
         require(!wars.isNationInOngoingWar(nation.id()), "in_active_war");
         requireNonCapital(town);
+        members(town.id()).forEach(p -> politics.departed(p,nation.id()));
         townNations.remove(town.id());
         setDirty();
     }
@@ -425,7 +443,9 @@ public final class WorldRegistry extends SavedData implements HistoricalNationsA
         ledger.close(Ledger.Account.nation(nation.id()), actor);
         trade.disband(nation.id());
         wars.onNationDisbanded(nation.id());
+        politics.root.getCompound("offices").remove(nation.id().toString());
         nations.remove(nation.id());
+        travelPolicies.remove(new Travel.Target(true,nation.id()));
         nationColors.remove(nation.id());
         nationSpawns.remove(nation.id());
         townNations.values().removeIf(nation.id()::equals);

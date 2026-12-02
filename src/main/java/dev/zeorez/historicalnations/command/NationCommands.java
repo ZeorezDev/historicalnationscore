@@ -24,6 +24,7 @@ import dev.zeorez.historicalnations.map.MapCalibration;
 import dev.zeorez.historicalnations.map.MapModels.FocusKind;
 import dev.zeorez.historicalnations.map.MapNetwork;
 import dev.zeorez.historicalnations.map.NationPalette;
+import dev.zeorez.historicalnations.core.Travel;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.arguments.GameProfileArgument;
 import net.minecraft.network.chat.Component;
@@ -139,12 +140,10 @@ public final class NationCommands {
         }));
         town.then(named("spawn", (c, name) -> {
             Town target = c.data.namedTown(name);
-            c.land().teleportToTownSpawn(c.player, target, c.command.getSource().hasPermission(2));
-            return msg("town_spawned", target.name());
+            return Travel.request(c.player,new Travel.Target(false,target.id())) ? msg("town_spawned", target.name()) : null;
         }).executes(run(c -> {
             Town home = c.data.home(c.id());
-            c.land().teleportToTownSpawn(c.player, home, c.command.getSource().hasPermission(2));
-            return msg("town_spawned", home.name());
+            return Travel.request(c.player,new Travel.Target(false,home.id())) ? msg("town_spawned", home.name()) : null;
         })));
         Action setTownSpawnAction = c -> {
             var sp = c.land().setTownSpawn(c.player);
@@ -153,6 +152,7 @@ public final class NationCommands {
         };
         town.then(literal("setspawn").executes(run(setTownSpawnAction)));
         town.then(literal("set").then(literal("spawn").executes(run(setTownSpawnAction))));
+        town.then(travelControls(false));
         dispatcher.register(town);
 
         var nation = literal("nation");
@@ -192,12 +192,10 @@ public final class NationCommands {
         }));
         nation.then(named("spawn", (c, name) -> {
             Nation target = c.data.namedNation(name);
-            c.land().teleportToNationSpawn(c.player, target, c.command.getSource().hasPermission(2));
-            return msg("nation_spawned", target.name());
+            return Travel.request(c.player,new Travel.Target(true,target.id())) ? msg("nation_spawned", target.name()) : null;
         }).executes(run(c -> {
             Nation country = c.data.country(c.id());
-            c.land().teleportToNationSpawn(c.player, country, c.command.getSource().hasPermission(2));
-            return msg("nation_spawned", country.name());
+            return Travel.request(c.player,new Travel.Target(true,country.id())) ? msg("nation_spawned", country.name()) : null;
         })));
         Action setNationSpawnAction = c -> {
             var sp = c.land().setNationSpawn(c.player);
@@ -209,7 +207,7 @@ public final class NationCommands {
         nation.then(named("ally", (c, name) -> {
             Nation target = c.data.namedNation(name);
             boolean formed = c.data.allyNation(c.id(), target);
-            UUID targetLeader = c.data.getTownById(target.capitalTown()).map(Town::mayor).orElse(null);
+            UUID targetLeader = c.data.leader(target);
             Nation own = c.data.country(c.id());
             if (formed) {
                 if (targetLeader != null) c.notifyPlayer(targetLeader, msg("alliance_formed", own.name()));
@@ -223,11 +221,45 @@ public final class NationCommands {
             Nation target = c.data.namedNation(name);
             Nation own = c.data.country(c.id());
             c.data.unallyNation(c.id(), target);
-            UUID targetLeader = c.data.getTownById(target.capitalTown()).map(Town::mayor).orElse(null);
+            UUID targetLeader = c.data.leader(target);
             if (targetLeader != null) c.notifyPlayer(targetLeader, msg("alliance_broken", own.name()));
             return msg("alliance_broken", target.name());
         }));
+        nation.then(travelControls(true));
         dispatcher.register(nation);
+    }
+
+    private static LiteralArgumentBuilder<CommandSourceStack> travelControls(boolean national) {
+        var price=argument("amount",com.mojang.brigadier.arguments.LongArgumentType.longArg(0))
+                .executes(run(c->travelSetting(c,national,false,null)))
+                .then(argument("currency",StringArgumentType.word()).executes(run(c->travelSetting(c,national,false,StringArgumentType.getString(c.command,"currency")))));
+        var configure=literal("configure").then(argument("subject",net.minecraft.commands.arguments.UuidArgument.uuid())
+            .then(argument("revision",com.mojang.brigadier.arguments.LongArgumentType.longArg(0))
+            .then(argument("public",com.mojang.brigadier.arguments.BoolArgumentType.bool())
+            .then(argument("fee",com.mojang.brigadier.arguments.LongArgumentType.longArg(0))
+            .then(argument("code",StringArgumentType.word()).executes(run(c->{
+                UUID target=national?c.data.country(c.id()).id():c.data.home(c.id()).id();
+                if(!target.equals(net.minecraft.commands.arguments.UuidArgument.getUuid(c.command,"subject")))throw new RuleViolation("travel_changed");
+                dev.zeorez.historicalnations.core.Travel.settings(c.player,national,com.mojang.brigadier.arguments.BoolArgumentType.getBool(c.command,"public"),
+                    com.mojang.brigadier.arguments.LongArgumentType.getLong(c.command,"fee"),StringArgumentType.getString(c.command,"code"),
+                    com.mojang.brigadier.arguments.LongArgumentType.getLong(c.command,"revision"));
+                return msg("updated");
+            })))))));
+        var visit=literal("visit").then(argument("destination",net.minecraft.commands.arguments.UuidArgument.uuid()).executes(run(c->{
+            UUID id=net.minecraft.commands.arguments.UuidArgument.getUuid(c.command,"destination");
+            return Travel.request(c.player,new Travel.Target(national,id))?msg("travel_arrived"):null;
+        })));
+        return literal("spawn").then(visit).then(configure).then(literal("price").then(price))
+                .then(literal("toggle").executes(run(c->travelSetting(c,national,true,null))))
+                .then(literal("confirm").then(argument("ticket",net.minecraft.commands.arguments.UuidArgument.uuid()).executes(run(c->{
+                    dev.zeorez.historicalnations.core.Travel.confirm(c.player,net.minecraft.commands.arguments.UuidArgument.getUuid(c.command,"ticket"));
+                    return msg("travel_arrived");
+                }))));
+    }
+    private static Component travelSetting(Context c,boolean national,boolean toggle,String currency) {
+        var p=dev.zeorez.historicalnations.core.Travel.settings(c.player,national,null,toggle?null:
+                com.mojang.brigadier.arguments.LongArgumentType.getLong(c.command,"amount"),currency,null);
+        return Component.literal((national?"National":"Town")+" spawn: "+(p.open()?"PUBLIC":"PRIVATE")+" · "+p.price()+" "+p.currency());
     }
 
     private static int startRenderCmd(CommandSourceStack source, int radius) {
@@ -338,7 +370,7 @@ public final class NationCommands {
         Component nationInfo(Nation nation) {
             if (PanelNetwork.open(player, View.NATION, nation.id())) return null;
             Town capital = data.getTownById(nation.capitalTown()).orElseThrow();
-            return msg("nation_info", nation.name(), capital.name(), playerName(capital.mayor()), data.getNationTowns(nation.id()).size());
+            return msg("nation_info", nation.name(), capital.name(), playerName(data.leader(nation)), data.getNationTowns(nation.id()).size());
         }
         Component claimStatus() {
             var dimension = player.serverLevel().dimension().location();

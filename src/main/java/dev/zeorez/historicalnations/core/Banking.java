@@ -64,6 +64,18 @@ public final class Banking implements EconomyApi {
         String code = currency(currency);
         data().ledger.post(source.in(code), Account.player(id).in(code), amount, id.toString(), "withdrawal");
     }
+    @FunctionalInterface interface Arrival { void run() throws com.mojang.brigadier.exceptions.CommandSyntaxException; }
+    void travelPayment(ServerPlayer p, Travel.Target target,long fee,String code,Arrival arrive)
+            throws com.mojang.brigadier.exceptions.CommandSyntaxException {
+        var wallet=Account.player(actor(p)).in(currency(code));
+        var treasury=(target.national()?Account.nation(target.id()):Account.town(target.id())).in(wallet.currency());
+        var ledger=data().ledger;
+        ledger.post(wallet,treasury,fee,p.getUUID().toString(),"visitor travel");
+        try { arrive.run(); }
+        catch (com.mojang.brigadier.exceptions.CommandSyntaxException | RuntimeException failure) {
+            ledger.post(treasury,wallet,fee,p.getUUID().toString(),"travel refund"); throw failure;
+        }
+    }
     public void paySale(ServerPlayer buyer, UUID town, UUID seller, long price, UUID property) { paySale(buyer, town, seller, price, property, REFERENCE); }
     public void paySale(ServerPlayer buyer, UUID town, UUID seller, long price, UUID property, String currency) {
         var id = actor(buyer);

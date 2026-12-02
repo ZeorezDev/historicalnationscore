@@ -42,11 +42,11 @@ public final class DailyFinance {
             var bank = Account.nation(nation.id());
             long tax = ledger.rate(bank, true);
             if (tax > 0) for (var town : data.getNationTowns(nation.id()))
-                collect(server, ledger, Account.town(town.id()).in(ledger.feeCurrency(bank,true)), bank.in(ledger.feeCurrency(bank,true)), tax, "nation tax", town.mayor(), data.towns.get(nation.capitalTown()).mayor());
+                collect(server, ledger, Account.town(town.id()).in(ledger.feeCurrency(bank,true)), bank.in(ledger.feeCurrency(bank,true)), tax, "nation tax", town.mayor(), data.leader(nation));
         }
         for (var town : data.towns()) upkeep(server, ledger, Account.town(town.id()), town.mayor());
         for (var nation : data.nations())
-            upkeep(server, ledger, Account.nation(nation.id()), data.towns.get(nation.capitalTown()).mayor());
+            upkeep(server, ledger, Account.nation(nation.id()), data.leader(nation));
     }
     private static void upkeep(MinecraftServer server, Ledger ledger, Account bank, UUID leader) {
         long amount = ledger.rate(bank, false);

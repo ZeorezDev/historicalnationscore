@@ -1,4 +1,12 @@
-# Historical Nations Core · v11.0.0
+# Historical Nations Core · v12.2.0
+
+## Uluslararası seyahat
+
+Belediye başkanı veya yardımcısı `/t spawn toggle` ile şehri, devlet lideri `/n spawn toggle` ile ulusal spawn noktasını yabancı ziyaretçilere açar. Varsayılan erişim kapalıdır. İki ayar birbirinden bağımsızdır. Yönetim ekranındaki **Spawn & visitor access** seçeneği aynı izinleri kullanır.
+
+- `/t spawn price 50 TRY` şehir bankasına, `/n spawn price 100 TRY` devlet hazinesine ziyaretçi ücreti belirler. Sıfır ücretsizdir. Para kodu verilmezse resmî para birimi, o da yoksa TRY kullanılır.
+- Bir şehre `/t spawn Berlin`, bir devlete `/n spawn Germany` ile veya siyasi harita ve bilgi dosyasından gidilir. Ücretli yolculuk için gösterilen tutarı bir dakika içinde onaylayın. Gerekiyorsa önce `/exchange convert <kaynak> <hedef> <miktar>` ile döviz alın.
+- Kendi ülkenizde seyahat ücretsizdir. Savaşın karşı cephesi ve düşman işgali hazırlık, aktif ve duraklatılmış savaş boyunca erişimi engeller. Hasar sonrası varsayılan bekleme 15 saniyedir. Sunucu ayarları `historical_nations-travel.toml` dosyasındadır.
 
 <img src="src/main/resources/historical_nations_logo.png" alt="Historical Nations Core amblemi" width="320">
 
@@ -24,7 +32,7 @@ OP 4 yöneticileri `/hnc admin cities` komutuyla şehir seçebilir veya siyasi h
 ## Kurulum ve derleme
 
 1. JDK 17 ile `JAVA_HOME` ayarlayın. Depo kökünde Windows için `.\gradlew.bat build`, Linux veya macOS için `./gradlew build` çalıştırın.
-2. Forge 47.4.28 sunucusuna ve istemcilere `build/libs/historical_nations-11.0.0.jar` ile `open-parties-and-claims-forge-1.20.1-0.33.0.jar` kurun. Yükseltmeden önce sunucuyu kapatıp dünyayı yedekleyin ve eski Historical Nations JAR’ını değiştirin. v0.2.0 dünyasındaki her doğrulanmış şehir chunk’ı, ilk yüklemede belediyeye ait bir residential plot alır.
+2. Forge 47.4.28 sunucusuna ve istemcilere `build/libs/historical_nations-12.2.0.jar` ile `open-parties-and-claims-forge-1.20.1-0.33.0.jar` kurun. Yükseltmeden önce sunucuyu kapatıp dünyayı yedekleyin ve eski Historical Nations JAR’ını değiştirin. v0.2.0 dünyasındaki her doğrulanmış şehir chunk’ı, ilk yüklemede belediyeye ait bir residential plot alır.
 3. Sunucuyu açın. Oyunda `/town list` ve `/town claimstatus` komutlarıyla kurulumu deneyin. Sohbet metinleri istemcinin dil ayarını izler.
 
 [Forge 1.20.1 indirmeleri](https://files.minecraftforge.net/net/minecraftforge/forge/index_1.20.1.html) · [Resmî OPAC 0.33.0 paketleri](https://chocolateminecraft.com/maven/xaero/pac/open-parties-and-claims-forge-1.20.1/0.33.0/)
@@ -47,13 +55,13 @@ Komutlar bir oyuncu adına çalışır. Şehir ve devlet adları 1–32 karakter
 | `/town unclaim` | Belediye başkanı bulunduğu şehir chunk'ını bırakır. |
 | `/town claims` | Kendi şehrinizin tüm boyutlardaki doğrulanmış chunk sayısını gösterir. |
 | `/town claiminfo` | Bulunduğunuz chunk'ın doğrulanmış şehir adını gösterir. Kişisel claim'lerde şehir alanı boştur. |
-| `/town spawn [ad]` | Kendi şehrinizin (veya aynı devletteki bir üye şehrin) spawn noktasına ışınlar. |
+| `/town spawn [ad]` | Kendi ülkenizdeki bir şehre veya yabancı ziyaretçilere açık bir şehre gider. |
 | `/town set spawn`, `/town setspawn` | Belediye başkanı bulunduğu doğrulanmış şehir chunk'ı içinde kasaba spawn noktasını ayarlar. |
 
 | Devlet komutu | Etki |
 | --- | --- |
 | `/nation create <ad>` | Bağımsız bir şehrin başkanı varsayılan 128 Altın Külçesi (2 stack) karşılığında devlet kurar. Kurucu şehir başkent olur. |
-| `/nation spawn [ad]` | Vatandaşları devletlerinin spawn noktasına ışınlar. |
+| `/nation spawn [ad]` | Kendi devletinize veya yabancı ziyaretçilere açık bir devletin spawn noktasına gider. |
 | `/nation set spawn`, `/nation setspawn` | Devlet lideri (başkent belediye başkanı) devlet sınırları içindeki doğrulanmış bir chunk'ta devlet spawn noktasını ayarlar. |
 | `/nation invite <şehir>` | Devlet lideri bağımsız bir şehri davet eder. |
 | `/nation accept <ad>`, `/nation deny <ad>` | Davet edilen şehrin belediye başkanı karar verir. |
@@ -61,6 +69,38 @@ Komutlar bir oyuncu adına çalışır. Şehir ve devlet adları 1–32 karakter
 | `/nation info [ad]`, `/nation list`, `/nation towns` | Devlet bilgilerini, tüm devletleri veya devletinizin üye şehirlerini gösterir. |
 | `/nation ally <devlet>`, `/nation unally <devlet>` | Karşılıklı ittifak teklif eder / kabul eder veya mevcut ittifakı sonlandırır. |
 | `/nation disband` | Devlet lideri devleti dağıtır (aktif savaşta değilse). Üye şehirler bağımsız olur ve vatandaşlarını korur. |
+
+## Fiziksel seçim noktaları (v12.1.0)
+
+Belediye başkanı veya seviye 3 yetkili, doğrulanmış şehir claim’inde bir `voting_booth` ve bir `ballot_box` yerleştirir. Başlangıç kotası her şehir için beş masa ve beş sandıktır. `pollingStationsPerTown` ile ayarlanır. Başkan `/politics stations` ile konumları görür. Her iki blok da üretilebilir. Masa için üst sıraya mürekkep kesesi ve kâğıt, orta sıraya üç tahta, alt sıranın kenarlarına çit koyun. Sandık için üst sıranın ortasına demir külçesi, ikinci sıraya tahta–sandık–tahta, son sıraya üç tahta koyun.
+
+1. Ulusal seçimde devletinizdeki, belediye seçiminde şehrinizdeki bir masaya gidin. Aynı anda iki seçim açıksa masadan birini seçin.
+2. Pusulada bir oy dairesini seçip mühürlemeyi onaylayın. Mühür seçim tercihini kilitler. Item yalnızca rastgele bir kimlik taşır.
+3. Mühürlü pusulayı elde tutup uygun sandığa sağ tıklayın. Sandık yarığına Q ile bırakılan pusula da sahibi yakındaysa teslim edilebilir. Sunucu başarı mesajı verdiğinde oy kaydedilmiştir.
+4. Pusulayı kaybederseniz aynı seçim için masaya dönüp yeniden alın. Önceki kopya geçersizleşir. Envanter doluysa yer açıp geri dönün. Süresi kapanan pusulalar sayılmaz.
+
+Yetkili, sandığa **Shift + sağ tık** ile o sandığın teslim sayısını ve seçim süresini görebilir. `/election info`, `/election candidates`, `/election results` ve `/election history` bilgi vermeye devam eder. `/election vote` oyuncuyu seçim noktasına yönlendirir.
+
+## Siyaset ve seçimler (v12.0.0)
+
+`/hnc` içinden **Siyaset ve Yönetim** sekmesini açın. v11 dünyalarında ilk yapılandırmaya kadar başkent belediye başkanı devleti yönetir. İlk yönetim biçimini ve ideolojiyi lider seçer. Örneğin `/politics setup PRESIDENTIAL_REPUBLIC NON_ALIGNED` bir başkanlık cumhuriyeti kurar.
+
+| İşlem | Oyun içindeki karşılığı |
+| --- | --- |
+| Parti kurmak | `/politics parties` ekranında **Create a party**. Kuruluş ücretsizdir. Parti lideri ad, kısaltma, açıklama, simge, renk ve ideolojiyi güncelleyebilir. |
+| Aday olmak | Adaylık açıkken `/election run <açıklama>`. Parlamenter ve anayasal monarşi seçimlerinde parti lideri listesini sunar. |
+| Oy kullanmak | Oy verme masasına sağ tıklayın. Adayın dairesini seçin, **EVET mührünü bas** düğmesine basın. Mühürlü pusulayı elinize alıp resmî oy sandığına sağ tıklayın. Oy bu son adımda sayılır. |
+| Sonuçları görmek | `/election results` toplamları, yüzdeleri, katılımı ve önceki turları gösterir. Eşitlik ikinci tura gider. İkinci eşitlikte veya sıfır oyda seçim tekrarlanır. |
+| Tek partili yönetim | Lider `/politics official <parti UUID>` ile resmî partiyi belirler. Seçmenler ve adaylar o partinin üyeleridir. Parti kimliği parti ekranındadır. |
+| Taht ve atama | Hükümdar `/politics heir <oyuncu UUID>` ile halef belirler, `/politics abdicate` ile tahtı devreder. Askerî yönetim `/politics appoint <oyuncu UUID>` kullanır. |
+| İstifa ve reform | Seçimli yönetimde `/politics resign <geçici lider UUID>` erken seçimi açar. `/politics reform <yönetim> <ideoloji>` varsayılan olarak yönetici onayına gider. |
+| Belediye seçimi | Sunucu ayarını açtıktan sonra belediye başkanı `/election municipal enable` çalıştırır. Yerel pusula şehrinizdeki resmî oy verme masasında açılır. Claim devri kısıtlıysa sonuç bekler. `/election municipal transfer` aynı güvenlik koşullarını yeniden denetler. |
+| Harita | Siyasi haritada **I** ideoloji etiketlerini ve aktif seçim işaretini açar. Bu katmanda ülke adına tıklayarak yönetim dosyasını açabilirsiniz. |
+| Yönetici denetimi | `/politics admin` içinden ülke seçilir. Seçim başlatma, iptal ve reform onayı bir gerekçeyle kayda geçer. `/politics admin inactive <ülke UUID> <gerekçe>` yapılandırılan çevrimdışı süre dolmuşsa seçim açar. |
+
+**Sunucu ayarları.** Dünya klasöründeki `serverconfig/historical_nations-politics.toml` kullanılır. Varsayılan görev süresi 14 gerçek gün, adaylık ve oy verme süreleri 24’er saat, asgari vatandaşlık süresi 48 saattir. Belediye seçimleri başlangıçta kapalıdır. Savaş sırasında ulusal seçimler varsayılan olarak sürer. Oyun süresi sınırını açarsanız eski dünyadaki çevrimdışı oyuncuların ilk giriş ve çıkışı kayıtlı oyun sürelerini günceller.
+
+**Yedekleme.** Dünya yedeğine hem `data/historical_nations.dat` hem de `data/hnc-ballots/` dahil edilmelidir. İkinci dizin, sunucu son otomatik kayıttan önce kapanırsa onaylanmış oy toplamını ve katılım listesini geri yükler.
 
 ## Bayrak Savaşı, İşgal ve Barış Anlaşmaları (v11.0.0)
 

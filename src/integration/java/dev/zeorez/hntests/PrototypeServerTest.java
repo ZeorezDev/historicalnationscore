@@ -248,6 +248,11 @@ public final class PrototypeServerTest {
                 case "goldSetup" -> new GoldSettlementTest(suite).setup();
                 case "goldVerify" -> new GoldSettlementTest(suite).verify();
                 case "goldUpgrade" -> new GoldSettlementTest(suite).upgradeFromV6();
+                case "travelSetup","travelVerify" -> TravelTest.verify(suite,phase.equals("travelVerify"));
+                case "physicalSetup","physicalDeposit","physicalVerify" -> PhysicalElectionTest.run(suite,phase);
+                case "electionSetup" -> ElectionTest.setup(suite);
+                case "electionVerify" -> ElectionTest.verify(suite);
+                case "electionWar" -> ElectionTest.war(suite);
                 case "citySetup" -> CityEvaluationTest.setup(suite);
                 case "cityVerify" -> CityEvaluationTest.verify(suite);
                 case "mapSetup" -> new WorldMapTest(suite).setup();

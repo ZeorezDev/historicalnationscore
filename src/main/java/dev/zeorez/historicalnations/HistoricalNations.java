@@ -15,12 +15,19 @@ public final class HistoricalNations {
     public static final String ID = "historical_nations";
 
     public HistoricalNations() {
+        dev.zeorez.historicalnations.core.PollingBlocks.register(net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext.get().getModEventBus());
+        dev.zeorez.historicalnations.gui.TravelNetwork.register();
+        dev.zeorez.historicalnations.gui.BallotNetwork.register();
+        MinecraftForge.EVENT_BUS.addListener(dev.zeorez.historicalnations.core.PollingBlocks::protect);
+        MinecraftForge.EVENT_BUS.addListener(dev.zeorez.historicalnations.core.PollingBlocks::tossed);
+        MinecraftForge.EVENT_BUS.addListener(net.minecraftforge.eventbus.api.EventPriority.HIGHEST,dev.zeorez.historicalnations.core.PollingBlocks::interact);
         dev.zeorez.historicalnations.gui.PanelNetwork.register();
         dev.zeorez.historicalnations.map.MapNetwork.register();
         dev.zeorez.historicalnations.war.WarNetwork.register();
         net.minecraftforge.fml.DistExecutor.unsafeRunWhenOn(
                 net.minecraftforge.api.distmarker.Dist.CLIENT,
                 () -> dev.zeorez.historicalnations.client.MapClientInit::initClientNetwork);
+        ModLoadingContext.get().registerConfig(ModConfig.Type.SERVER, dev.zeorez.historicalnations.core.Travel.SPEC,"historical_nations-travel.toml");
         ModLoadingContext.get().registerConfig(ModConfig.Type.SERVER, TerritoryConfig.SPEC);
         MinecraftForge.EVENT_BUS.register(dev.zeorez.historicalnations.property.QuarterCommands.class);
         MinecraftForge.EVENT_BUS.register(dev.zeorez.historicalnations.property.ParcelProtection.class);
@@ -41,16 +48,21 @@ public final class HistoricalNations {
         MinecraftForge.EVENT_BUS.addListener(dev.zeorez.historicalnations.map.WorldBoundsEnforcer::onServerStopped);
         MinecraftForge.EVENT_BUS.addListener(dev.zeorez.historicalnations.map.WorldBoundsEnforcer::onEntityTeleport);
         MinecraftForge.EVENT_BUS.addListener(TerritoryHooks::register);
+        ModLoadingContext.get().registerConfig(ModConfig.Type.SERVER, dev.zeorez.historicalnations.core.PoliticsConfig.SPEC, "historical_nations-politics.toml");
+        MinecraftForge.EVENT_BUS.addListener(dev.zeorez.historicalnations.core.Politics::tick);
+        MinecraftForge.EVENT_BUS.addListener(dev.zeorez.historicalnations.core.CivicCommands::logout);
         MinecraftForge.EVENT_BUS.addListener(this::serverStarted);
         MinecraftForge.EVENT_BUS.addListener(this::registerCommands);
     }
 
     private void serverStarted(ServerStartedEvent event) {
         new TownTerritories(event.getServer()).reconcile();
+        dev.zeorez.historicalnations.core.Politics.recover(event.getServer());
     }
 
     private void registerCommands(RegisterCommandsEvent event) {
         NationCommands.register(event.getDispatcher());
+        dev.zeorez.historicalnations.core.CivicCommands.register(event.getDispatcher());
         dev.zeorez.historicalnations.command.WarCommands.register(event.getDispatcher());
         dev.zeorez.historicalnations.core.TradeCommands.register(event.getDispatcher());
         dev.zeorez.historicalnations.core.EconomyCommands.register(event.getDispatcher());

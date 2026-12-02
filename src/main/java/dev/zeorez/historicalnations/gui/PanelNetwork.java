@@ -15,8 +15,8 @@ import static dev.zeorez.historicalnations.gui.PanelQuery.View;
 
 public final class PanelNetwork {
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
-            ResourceLocation.fromNamespaceAndPath(HistoricalNations.ID,"politics"),()->"3",
-            NetworkRegistry.acceptMissingOr("3"),NetworkRegistry.acceptMissingOr("3"));
+            ResourceLocation.fromNamespaceAndPath(HistoricalNations.ID,"politics"),()->"6",
+            NetworkRegistry.acceptMissingOr("6"),NetworkRegistry.acceptMissingOr("6"));
     private static final Map<ServerPlayer, Budget> limits=new WeakHashMap<>();
     private static final class Budget { int start, used, lastAction; }
     static boolean permit(ServerPlayer p) {

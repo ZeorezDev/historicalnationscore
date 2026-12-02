@@ -21,8 +21,8 @@ import static dev.zeorez.historicalnations.gui.PanelQuery.Sort;
 public final class PoliticalScreen extends Screen {
     private static final int GOLD=0xffe5c579, CREAM=0xffede6d5, MUTED=0xffa7b2b2, BORDER=0xff71654c;
     private static final int STEP=18;
-    private static final View[] NAV={View.TOWN,View.NATION,View.TOWNS,View.NATIONS,View.WAR_DIPLOMACY,View.PLAYER};
-    private static final String[] NAV_KEYS={"my_town","my_nation","town_directory","nations","war_diplomacy","player"};
+    private static final View[] NAV={View.TOWN,View.NATION,View.TOWNS,View.NATIONS,View.WAR_DIPLOMACY,View.PLAYER,View.GOVERNMENT};
+    private static final String[] NAV_KEYS={"my_town","my_nation","town_directory","nations","war_diplomacy","player","government"};
     private static final ResourceLocation SEALS=ResourceLocation.fromNamespaceAndPath("historical_nations","textures/gui/offices.png");
     private static int sequence;
     private static Screen pendingReturnScreen;
@@ -115,16 +115,18 @@ public final class PoliticalScreen extends Screen {
     }
     private void homeCards(int x,int w) {
         int y=top+32, gap=5;
-        int h=Math.min(66,(bottom-27-y-2*gap)/3);
+        int lines=(NAV.length+1)/2;
+        int h=Math.min(66,(bottom-27-y-(lines-1)*gap)/lines);
         for(int i=0;i<NAV.length;i++) {
             final int icon=i;
-            int sealIdx = i==4 ? 1 : (i==5 ? 4 : i);
+            int sealIdx = i==4 || i==6 ? 1 : (i==5 ? 4 : i);
             int tile=(w-gap)/2;
             int a=x+(i%2)*(tile+gap), b=y+(i/2)*(h+gap);
             Component detail=switch(i) {
                 case 0,1 -> label(rows().getCompound(i).getList("cells",Tag.TAG_STRING).getString(1));
                 case 2,3 -> Component.translatable("hn.panel.records",data.getInt(i==2?"townCount":"nationCount"));
                 case 4 -> Component.translatable("hn.war.active_count",data.getInt("warCount"));
+                case 6 -> tr("political_parties");
                 default -> minecraft.player.getDisplayName();
             };
             var tileButton=new Button(a,b,tile,h,tr(NAV_KEYS[i]),btn->navigate(NAV[icon],null),supplier->supplier.get()) {
@@ -166,7 +168,7 @@ public final class PoliticalScreen extends Screen {
         }
         for(int i=0;i<NAV.length;i++) {
             View v=NAV[i]; int a=x+w*i/NAV.length,b=x+w*(i+1)/NAV.length;
-            int sealIdx = i==4 ? 1 : (i==5 ? 4 : i);
+            int sealIdx = i==4 || i==6 ? 1 : (i==5 ? 4 : i);
             addRenderableWidget(new Tab(a,top+25,b-a-1,tr(NAV_KEYS[i]),query.view()==v,sealIdx,()->navigate(v,null)));
         }
         int y=top+50;
@@ -232,15 +234,15 @@ public final class PoliticalScreen extends Screen {
     }
     private String[] columns() {
         return switch(query.view()) {
-            case NATIONS -> new String[]{"name","capital","leader","people","towns","land","assets"};
-            case TOWNS -> new String[]{"name","nation","mayor","people","land"};
-            case MEMBER_TOWNS -> new String[]{"name","status","mayor","people","land"};
+            case NATIONS -> new String[]{"name","capital","leader","people","towns","land","assets","travel"};
+            case TOWNS -> new String[]{"name","nation","mayor","people","land","travel"};
+            case MEMBER_TOWNS -> new String[]{"name","status","mayor","people","land","travel"};
             default -> new String[]{"name","town_rank","status"};
         };
     }
     private int[] weights() {
         return switch(query.view()) {
-            case NATIONS -> new int[]{23,17,17,11,9,10,13}; case TOWNS,MEMBER_TOWNS -> new int[]{26,24,22,15,13};
+            case NATIONS -> new int[]{20,13,12,8,7,7,11,22}; case TOWNS,MEMBER_TOWNS -> new int[]{22,18,18,10,10,22};
             case RESIDENTS -> new int[]{42,33,25}; default -> new int[]{39,61};
         };
     }
@@ -319,6 +321,7 @@ public final class PoliticalScreen extends Screen {
                 String raw=cells.getString(j),value=label(raw).getString();
                 int color=j==1 && cells.getString(0).equals("@rating") && !raw.startsWith("@") ? GOLD :
                         raw.equals("@online")?0xff91d2ad:raw.equals("@offline")?MUTED:j==0?CREAM:0xffc7d3d4;
+                if(j==0 && r.getString("partyColor").matches("[0-9a-fA-F]{6}")) color=0xff000000 | Integer.parseInt(r.getString("partyColor"),16);
                 g.drawString(font,trim(value,end-start-2),start,y+5,color,false);
                 if(hover && mx>=at && mx<end && font.width(value)>end-start-2)
                     setTooltipForNextRenderPass(font.split(label(raw),Math.max(100,panelWidth-28)));
@@ -337,6 +340,13 @@ public final class PoliticalScreen extends Screen {
         int i=offset+(int)((y-body)/STEP);
         if(i>=rows().size()) return false;
         var r=rows().getCompound(i);
+        if(r.contains("editTravel")) { minecraft.setScreen(new TravelSettingsScreen(this,r));return true; }
+        if(r.contains("travel")) { minecraft.setScreen(null);minecraft.player.connection.sendCommand(r.getString("travel"));return true; }
+        if(r.contains("civic")) {
+            var cells=r.getList("cells",Tag.TAG_STRING);
+            minecraft.setScreen(new CivicConfirmation(this,cells.getString(0),cells.getString(1),r.getString("civic"),r.getString("prompt")));
+            return true;
+        }
         if(r.hasUUID("warId")) {
             PeaceTreatyScreen.requestOpen(r.getUUID("warId"), this);
             return true;
@@ -348,6 +358,10 @@ public final class PoliticalScreen extends Screen {
                 PoliticalMapScreen.openWithFocus(isNat?FocusKind.NATION:FocusKind.TOWN,r.getUUID("id"),0,0,this);
                 return true;
             }
+            if(directory() && x>=left+7+(panelWidth-14)*78/100){
+                if(r.contains("directoryTravel")){minecraft.setScreen(null);minecraft.player.connection.sendCommand(r.getString("directoryTravel"));}
+                return true;
+            }
             navigate(View.valueOf(r.getString("view")),r.getUUID("id"));
         }
         else if(r.contains("action")) {
@@ -355,6 +369,7 @@ public final class PoliticalScreen extends Screen {
         }
         return true;
     }
+    void refreshCivic() { send(request(query.view(),query.target(),query.sort(),query.descending(),query.search(),query.page())); }
     private void scrollRows(int step) { offset=Math.max(0,Math.min(Math.max(0,rows().size()-visible),offset+step)); }
     @Override public boolean mouseScrolled(double x,double y,double delta) {
         if(query.view()==View.HOME || editing!=null || delta==0) return false;

@@ -79,6 +79,7 @@ public final class PoliticalMapScreen extends Screen {
 
     // Layer toggles
     private TerritoryConfig.MapMode mapMode = TerritoryConfig.MapMode.POLITICAL;
+    private boolean showIdeologies;
     private boolean showNationBorders = true;
     private boolean showTownBorders = true;
 
@@ -184,6 +185,8 @@ public final class PoliticalMapScreen extends Screen {
         clampCamera();
     }
 
+    dev.zeorez.historicalnations.gui.TravelNetwork.Status travelStatus;
+    private int travelY;
     private void applyPendingFocusIfReady() {
         if (pendingFocus == FocusKind.NONE) return;
         Minecraft mc = Minecraft.getInstance();
@@ -223,6 +226,8 @@ public final class PoliticalMapScreen extends Screen {
                 highlightedNationId = null;
                 highlightTicks = 200;
                 popupTownId = state.settings().enableTownInfoPopup() ? t.id() : null;
+                travelStatus=null;
+                if(popupTownId!=null) dev.zeorez.historicalnations.gui.PanelNetwork.CHANNEL.sendToServer(new dev.zeorez.historicalnations.gui.TravelNetwork.Lookup(popupTownId));
                 coordPopupOpen = false;
                 popupCoordX = t.homeBlockX();
                 popupCoordZ = t.homeBlockZ();
@@ -946,6 +951,7 @@ public final class PoliticalMapScreen extends Screen {
                 if (sx < 20 || sx > width - 20 || sy < TOP_BAR_H + 10 || sy > height - BOTTOM_BAR_H - 10) continue;
 
                 String text = n.name().toUpperCase(Locale.ROOT);
+                if(showIdeologies && !n.ideology().isEmpty()) text += " / "+n.ideology().replace('_',' ')+(n.electionActive()?" [V]":"");
                 float scale = pixelsPerBlock < 0.15D ? 1.15f : 1.0f;
                 int tw = Math.round(font.width(text) * scale) + 8;
                 int th = Math.round(10 * scale) + 4;
@@ -961,7 +967,7 @@ public final class PoliticalMapScreen extends Screen {
                 g.pose().scale(scale, scale, 1f);
                 int labelW = font.width(text);
                 g.fill(-labelW / 2 - 3, -2, labelW / 2 + 3, 9, 0x9912181B);
-                g.fill(-labelW / 2 - 3, 8, labelW / 2 + 3, 9, 0xCC000000 | n.colorRgb());
+                g.fill(-labelW / 2 - 3, 8, labelW / 2 + 3, 9, 0xCC000000 | (showIdeologies && !n.ideology().isEmpty()?ideologyColor(n.ideology()):n.colorRgb()));
                 g.drawString(font, text, -labelW / 2, 0, CREAM, true);
                 g.pose().popPose();
             }
@@ -1168,7 +1174,7 @@ public final class PoliticalMapScreen extends Screen {
         boolean canEval = minecraft != null && minecraft.player != null && minecraft.player.hasPermissions(4);
         boolean canTp = isOpPlayer();
         boolean showPeaceBtn = popupWarId != null;
-        int extraButtons = (canEval ? 1 : 0) + (canTp ? 1 : 0) + (showPeaceBtn ? 1 : 0);
+        int extraButtons = (town.nationId()==null?1:2) + (canEval ? 1 : 0) + (canTp ? 1 : 0) + (showPeaceBtn ? 1 : 0);
         int occExtraH = occ != null ? 38 : 0;
         popupH = 148 + occExtraH + extraButtons * 20;
         popupHeaderH = 18;
@@ -1236,6 +1242,15 @@ public final class PoliticalMapScreen extends Screen {
         g.drawCenteredString(font, viewBtnLabel, viewTownBtnX + viewTownBtnW / 2, viewTownBtnY + 4, GOLD);
 
         int nextBtnY = viewTownBtnY + 20;
+        travelY=nextBtnY;
+        boolean ready=travelStatus!=null && town.id().equals(travelStatus.town());
+        for(int i=0;i<(town.nationId()==null?1:2);i++) {
+            String label=(i==0?"Town":"Nation")+" · "+(ready?(i==0?travelStatus.townLabel():travelStatus.nationLabel()):"…");
+            boolean enabled=ready && (i==0?travelStatus.allowTown():travelStatus.allowNation());
+            g.renderOutline(viewTownBtnX,nextBtnY,viewTownBtnW,16,enabled?GOLD:BORDER);
+            g.drawCenteredString(font,font.plainSubstrByWidth(label,viewTownBtnW-4),viewTownBtnX+viewTownBtnW/2,nextBtnY+4,enabled?GOLD:MUTED);
+            nextBtnY+=20;
+        }
         peaceBtnY = -1;
         if (showPeaceBtn) {
             peaceBtnY = nextBtnY;
@@ -1413,6 +1428,13 @@ public final class PoliticalMapScreen extends Screen {
                 && my >= popupY && my < popupY + popupH) {
             TownSummary town = ClientMapState.INSTANCE.town(popupTownId);
             if (town != null) {
+                if(travelStatus!=null && town.id().equals(travelStatus.town()) && mx>=viewTownBtnX && mx<viewTownBtnX+viewTownBtnW) {
+                    boolean national=my>=travelY+20 && my<travelY+36 && town.nationId()!=null;
+                    if((my>=travelY && my<travelY+16 && travelStatus.allowTown()) || (national && travelStatus.allowNation())) {
+                        minecraft.player.connection.sendCommand(national?"nation spawn visit "+town.nationId():"town spawn visit "+town.id());
+                        return true;
+                    }
+                }
                 if (mx >= viewTownBtnX && mx < viewTownBtnX + viewTownBtnW
                         && my >= viewTownBtnY && my < viewTownBtnY + viewTownBtnH) {
                     PoliticalScreen.openDossier(View.TOWN, town.id(), this);
@@ -1488,6 +1510,8 @@ public final class PoliticalMapScreen extends Screen {
             TownSummary clicked = ClientMapState.INSTANCE.townAtBlock(wx, wz);
             if (clicked != null && ClientMapState.INSTANCE.settings().enableTownInfoPopup()) {
                 popupTownId = clicked.id();
+                travelStatus=null;
+                if(popupTownId!=null) dev.zeorez.historicalnations.gui.PanelNetwork.CHANNEL.sendToServer(new dev.zeorez.historicalnations.gui.TravelNetwork.Lookup(popupTownId));
                 coordPopupOpen = false;
                 popupX = (int) mx + 10;
                 popupY = (int) my - 10;
@@ -1548,7 +1572,7 @@ public final class PoliticalMapScreen extends Screen {
                 }
                 for (LabelHitBox box : nationLabelBoxes) {
                     if (mx >= box.x1() && mx <= box.x2() && my >= box.y1() && my <= box.y2()) {
-                        PoliticalScreen.openDossier(View.NATION, box.nationId(), this);
+                        PoliticalScreen.openDossier(showIdeologies?View.GOVERNMENT:View.NATION, box.nationId(), this);
                         return true;
                     }
                 }
@@ -1571,6 +1595,7 @@ public final class PoliticalMapScreen extends Screen {
 
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if(!searchVisible && keyCode==GLFW.GLFW_KEY_I) { showIdeologies=!showIdeologies; return true; }
         if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
             if (popupTownId != null || coordPopupOpen || selectedFlagId != null) {
                 popupTownId = null;
@@ -1601,6 +1626,19 @@ public final class PoliticalMapScreen extends Screen {
         return super.keyPressed(keyCode, scanCode, modifiers);
     }
 
+    private static int ideologyColor(String ideology) {
+        return switch(ideology) {
+            case "LIBERALISM" -> 0xf1c84e;
+            case "CONSERVATISM" -> 0x557ec8;
+            case "SOCIAL_DEMOCRACY" -> 0xe78d8b;
+            case "SOCIALISM" -> 0xe16847;
+            case "COMMUNISM" -> 0xb84c51;
+            case "FASCISM" -> 0x956e54;
+            case "MONARCHISM" -> 0xa57dcc;
+            case "NATIONALISM" -> 0x68947c;
+            default -> 0xa6adaf;
+        };
+    }
     private void activateSearchHit(SearchHit hit) {
         searchVisible = false;
         rebuildWidgets();

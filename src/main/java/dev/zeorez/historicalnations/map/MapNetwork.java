@@ -17,7 +17,7 @@ import java.util.UUID;
  * Strictly zero client-only class imports so Dedicated Servers never load Dist.CLIENT classes.
  */
 public final class MapNetwork {
-    public static final String PROTOCOL = "5";
+    public static final String PROTOCOL = "6";
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             ResourceLocation.fromNamespaceAndPath(HistoricalNations.ID, "world_map"),
             () -> PROTOCOL,

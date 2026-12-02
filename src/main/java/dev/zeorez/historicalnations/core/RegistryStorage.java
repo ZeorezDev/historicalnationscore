@@ -23,6 +23,7 @@ final class RegistryStorage {
             row.putUUID("Mayor", town.mayor());
             if (registry.deputy(town.id()) != null) row.putUUID("Deputy", registry.deputy(town.id()));
             row.putString("Description", registry.description(town.id()));
+            Travel.policy(registry,new Travel.Target(false,town.id())).save(row);
             if (registry.townSpawn(town.id()) != null) row.put("Spawn", registry.townSpawn(town.id()).save());
             var history = registry.evaluations.get(town.id());
             if (history != null) {
@@ -37,6 +38,7 @@ final class RegistryStorage {
             CompoundTag row = identity(nation.id(), nation.name());
             row.putUUID("Capital", nation.capitalTown());
             row.putInt("Color", registry.nationColor(nation.id()));
+            Travel.policy(registry,new Travel.Target(true,nation.id())).save(row);
             if (registry.nationSpawn(nation.id()) != null) row.put("Spawn", registry.nationSpawn(nation.id()).save());
             nations.add(row);
         }
@@ -62,6 +64,7 @@ final class RegistryStorage {
         registry.ledger.save(root);
         registry.trade.save(root);
         registry.wars.save(root);
+        root.put("Politics",registry.politics.root.copy());
         return root;
     }
 
@@ -111,6 +114,7 @@ final class RegistryStorage {
                 continue;
             }
             registry.towns.put(town.id(), town);
+            registry.travelPolicies.put(new Travel.Target(false,town.id()),Travel.Policy.load(row));
             for (Tag item : row.getList("CityEvaluations", Tag.TAG_COMPOUND)) {
                 var review = CityEvaluation.load((CompoundTag) item);
                 registry.evaluations.computeIfAbsent(town.id(), key -> new ArrayList<>()).add(review);
@@ -135,6 +139,7 @@ final class RegistryStorage {
                 continue;
             }
             registry.nations.put(nation.id(), nation);
+            registry.travelPolicies.put(new Travel.Target(true,nation.id()),Travel.Policy.load(row));
             registry.townNations.put(nation.capitalTown(), nation.id());
             if (row.contains("Color", Tag.TAG_INT)) {
                 registry.nationColors.put(nation.id(), row.getInt("Color") & 0xFFFFFF);
@@ -197,6 +202,7 @@ final class RegistryStorage {
         registry.ledger.load(root);
         registry.trade.load(root);
         registry.wars.load(root);
+        registry.politics.root=root.getCompound("Politics");
         if (missingMapMetadata || (!root.contains("Plots") && !registry.territories.isEmpty())) registry.setDirty();
         return registry;
     }

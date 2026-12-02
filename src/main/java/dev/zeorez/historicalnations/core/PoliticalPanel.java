@@ -88,6 +88,10 @@ public final class PoliticalPanel {
             }
             return;
         }
+        if (CivicPage.supports(q.view())) {
+            CivicPage.build(viewer,data,q,out,rows);
+            return;
+        }
         if (q.view()==View.WAR_DIPLOMACY) {
             buildWarDiplomacy(actor, country);
             return;
@@ -119,6 +123,15 @@ public final class PoliticalPanel {
             case TOWN_OFFICE, NATION_OFFICE -> {
                 List<OfficeActions> actions=List.copyOf(OfficeActions.allowed(data,actor,id,national));
                 slice(actions,PoliticalPanel::operation);
+                if(actions.contains(OfficeActions.SET_SPAWN) || (!national && actor.equals(data.deputy(id)))) {
+                    var offer=Travel.inspect(viewer,new Travel.Target(national,id));
+                    var policy=offer.policy();
+                    var r=row("Spawn & visitor access", (policy.open()?"PUBLIC":"PRIVATE")+" · "+policy.price()+" "+policy.currency());
+                    r.putString("editTravel",(national?"nation":"town")+" spawn configure "+id+" "+policy.revision());
+                    r.putBoolean("public",policy.open());r.putLong("fee",policy.price());r.putString("currency",policy.currency());
+                    if(offer.spawn()!=null)r.putString("location",offer.spawn().blockPos().toShortString());
+                    rows.add(0,r);
+                }
             }
             case RESIDENTS -> {
                 var residents=data.members(id);
@@ -147,6 +160,7 @@ public final class PoliticalPanel {
                     String summary = review.draft().summary();
                     if (!summary.isEmpty()) field("summary", summary.startsWith("@") ? "@" + summary : summary);
                 }
+                travelRow(id,false);
                 var tsp=data.townSpawn(id);
                 field("spawn",tsp==null?"@none":tsp.blockPos().getX()+", "+tsp.blockPos().getY()+", "+tsp.blockPos().getZ());
                 String description=data.description(id);
@@ -154,7 +168,8 @@ public final class PoliticalPanel {
             }
             case NATION -> {
                 counts(); var capital=data.towns.get(n.capitalTown()); var towns=data.getNationTowns(id);
-                field("capital",capital.name()); field("leader",name(capital.mayor())); field("towns",""+towns.size());
+                rows.add(link(row("Politics & Government",data.politics.office(id).getString("government")),View.GOVERNMENT,id));
+                field("capital",capital.name()); field("leader",name(data.leader(n))); field("towns",""+towns.size());
                 field("people",""+towns.stream().mapToInt(x->population.getOrDefault(x.id(),0)).sum());
                 field("land",""+towns.stream().mapToInt(x->land.getOrDefault(x.id(),0)).sum());
                 var m=data.ledger.market.resolve(data.ledger.market.official(id));
@@ -164,6 +179,7 @@ public final class PoliticalPanel {
                 field("inflation",BigDecimal.valueOf(data.ledger.market.bank(id).inflation,2)+"%");
                 field("exchange","1 "+m.code+" = "+MonetaryPolicy.decimal(m.quote)+" "+REF);
                 field("map_color",dev.zeorez.historicalnations.map.NationPalette.formatHex(data.nationColor(id)));
+                travelRow(id,true);
                 var nsp=data.nationSpawn(id);
                 if(nsp==null) nsp=data.townSpawn(n.capitalTown());
                 field("spawn",nsp==null?"@none":nsp.blockPos().getX()+", "+nsp.blockPos().getY()+", "+nsp.blockPos().getZ());
@@ -176,6 +192,12 @@ public final class PoliticalPanel {
         }
     }
 
+    private void travelRow(UUID id,boolean national) {
+        var offer=Travel.inspect(viewer,new Travel.Target(national,id));
+        var r=row("Travel",offer.label());
+        if(offer.allowed())r.putString("travel",(national?"nation":"town")+" spawn visit "+id);
+        rows.add(0,r);
+    }
     private void buildWarDiplomacy(UUID actor, Nation country) {
         title("@war_diplomacy");
         if (country != null) {
@@ -288,7 +310,7 @@ public final class PoliticalPanel {
         };
         entries.sort((q.descending()?order.reversed():order).thenComparing(names).thenComparing(Entry::id));
         slice(entries,e->{
-            String leader=name(e.seat.mayor());
+            String leader=name(national?data.leader(data.nations.get(e.id)):e.seat.mayor());
             CompoundTag r;
             if (national) r=row(e.name,e.seat.name(),leader,""+e.people,""+e.towns,""+e.claims,
                     new BigDecimal(e.assets,6).stripTrailingZeros().toPlainString());
@@ -297,7 +319,11 @@ public final class PoliticalPanel {
                         : memberOf.capitalTown().equals(e.id)?"@capital":"@member_town";
                 r=row(e.name,affiliation,leader,""+e.people,""+e.claims);
             }
-            return link(r,national?View.NATION:View.TOWN,e.id);
+            var cells=r.getList("cells",Tag.TAG_STRING);
+              var offer=Travel.inspect(viewer,new Travel.Target(national,e.id));
+              cells.add(StringTag.valueOf(offer.label()));
+              if(offer.allowed())r.putString("directoryTravel",(national?"nation":"town")+" spawn visit "+e.id);
+              return link(r,national?View.NATION:View.TOWN,e.id);
         });
     }
     private <T> void slice(List<T> values,Function<T,CompoundTag> render) {

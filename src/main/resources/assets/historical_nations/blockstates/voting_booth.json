@@ -1,0 +1,20 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "historical_nations:block/voting_booth",
+      "y": 0
+    },
+    "facing=east": {
+      "model": "historical_nations:block/voting_booth",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "historical_nations:block/voting_booth",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "historical_nations:block/voting_booth",
+      "y": 270
+    }
+  }
+}

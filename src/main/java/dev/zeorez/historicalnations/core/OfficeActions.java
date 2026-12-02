@@ -39,7 +39,7 @@ public enum OfficeActions {
             result.add(SPAWN);
             result.add(DEPOSIT);
             if (mayor && !town.id().equals(nation.capitalTown())) result.add(LEAVE);
-            if (mayor && town.id().equals(nation.capitalTown())) {
+            if (d.isNationLeader(actor)) {
                 result.addAll(List.of(SET_SPAWN,DECLARE_WAR,PEACE_TREATY,JOIN_WAR,ALLY,UNALLY,RENAME,COLOR,CAPITAL,WITHDRAW,TAX,UPKEEP,INVITE_TOWN,INTEREST,TARIFF,EMBARGO,LIFT,DISBAND));
                 result.add(d.ledger.market.bank(target).code.isEmpty() ? CREATE_CURRENCY : ISSUE);
             }

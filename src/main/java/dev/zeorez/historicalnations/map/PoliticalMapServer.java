@@ -567,7 +567,7 @@ public final class PoliticalMapServer {
                 claims += townClaimCounts.getOrDefault(mt.id(), 0);
             }
             Town capital = data.getTownById(n.capitalTown()).orElse(null);
-            String leader = capital != null ? playerName(capital.mayor()) : "";
+            String leader = capital != null ? playerName(data.leader(n)) : "";
             String currency = data.officialTownCurrency(n.capitalTown());
             nationMap.put(n.id(), new NationSummary(
                     n.id(),
@@ -578,7 +578,7 @@ public final class PoliticalMapServer {
                     memberTowns.size(),
                     pop,
                     claims,
-                    currency
+                    currency, data.politics.stateIdeology(n.id()), data.politics.electionActive(n.id())
             ));
         }
 
