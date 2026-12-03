@@ -153,6 +153,23 @@ public final class NationCommands {
         town.then(literal("setspawn").executes(run(setTownSpawnAction)));
         town.then(literal("set").then(literal("spawn").executes(run(setTownSpawnAction))));
         town.then(travelControls(false));
+        var townShop = literal("shop").then(literal("tax")
+                .executes(run(c -> {
+                    Town home = c.data.home(c.id());
+                    int pct = c.data.shops.townSalesTax(home.id());
+                    return msg("town_shop_tax_info", home.name(), pct);
+                }))
+                .then(argument("percent", IntegerArgumentType.integer(0, 50)).executes(run(c -> {
+                    Town home = c.data.home(c.id());
+                    if (!home.mayor().equals(c.id())) throw new RuleViolation("mayor_only");
+                    if (!TerritoryConfig.SHOPS_ENABLE_TOWN_SALES_TAX.get()) throw new RuleViolation("shop_tax_disabled");
+                    int pct = IntegerArgumentType.getInteger(c.command, "percent");
+                    int maxPct = TerritoryConfig.SHOPS_MAX_TOWN_SALES_TAX.get();
+                    if (pct < 0 || pct > maxPct) throw new RuleViolation("shop_tax_range");
+                    c.data.shops.setTownSalesTax(home.id(), pct);
+                    return msg("town_shop_tax_set", home.name(), pct);
+                }))));
+        town.then(townShop);
         dispatcher.register(town);
 
         var nation = literal("nation");

@@ -24,6 +24,7 @@ public final class HistoricalNations {
         dev.zeorez.historicalnations.gui.PanelNetwork.register();
         dev.zeorez.historicalnations.map.MapNetwork.register();
         dev.zeorez.historicalnations.war.WarNetwork.register();
+        dev.zeorez.historicalnations.shop.ShopNetwork.register();
         net.minecraftforge.fml.DistExecutor.unsafeRunWhenOn(
                 net.minecraftforge.api.distmarker.Dist.CLIENT,
                 () -> dev.zeorez.historicalnations.client.MapClientInit::initClientNetwork);
@@ -32,6 +33,7 @@ public final class HistoricalNations {
         MinecraftForge.EVENT_BUS.register(dev.zeorez.historicalnations.property.QuarterCommands.class);
         MinecraftForge.EVENT_BUS.register(dev.zeorez.historicalnations.property.ParcelProtection.class);
         MinecraftForge.EVENT_BUS.register(dev.zeorez.historicalnations.war.WarProtection.class);
+        MinecraftForge.EVENT_BUS.register(dev.zeorez.historicalnations.shop.ShopProtection.class);
         MinecraftForge.EVENT_BUS.addListener(dev.zeorez.historicalnations.core.DailyFinance::tick);
         MinecraftForge.EVENT_BUS.addListener(dev.zeorez.historicalnations.core.TradeCommands::tick);
         MinecraftForge.EVENT_BUS.addListener(dev.zeorez.historicalnations.core.DailyFinance::login);
@@ -58,12 +60,14 @@ public final class HistoricalNations {
     private void serverStarted(ServerStartedEvent event) {
         new TownTerritories(event.getServer()).reconcile();
         dev.zeorez.historicalnations.core.Politics.recover(event.getServer());
+        dev.zeorez.historicalnations.shop.ShopRecoveryJournal.get(event.getServer()).recoverSavedDataOnStartup();
     }
 
     private void registerCommands(RegisterCommandsEvent event) {
         NationCommands.register(event.getDispatcher());
         dev.zeorez.historicalnations.core.CivicCommands.register(event.getDispatcher());
         dev.zeorez.historicalnations.command.WarCommands.register(event.getDispatcher());
+        dev.zeorez.historicalnations.command.ShopCommands.register(event.getDispatcher());
         dev.zeorez.historicalnations.core.TradeCommands.register(event.getDispatcher());
         dev.zeorez.historicalnations.core.EconomyCommands.register(event.getDispatcher());
         dev.zeorez.historicalnations.property.PropertyCommands.register(event.getDispatcher());

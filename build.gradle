@@ -5,7 +5,7 @@ plugins {
 }
 
 group = 'dev.zeorez.historicalnations'
-version = '12.2.0'
+version = '12.3.0'
 java.toolchain.languageVersion = JavaLanguageVersion.of(17)
 
 sourceSets {
@@ -40,6 +40,7 @@ minecraft {
                 property 'hn.test.client', testPlayer
                 if (project.hasProperty('hnPanelTest')) property 'hn.test.panel', 'true'
                 if (project.hasProperty('hnMapTest')) property 'hn.test.map', 'true'
+                if (project.hasProperty('hnShopTest')) property 'hn.test.shop', 'true'
                 args '--username', testPlayer, '--width', '480', '--height', '270'
                 jvmArgs '-Xmx2G', '-XX:ActiveProcessorCount=4'
             }

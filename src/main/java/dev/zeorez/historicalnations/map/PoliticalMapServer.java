@@ -82,9 +82,14 @@ public final class PoliticalMapServer {
     private Snapshot current;
     private long nextRevision = 1L;
     private boolean warOverlayDirty = true;
+    private boolean tradeOverlayDirty = true;
 
     public void markWarOverlayDirty() {
         this.warOverlayDirty = true;
+    }
+
+    public void markTradeOverlayDirty() {
+        this.tradeOverlayDirty = true;
     }
 
     private static final class RateWindow {
@@ -108,6 +113,7 @@ public final class PoliticalMapServer {
         mgr.syncIfDirty();
         if (server.getTickCount() % 20 == 0) {
             mgr.syncWarOverlayIfDirty();
+            mgr.syncTradeOverlayIfDirty();
         }
     }
 
@@ -157,6 +163,7 @@ public final class PoliticalMapServer {
         if (!TerritoryConfig.MAP_ENABLED.get()) return;
         WorldRegistry data = WorldRegistry.get(server);
         if (!data.consumeMapDirty()) return;
+        tradeOverlayDirty = true;
 
         Snapshot previous = current;
         Snapshot fresh = capture(data, nextRevision++);
@@ -219,10 +226,54 @@ public final class PoliticalMapServer {
             MapNetwork.sendToPlayer(player, new MapNetwork.MapUpToDatePacket(
                     snap.mapId(), snap.revision(), MapCalibration.fromServer(server), ServerMapSettings.fromConfig()));
             sendWarOverlayToPlayer(player);
+            sendTradeOverlayToPlayer(player);
             return;
         }
         sendFullSnapshot(player, snap);
         sendWarOverlayToPlayer(player);
+        sendTradeOverlayToPlayer(player);
+    }
+
+    public void syncTradeOverlayIfDirty() {
+        if (!tradeOverlayDirty || !TerritoryConfig.MAP_ENABLED.get()) return;
+        tradeOverlayDirty = false;
+        if (subscribers.isEmpty()) return;
+        subscribers.removeIf(id -> server.getPlayerList().getPlayer(id) == null);
+        if (subscribers.isEmpty()) return;
+        var pkt = buildTradeOverlayPacket();
+        for (UUID sub : List.copyOf(subscribers)) {
+            ServerPlayer sp = server.getPlayerList().getPlayer(sub);
+            if (sp != null && MapNetwork.canSend(sp)) {
+                MapNetwork.sendToPlayer(sp, pkt);
+            }
+        }
+    }
+
+    public void sendTradeOverlayToPlayer(ServerPlayer player) {
+        if (player != null && MapNetwork.canSend(player)) {
+            MapNetwork.sendToPlayer(player, buildTradeOverlayPacket());
+        }
+    }
+
+    public MapNetwork.MapTradeOverlayPacket buildTradeOverlayPacket() {
+        WorldRegistry data = WorldRegistry.get(server);
+        List<dev.zeorez.historicalnations.shop.ShopModels.TownMarketOverlay> rows = new ArrayList<>();
+        for (Town t : data.towns()) {
+            int active = data.shops.countActiveInTown(t.id());
+            long txs = data.shops.totalTransactionsInTown(t.id());
+            int districts = data.properties.countShoppingDistricts(t.id());
+            if (active > 0 || txs > 0 || districts > 0) {
+                rows.add(new dev.zeorez.historicalnations.shop.ShopModels.TownMarketOverlay(t.id(), active, txs, districts));
+            }
+        }
+        FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
+        try {
+            buf.writeVarInt(rows.size());
+            for (var r : rows) r.write(buf);
+            return new MapNetwork.MapTradeOverlayPacket(data.mapId(), MapModels.compress(buf));
+        } finally {
+            buf.release();
+        }
     }
 
     public void syncWarOverlayIfDirty() {

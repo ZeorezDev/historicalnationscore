@@ -106,6 +106,7 @@ public final class PoliticalMapScreen extends Screen {
     private int popupX, popupY, popupW, popupH;
     private int popupHeaderH = 18;
     private int viewTownBtnX, viewTownBtnY, viewTownBtnW, viewTownBtnH;
+    private int viewMarketBtnY = -1;
     private int evalCityBtnY;
     private int teleportBtnX, teleportBtnY, teleportBtnW, teleportBtnH;
 
@@ -305,8 +306,14 @@ public final class PoliticalMapScreen extends Screen {
         }) + gap;
 
         // 3. War Map Mode (v11.0.0)
-        x = addBarBtn(x, y, btnWidth(tr("mode_war"), 60), h, tr("mode_war"), mapMode == TerritoryConfig.MapMode.WAR, () -> {
+        x = addBarBtn(x, y, btnWidth(tr("mode_war"), 52), h, tr("mode_war"), mapMode == TerritoryConfig.MapMode.WAR, () -> {
             mapMode = TerritoryConfig.MapMode.WAR;
+            rebuildWidgets();
+        }) + gap;
+
+        // 3B. Trade & Markets Map Mode (v12.3.0)
+        x = addBarBtn(x, y, btnWidth(tr("mode_trade"), 76), h, tr("mode_trade"), mapMode == TerritoryConfig.MapMode.TRADE, () -> {
+            mapMode = TerritoryConfig.MapMode.TRADE;
             rebuildWidgets();
         }) + gap + 4;
 
@@ -546,6 +553,11 @@ public final class PoliticalMapScreen extends Screen {
         // LAYER 5: Settlement Label Layer (zoom-adaptive Nation & Town names + Capital stars)
         renderSettlementLabelLayer(g, state, minBlockX, minBlockZ, maxBlockX, maxBlockZ);
 
+        // LAYER 5B: Trade & Markets Overlay Layer (v12.3.0)
+        if (mapMode == TerritoryConfig.MapMode.TRADE) {
+            renderTradeOverlayLayer(g, state);
+        }
+
         // LAYER 6: Player Location Layer (+ coordinate search reticle if active)
         renderPlayerLocationLayer(g, state);
 
@@ -705,6 +717,7 @@ public final class PoliticalMapScreen extends Screen {
     private void renderPoliticalLayer(GuiGraphics g, ClientMapState state, List<RegionMesh> meshes) {
         boolean terrainMode = mapMode == TerritoryConfig.MapMode.TERRAIN;
         boolean warMode = mapMode == TerritoryConfig.MapMode.WAR;
+        boolean tradeMode = mapMode == TerritoryConfig.MapMode.TRADE;
         int baseAlpha = terrainMode ? 0x1E : 0x78; // Semi-transparent so terrain geography shines through
         int minPx = pixelsPerBlock < 0.12D ? 2 : 1;
 
@@ -731,12 +744,39 @@ public final class PoliticalMapScreen extends Screen {
                         alpha = 0x2E;
                         rgb = darken(rgb, 36);
                     }
+                } else if (tradeMode) {
+                    var market = state.townMarket(rect.townId());
+                    if (market != null && market.activeShops() > 0) {
+                        alpha = 0xA2;
+                        rgb = 0xE5B454;
+                    } else {
+                        alpha = 0x34;
+                        rgb = darken(rgb, 30);
+                    }
                 } else {
                     alpha = baseAlpha;
                 }
                 int argb = (alpha << 24) | rgb;
                 g.fill(x0, y0, x1, y1, argb);
             }
+        }
+    }
+
+    private void renderTradeOverlayLayer(GuiGraphics g, ClientMapState state) {
+        for (TownSummary t : state.towns()) {
+            if (!t.hasClaims()) continue;
+            var m = state.townMarket(t.id());
+            if (m == null || (m.activeShops() <= 0 && m.shoppingDistricts() <= 0)) continue;
+
+            int sx = Math.round(worldToScreenX(t.homeBlockX()));
+            int sy = Math.round(worldToScreenY(t.homeBlockZ())) - 12;
+            if (sx < 12 || sx > width - 12 || sy < TOP_BAR_H + 8 || sy > height - BOTTOM_BAR_H - 8) continue;
+
+            String badge = "⚖ " + m.activeShops();
+            int bw = font.width(badge) + 8;
+            g.fill(sx - bw / 2, sy - 6, sx + bw / 2, sy + 6, 0xE81C2119);
+            g.renderOutline(sx - bw / 2, sy - 6, bw, 12, m.activeShops() > 0 ? GOLD : BORDER);
+            g.drawCenteredString(font, badge, sx, sy - 4, m.activeShops() > 0 ? GOLD : MUTED);
         }
     }
 
@@ -1174,9 +1214,14 @@ public final class PoliticalMapScreen extends Screen {
         boolean canEval = minecraft != null && minecraft.player != null && minecraft.player.hasPermissions(4);
         boolean canTp = isOpPlayer();
         boolean showPeaceBtn = popupWarId != null;
-        int extraButtons = (town.nationId()==null?1:2) + (canEval ? 1 : 0) + (canTp ? 1 : 0) + (showPeaceBtn ? 1 : 0);
+        var marketInfo = state.townMarket(town.id());
+        int activeShops = marketInfo == null ? 0 : marketInfo.activeShops();
+        long marketTxs = marketInfo == null ? 0L : marketInfo.totalTransactions();
+        int shopDistricts = marketInfo == null ? 0 : marketInfo.shoppingDistricts();
+        int marketExtraH = 38;
+        int extraButtons = 1 + (town.nationId()==null?1:2) + (canEval ? 1 : 0) + (canTp ? 1 : 0) + (showPeaceBtn ? 1 : 0);
         int occExtraH = occ != null ? 38 : 0;
-        popupH = 148 + occExtraH + extraButtons * 20;
+        popupH = 148 + marketExtraH + occExtraH + extraButtons * 20;
         popupHeaderH = 18;
 
         // Clamp strictly inside viewport so the card never overflows screen edges
@@ -1221,8 +1266,17 @@ public final class PoliticalMapScreen extends Screen {
         g.drawString(font, Component.translatable("hn.panel.map_score",score), clampedX+6, ty+25, CREAM,false);
         g.drawString(font, Component.translatable("hn.panel.final_rating",rating), clampedX+6, ty+37, GOLD,false);
 
+        int myMarket = ty + 50;
+        g.fill(clampedX + 6, myMarket - 2, clampedX + popupW - 6, myMarket - 1, 0x5571654C);
+        g.drawString(font, font.plainSubstrByWidth(Component.translatable("hn.map.popup_active_shops", activeShops).getString(), popupW - 12),
+                clampedX + 6, myMarket + 1, activeShops > 0 ? 0xFF78D996 : MUTED, false);
+        g.drawString(font, font.plainSubstrByWidth(Component.translatable("hn.map.popup_market_tx", marketTxs).getString(), popupW - 12),
+                clampedX + 6, myMarket + 13, CREAM, false);
+        g.drawString(font, font.plainSubstrByWidth(Component.translatable("hn.map.popup_shop_districts", shopDistricts).getString(), popupW - 12),
+                clampedX + 6, myMarket + 25, GOLD, false);
+
         if (occ != null) {
-            int oy = ty + 50;
+            int oy = myMarket + 38;
             g.fill(clampedX + 6, oy - 2, clampedX + popupW - 6, oy - 1, 0x66C44536);
             g.drawString(font, font.plainSubstrByWidth(lineOccStatus, popupW - 12), clampedX + 6, oy + 1, 0xFFFF7A6B, false);
             g.drawString(font, font.plainSubstrByWidth(lineOccNation, popupW - 12), clampedX + 6, oy + 13, GOLD, false);
@@ -1241,7 +1295,16 @@ public final class PoliticalMapScreen extends Screen {
         g.renderOutline(viewTownBtnX, viewTownBtnY, viewTownBtnW, viewTownBtnH, hoverBtn ? GOLD : BORDER);
         g.drawCenteredString(font, viewBtnLabel, viewTownBtnX + viewTownBtnW / 2, viewTownBtnY + 4, GOLD);
 
-        int nextBtnY = viewTownBtnY + 20;
+        // [MARKET DIRECTORY] button
+        viewMarketBtnY = viewTownBtnY + 20;
+        boolean hoverMarketBtn = mx >= viewTownBtnX && mx < viewTownBtnX + viewTownBtnW
+                && my >= viewMarketBtnY && my < viewMarketBtnY + 16;
+        g.fill(viewTownBtnX, viewMarketBtnY, viewTownBtnX + viewTownBtnW, viewMarketBtnY + 16,
+                hoverMarketBtn ? 0xFF47422E : 0xFF312E22);
+        g.renderOutline(viewTownBtnX, viewMarketBtnY, viewTownBtnW, 16, hoverMarketBtn ? GOLD : BORDER);
+        g.drawCenteredString(font, tr("view_market"), viewTownBtnX + viewTownBtnW / 2, viewMarketBtnY + 4, GOLD);
+
+        int nextBtnY = viewMarketBtnY + 20;
         travelY=nextBtnY;
         boolean ready=travelStatus!=null && town.id().equals(travelStatus.town());
         for(int i=0;i<(town.nationId()==null?1:2);i++) {
@@ -1438,6 +1501,11 @@ public final class PoliticalMapScreen extends Screen {
                 if (mx >= viewTownBtnX && mx < viewTownBtnX + viewTownBtnW
                         && my >= viewTownBtnY && my < viewTownBtnY + viewTownBtnH) {
                     PoliticalScreen.openDossier(View.TOWN, town.id(), this);
+                    return true;
+                }
+                if (viewMarketBtnY > 0 && mx >= viewTownBtnX && mx < viewTownBtnX + viewTownBtnW
+                        && my >= viewMarketBtnY && my < viewMarketBtnY + 16) {
+                    PoliticalScreen.openDossier(View.TOWN_MARKET, town.id(), this);
                     return true;
                 }
                 if (peaceBtnY > 0 && popupWarId != null

@@ -17,7 +17,7 @@ import java.util.UUID;
  * Strictly zero client-only class imports so Dedicated Servers never load Dist.CLIENT classes.
  */
 public final class MapNetwork {
-    public static final String PROTOCOL = "6";
+    public static final String PROTOCOL = "7";
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             ResourceLocation.fromNamespaceAndPath(HistoricalNations.ID, "world_map"),
             () -> PROTOCOL,
@@ -38,6 +38,7 @@ public final class MapNetwork {
         void onDelta(MapDeltaPacket pkt);
         void onTileResponse(TileResponsePacket pkt);
         void onWarOverlay(MapWarOverlayPacket pkt);
+        default void onTradeOverlay(MapTradeOverlayPacket pkt) {}
     }
 
     private static volatile ClientHandler clientHandler;
@@ -248,6 +249,20 @@ public final class MapNetwork {
         }
     }
 
+    public record MapTradeOverlayPacket(UUID mapId, byte[] compressedOverlay) {
+        void write(FriendlyByteBuf b) {
+            b.writeUUID(mapId);
+            b.writeByteArray(compressedOverlay);
+        }
+
+        static MapTradeOverlayPacket read(FriendlyByteBuf b) {
+            return new MapTradeOverlayPacket(
+                    b.readUUID(),
+                    b.readByteArray(MapModels.MAX_COMPRESSED_PACKET_BYTES)
+            );
+        }
+    }
+
     public static void register() {
         int id = 0;
         CHANNEL.messageBuilder(OpenMapPacket.class, id++, NetworkDirection.PLAY_TO_CLIENT)
@@ -324,6 +339,13 @@ public final class MapNetwork {
                 .consumerMainThread((pkt, ctx) -> {
                     ClientHandler h = clientHandler;
                     if (h != null) h.onWarOverlay(pkt);
+                }).add();
+
+        CHANNEL.messageBuilder(MapTradeOverlayPacket.class, id++, NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(MapTradeOverlayPacket::write).decoder(MapTradeOverlayPacket::read)
+                .consumerMainThread((pkt, ctx) -> {
+                    ClientHandler h = clientHandler;
+                    if (h != null) h.onTradeOverlay(pkt);
                 }).add();
     }
 }

@@ -64,6 +64,7 @@ final class RegistryStorage {
         registry.ledger.save(root);
         registry.trade.save(root);
         registry.wars.save(root);
+        registry.shops.save(root);
         root.put("Politics",registry.politics.root.copy());
         return root;
     }
@@ -202,6 +203,7 @@ final class RegistryStorage {
         registry.ledger.load(root);
         registry.trade.load(root);
         registry.wars.load(root);
+        registry.shops.load(root);
         registry.politics.root=root.getCompound("Politics");
         if (missingMapMetadata || (!root.contains("Plots") && !registry.territories.isEmpty())) registry.setDirty();
         return registry;

@@ -37,6 +37,11 @@ public final class PrototypeServerTest {
     private final java.util.Set<UUID> panelAcks = new java.util.HashSet<>();
     private int mapNetStage;
     private final java.util.Set<UUID> mapAcks = new java.util.HashSet<>();
+    private int shopNetStage;
+    private final java.util.Map<String, java.util.Set<UUID>> shopAcks = new java.util.HashMap<>();
+    private net.minecraft.core.BlockPos shopNetChestPos;
+    private UUID shopNetShopId;
+    private UUID shopNetRaceShopId;
     private boolean saleOffered;
     private int saleTick;
     private String competingTrade;
@@ -47,6 +52,18 @@ public final class PrototypeServerTest {
             MinecraftForge.EVENT_BUS.addListener(this::registerPanelAck);
         if ("mapNetwork".equals(System.getProperty("hn.test.phase")))
             MinecraftForge.EVENT_BUS.addListener(this::registerMapAck);
+        if ("shopNetwork".equals(System.getProperty("hn.test.phase")))
+            MinecraftForge.EVENT_BUS.addListener(this::registerShopAck);
+    }
+    private void registerShopAck(net.minecraftforge.event.RegisterCommandsEvent event) {
+        event.getDispatcher().register(net.minecraft.commands.Commands.literal("hnshopack")
+                .then(net.minecraft.commands.Commands.argument("step", com.mojang.brigadier.arguments.StringArgumentType.word())
+                        .executes(c -> {
+                            String step = com.mojang.brigadier.arguments.StringArgumentType.getString(c, "step");
+                            shopAcks.computeIfAbsent(step, k -> new java.util.HashSet<>())
+                                    .add(c.getSource().getPlayerOrException().getUUID());
+                            return 1;
+                        })));
     }
     private void registerMapAck(net.minecraftforge.event.RegisterCommandsEvent event) {
         event.getDispatcher().register(net.minecraft.commands.Commands.literal("hnmapack").executes(c -> {
@@ -64,6 +81,149 @@ public final class PrototypeServerTest {
         String phase = System.getProperty("hn.test.phase", "");
         MinecraftServer server = event.getServer();
         if (ran || phase.isEmpty() || event.phase != TickEvent.Phase.END || server.getTickCount() < 40) return;
+        if (phase.equals("shopNetwork")) {
+            try {
+                if (server.getTickCount() > 9600) throw new AssertionError("shopNetwork timeout at stage " + shopNetStage);
+                var a = server.getPlayerList().getPlayerByName("HnNetA");
+                var b = server.getPlayerList().getPlayerByName("HnNetB");
+                if (a == null || b == null) return;
+                var suite = new Suite(server);
+                var level = server.overworld();
+                var dim = level.dimension().location();
+                var data = WorldRegistry.get(server);
+
+                if (shopNetStage == 0) {
+                    int gy = Math.max(72, (int) Math.floor(a.getY()));
+                    // Clear flat platform in chunk (2, 0) for Belgrade and chunk (6, 0) for Sofia
+                    for (int dx = -3; dx <= 6; dx++) {
+                        for (int dz = -3; dz <= 6; dz++) {
+                            level.setBlock(new net.minecraft.core.BlockPos(36 + dx, gy - 1, 6 + dz), Blocks.STONE.defaultBlockState(), 3);
+                            level.setBlock(new net.minecraft.core.BlockPos(36 + dx, gy, 6 + dz), Blocks.AIR.defaultBlockState(), 3);
+                            level.setBlock(new net.minecraft.core.BlockPos(36 + dx, gy + 1, 6 + dz), Blocks.AIR.defaultBlockState(), 3);
+                            level.setBlock(new net.minecraft.core.BlockPos(100 + dx, gy - 1, 6 + dz), Blocks.STONE.defaultBlockState(), 3);
+                            level.setBlock(new net.minecraft.core.BlockPos(100 + dx, gy, 6 + dz), Blocks.AIR.defaultBlockState(), 3);
+                            level.setBlock(new net.minecraft.core.BlockPos(100 + dx, gy + 1, 6 + dz), Blocks.AIR.defaultBlockState(), 3);
+                        }
+                    }
+
+                    a.teleportTo(level, 36.5, gy, 8.0, 180.0F, 0.0F);
+                    dev.zeorez.historicalnations.core.GoldCosts.giveGold(a, 140);
+                    suite.command(a, "town create Belgrade", "town_created");
+                    suite.command(a, "nation create Yugoslavia", "nation_created");
+                    suite.command(a, "plot set shop", "updated");
+
+                    b.teleportTo(level, 100.5, gy, 8.0, 180.0F, 0.0F);
+                    dev.zeorez.historicalnations.core.GoldCosts.giveGold(b, 140);
+                    suite.command(b, "town create Sofia", "town_created");
+                    suite.command(b, "nation create Bulgaria", "nation_created");
+
+                    shopNetChestPos = new net.minecraft.core.BlockPos(36, gy, 6);
+                    level.setBlock(shopNetChestPos, Blocks.CHEST.defaultBlockState()
+                            .setValue(net.minecraft.world.level.block.ChestBlock.FACING, Direction.SOUTH), 3);
+                    a.getInventory().clearContent();
+                    a.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(net.minecraft.world.item.Items.BREAD, 8));
+                    a.inventoryMenu.broadcastChanges();
+
+                    a.sendSystemMessage(Component.literal("HN_SHOP_A_CREATE "
+                            + shopNetChestPos.getX() + " " + shopNetChestPos.getY() + " " + shopNetChestPos.getZ()));
+                    shopNetStage = 1;
+                    return;
+                }
+                if (shopNetStage == 1) {
+                    var acks = shopAcks.getOrDefault("created", java.util.Set.of());
+                    if (!acks.contains(a.getUUID())) return;
+                    var shop = data.shops.atChest(dim, shopNetChestPos);
+                    check(shop != null && shop.price == 5L && shop.isGoldCurrency(), "Client A created Bread shop via left-click + chat");
+                    shopNetShopId = shop.shopId;
+                    var chestBe = (net.minecraft.world.level.block.entity.ChestBlockEntity) level.getBlockEntity(shopNetChestPos);
+                    chestBe.setItem(0, new ItemStack(net.minecraft.world.item.Items.BREAD, 64));
+                    dev.zeorez.historicalnations.shop.ShopSignManager.refreshShop(level, data, shop);
+
+                    a.sendSystemMessage(Component.literal("HN_SHOP_A_MANAGE "
+                            + shopNetChestPos.getX() + " " + shopNetChestPos.getY() + " " + shopNetChestPos.getZ()
+                            + " " + shop.shopId));
+                    shopNetStage = 2;
+                    return;
+                }
+                if (shopNetStage == 2) {
+                    var acks = shopAcks.getOrDefault("managed", java.util.Set.of());
+                    if (!acks.contains(a.getUUID())) return;
+                    var shop = data.shops.byId(shopNetShopId).orElseThrow();
+                    check(shop.bulkSize == 16 && shop.price == 6L, "Client A updated bulkSize=16 & price=6 via ShopManagementScreen");
+
+                    // Prepare Client B (foreign citizen of Bulgaria!) to visit Belgrade shop with 20 Gold Ingots
+                    b.getInventory().clearContent();
+                    dev.zeorez.historicalnations.core.GoldCosts.giveGold(b, 20);
+                    b.teleportTo(level, shopNetChestPos.getX() + 0.5, shopNetChestPos.getY(), shopNetChestPos.getZ() + 1.8, 180.0F, 15.0F);
+                    dev.zeorez.historicalnations.shop.ShopNetwork.syncChunkVisualsToPlayer(
+                            b, level, shopNetChestPos.getX() >> 4, shopNetChestPos.getZ() >> 4);
+
+                    UUID belgradeId = data.namedTown("Belgrade").id();
+                    b.sendSystemMessage(Component.literal("HN_SHOP_B_TRADE "
+                            + shopNetChestPos.getX() + " " + shopNetChestPos.getY() + " " + shopNetChestPos.getZ()
+                            + " " + shop.shopId + " " + belgradeId));
+                    shopNetStage = 3;
+                    return;
+                }
+                if (shopNetStage == 3) {
+                    var acks = shopAcks.getOrDefault("traded", java.util.Set.of());
+                    if (!acks.contains(b.getUUID())) return;
+                    var shop = data.shops.byId(shopNetShopId).orElseThrow();
+                    check(b.getInventory().countItem(net.minecraft.world.item.Items.BREAD) == 32
+                            && dev.zeorez.historicalnations.core.GoldCosts.countGold(b) == 8
+                            && shop.goldReserve == 12L, "Client B bought 2 packages (32 Bread) for 12 Gold via ShopTradeScreen");
+
+                    // Set up simultaneous two-client last-item race in neutral/shared chunk (6, 0) owned by FakePlayer s.c!
+                    suite.command(b, "town invite HnCem", "invited");
+                    suite.command(suite.c, "town accept Sofia", "town_joined");
+                    int gy = shopNetChestPos.getY();
+                    b.teleportTo(level, 100.5, gy, 8.0, 180.0F, 0.0F);
+                    suite.command(b, "plot set shop", "updated");
+                    suite.command(b, "plot set owner HnCem", "updated");
+
+                    var racePos = new net.minecraft.core.BlockPos(100, gy, 6);
+                    level.setBlock(racePos, Blocks.CHEST.defaultBlockState()
+                            .setValue(net.minecraft.world.level.block.ChestBlock.FACING, Direction.SOUTH), 3);
+                    var raceShop = dev.zeorez.historicalnations.shop.ShopService.createShopCommit(
+                            suite.c, level, racePos, new ItemStack(net.minecraft.world.item.Items.GOLDEN_CARROT, 1), 4L, "GOLD");
+                    dev.zeorez.historicalnations.shop.ShopService.setShopBulkSize(suite.c, level, raceShop, 16);
+                    var raceChest = (net.minecraft.world.level.block.entity.ChestBlockEntity) level.getBlockEntity(racePos);
+                    raceChest.setItem(0, new ItemStack(net.minecraft.world.item.Items.GOLDEN_CARROT, 16));
+                    dev.zeorez.historicalnations.shop.ShopSignManager.refreshShop(level, data, raceShop);
+                    shopNetRaceShopId = raceShop.shopId;
+
+                    for (var contender : java.util.List.of(a, b)) {
+                        contender.getInventory().clearContent();
+                        dev.zeorez.historicalnations.core.GoldCosts.giveGold(contender, 10);
+                        contender.teleportTo(level, 100.5, gy, 7.8, 180.0F, 0.0F);
+                    }
+                    String raceMsg = "HN_SHOP_RACE " + raceShop.shopId + " " + raceShop.configRevision + " 4";
+                    a.sendSystemMessage(Component.literal(raceMsg));
+                    b.sendSystemMessage(Component.literal(raceMsg));
+                    shopNetStage = 4;
+                    return;
+                }
+                if (shopNetStage == 4) {
+                    var acks = shopAcks.getOrDefault("race", java.util.Set.of());
+                    if (!acks.containsAll(java.util.List.of(a.getUUID(), b.getUUID()))) return;
+                    var raceShop = data.shops.byId(shopNetRaceShopId).orElseThrow();
+                    int aCarrots = a.getInventory().countItem(net.minecraft.world.item.Items.GOLDEN_CARROT);
+                    int bCarrots = b.getInventory().countItem(net.minecraft.world.item.Items.GOLDEN_CARROT);
+                    int aGold = dev.zeorez.historicalnations.core.GoldCosts.countGold(a);
+                    int bGold = dev.zeorez.historicalnations.core.GoldCosts.countGold(b);
+                    check((aCarrots == 16 && bCarrots == 0 && aGold == 6 && bGold == 10)
+                            || (bCarrots == 16 && aCarrots == 0 && bGold == 6 && aGold == 10),
+                            "Two-client network race awarded last 16 Golden Carrots & charged 4 Gold to exactly ONE client");
+                    check(raceShop.goldReserve == 4L, "Race shop recorded exactly 4 Gold reserve");
+                    LogUtils.getLogger().info("HN INTEGRATION PASS shopNetwork");
+                }
+            } catch (Exception | AssertionError error) {
+                LogUtils.getLogger().error("HN INTEGRATION FAIL shopNetwork", error);
+            }
+            ran = true;
+            server.halt(false);
+            return;
+        }
         if (phase.equals("mapNetwork")) {
             try {
                 if (server.getTickCount() > 9600) throw new AssertionError("mapNetwork timeout");
@@ -259,6 +419,10 @@ public final class PrototypeServerTest {
                 case "mapVerify" -> new WorldMapTest(suite).verify();
                 case "warSetup" -> new WarIntegrationTest(suite).setup();
                 case "warVerify" -> new WarIntegrationTest(suite).verify();
+                case "shopSetup" -> new ShopIntegrationTest(suite).setup();
+                case "shopVerify" -> new ShopIntegrationTest(suite).verifyRestart();
+                case "shopCrash" -> new ShopIntegrationTest(suite).crashBeforeFlush();
+                case "shopCrashVerify" -> new ShopIntegrationTest(suite).verifyCrashRecovery();
                 default -> throw new IllegalArgumentException("Unknown test phase " + phase);
             }
             LogUtils.getLogger().info("HN INTEGRATION PASS {}", phase);

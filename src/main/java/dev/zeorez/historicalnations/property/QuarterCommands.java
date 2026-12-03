@@ -48,6 +48,7 @@ public final class QuarterCommands {
             var p = new Parcel(UUID.randomUUID(), name, Parcel.Kind.APARTMENT);
             p.boxes.add(box);
             c.plot.quarters.add(p);
+            dev.zeorez.historicalnations.shop.ShopService.revalidateChunkShops(c.player.serverLevel(), c.data, c.loc);
             return c.changed();
         }));
         root.then(literal("addselection").executes(run(true, c -> {
@@ -56,6 +57,7 @@ public final class QuarterCommands {
             require(p.boxes.size() < TerritoryConfig.PARTS.get(), "quarter_limit");
             var box = selected(c, null);
             p.boxes.add(box);
+            dev.zeorez.historicalnations.shop.ShopService.revalidateChunkShops(c.player.serverLevel(), c.data, c.loc);
             return c.changed();
         })));
         root.then(literal("replace").then(argument("part", IntegerArgumentType.integer(1)).executes(run(true, c -> {
@@ -67,6 +69,7 @@ public final class QuarterCommands {
             for (int j = 0; j < p.boxes.size(); j++)
                 require(i == j || !box.intersects(p.boxes.get(j)), "quarter_overlap");
             p.boxes.set(i, box);
+            dev.zeorez.historicalnations.shop.ShopService.revalidateChunkShops(c.player.serverLevel(), c.data, c.loc);
             return c.changed();
         }))));
         root.then(named(true, "merge", c -> {
@@ -77,11 +80,13 @@ public final class QuarterCommands {
             require(dest.boxes.size() + source.boxes.size() <= TerritoryConfig.PARTS.get(), "quarter_limit");
             dest.boxes.addAll(source.boxes);
             c.plot.quarters.remove(source);
+            dev.zeorez.historicalnations.shop.ShopService.revalidateChunkShops(c.player.serverLevel(), c.data, c.loc);
             return c.changed();
         }));
         root.then(literal("delete").executes(run(true, c -> {
             c.manage();
             c.plot.quarters.remove(c.parcel());
+            dev.zeorez.historicalnations.shop.ShopService.revalidateChunkShops(c.player.serverLevel(), c.data, c.loc);
             return c.changed();
         })));
         root.then(literal("show").executes(run(true,c -> {

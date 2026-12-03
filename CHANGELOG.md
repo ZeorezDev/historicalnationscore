@@ -1,5 +1,10 @@
 # Sürüm geçmişi
 
+## 12.3.0 - Oyuncu Dükkânları
+
+- Ticaret arsalarına oyuncuların kurabildiği sandık dükkânları eklendi. Dükkânlar eşya alabilir veya satabilir.
+- Dükkân sahibi fiyatı, paket miktarını, ödeme para birimini ve personel izinlerini ayarlayabilir. İşlem geçmişi `/qs history` ile görülebilir.
+
 ## 12.2.0 - International Spawn & Travel
 
 - Belediye ve ulusal spawn noktaları için ayrı ziyaretçi izinleri ve para birimine bağlı ücretler eklendi.

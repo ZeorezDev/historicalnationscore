@@ -1,4 +1,8 @@
-# Historical Nations Core · v12.2.0
+# Historical Nations Core · v12.3.0
+
+## Oyuncu dükkânları
+
+`/plot set shop` ile ticaret arsası olarak ayarlanmış bir alana sandık koyun. Ticarete açacağınız eşyayı elinizde tutup sandığa sol tıklayın. Dükkanınızı **Shift + sağ tık** ile açılan yönetim ekranından veya `/qs` komutuyla ayarlayın.
 
 ## Uluslararası seyahat
 
@@ -32,7 +36,7 @@ OP 4 yöneticileri `/hnc admin cities` komutuyla şehir seçebilir veya siyasi h
 ## Kurulum ve derleme
 
 1. JDK 17 ile `JAVA_HOME` ayarlayın. Depo kökünde Windows için `.\gradlew.bat build`, Linux veya macOS için `./gradlew build` çalıştırın.
-2. Forge 47.4.28 sunucusuna ve istemcilere `build/libs/historical_nations-12.2.0.jar` ile `open-parties-and-claims-forge-1.20.1-0.33.0.jar` kurun. Yükseltmeden önce sunucuyu kapatıp dünyayı yedekleyin ve eski Historical Nations JAR’ını değiştirin. v0.2.0 dünyasındaki her doğrulanmış şehir chunk’ı, ilk yüklemede belediyeye ait bir residential plot alır.
+2. Forge 47.4.28 sunucusuna ve istemcilere `build/libs/historical_nations-12.3.0.jar` ile `open-parties-and-claims-forge-1.20.1-0.33.0.jar` kurun. Yükseltmeden önce sunucuyu kapatıp dünyayı yedekleyin ve eski Historical Nations JAR'ını değiştirin. v0.2.0 dünyasındaki her doğrulanmış şehir chunk'ı, ilk yüklemede belediyeye ait bir residential plot alır.
 3. Sunucuyu açın. Oyunda `/town list` ve `/town claimstatus` komutlarıyla kurulumu deneyin. Sohbet metinleri istemcinin dil ayarını izler.
 
 [Forge 1.20.1 indirmeleri](https://files.minecraftforge.net/net/minecraftforge/forge/index_1.20.1.html) · [Resmî OPAC 0.33.0 paketleri](https://chocolateminecraft.com/maven/xaero/pac/open-parties-and-claims-forge-1.20.1/0.33.0/)

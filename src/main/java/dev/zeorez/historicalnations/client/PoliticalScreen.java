@@ -176,24 +176,34 @@ public final class PoliticalScreen extends Screen {
         UUID id=data.hasUUID("subject")?data.getUUID("subject"):null;
         if(id!=null && (query.view()!=View.MEMBER && query.view()!=View.PLAYER && query.view()!=View.WAR_DIPLOMACY)) {
             boolean nation=national();
-            List<View> views=new ArrayList<>(List.of(nation?View.NATION:View.TOWN,nation?View.MEMBER_TOWNS:View.RESIDENTS));
+            List<View> views=nation
+                    ? new ArrayList<>(List.of(View.NATION,View.MEMBER_TOWNS))
+                    : new ArrayList<>(List.of(View.TOWN,View.RESIDENTS,View.TOWN_MARKET));
             if(data.getBoolean("office")) views.add(nation?View.NATION_OFFICE:View.TOWN_OFFICE);
             for(int i=0;i<views.size();i++) {
-                View v=views.get(i); String key=i==0?"overview":i==2?"management":nation?"member_towns":"residents";
+                View v=views.get(i);
+                String key=switch(v) {
+                    case TOWN, NATION -> "overview";
+                    case RESIDENTS -> "residents";
+                    case TOWN_MARKET -> "market";
+                    case MEMBER_TOWNS -> "member_towns";
+                    default -> "management";
+                };
                 tab(x+w*i/views.size(),y,w/views.size()-1,tr(key),query.view()==v,()->navigate(v,id));
             }
             y+=20;
         } else if(query.view()==View.MEMBER && data.hasUUID("parent")) {
             tab(x,y,w,tr("residents"),false,()->navigate(View.RESIDENTS,data.getUUID("parent"))); y+=20;
         }
-        if(directory()) {
-            editor=addRenderableWidget(new EditBox(font,x+1,y+1,w-2,15,tr("search")));
-            editor.setMaxLength(32); editor.setHint(tr("search")); editor.setValue(search);
+        if(directory() || query.view()==View.TOWN_MARKET) {
+            Component searchHint = query.view()==View.TOWN_MARKET ? tr("search_product") : tr("search");
+            editor=addRenderableWidget(new EditBox(font,x+1,y+1,w-2,15,searchHint));
+            editor.setMaxLength(32); editor.setHint(searchHint); editor.setValue(search);
             if(focusSearch) { setInitialFocus(editor); editor.setCursorPosition(Math.min(search.length(),editCursor)); }
             editor.setResponder(s->{search=s; debounce=5;});
             y+=20;
         }
-        if(directory() || query.view()==View.RESIDENTS) { headers(x,y,w); y+=18; }
+        if(directory() || query.view()==View.RESIDENTS || query.view()==View.TOWN_MARKET) { headers(x,y,w); y+=18; }
         body=y+2; visible=Math.max(1,(bottom-(feedback.getString().isEmpty()?27:42)-body)/STEP);
         int page=data.getInt("page"), pages=data.getInt("pages");
         if(pages>1) {
@@ -237,12 +247,14 @@ public final class PoliticalScreen extends Screen {
             case NATIONS -> new String[]{"name","capital","leader","people","towns","land","assets","travel"};
             case TOWNS -> new String[]{"name","nation","mayor","people","land","travel"};
             case MEMBER_TOWNS -> new String[]{"name","status","mayor","people","land","travel"};
+            case TOWN_MARKET -> new String[]{"shop_product","shop_owner","shop_price","shop_location"};
             default -> new String[]{"name","town_rank","status"};
         };
     }
     private int[] weights() {
         return switch(query.view()) {
             case NATIONS -> new int[]{20,13,12,8,7,7,11,22}; case TOWNS,MEMBER_TOWNS -> new int[]{22,18,18,10,10,22};
+            case TOWN_MARKET -> new int[]{36,18,24,22};
             case RESIDENTS -> new int[]{42,33,25}; default -> new int[]{39,61};
         };
     }
@@ -326,7 +338,7 @@ public final class PoliticalScreen extends Screen {
                 if(hover && mx>=at && mx<end && font.width(value)>end-start-2)
                     setTooltipForNextRenderPass(font.split(label(raw),Math.max(100,panelWidth-28)));
             }
-            if(directory() && r.hasUUID("id")) {
+            if((directory() && r.hasUUID("id")) || (query.view()==View.TOWN_MARKET && r.contains("shopX"))) {
                 int pinX=x+w-15;
                 boolean hoverPin=hover && mx>=pinX && mx<x+w-2;
                 g.drawString(font,"⌖",pinX+3,y+5,hoverPin?GOLD:MUTED,false);
@@ -340,6 +352,10 @@ public final class PoliticalScreen extends Screen {
         int i=offset+(int)((y-body)/STEP);
         if(i>=rows().size()) return false;
         var r=rows().getCompound(i);
+        if(query.view()==View.TOWN_MARKET && r.contains("shopX")) {
+            PoliticalMapScreen.openWithFocus(FocusKind.COORDS, null, r.getInt("shopX"), r.getInt("shopZ"), this);
+            return true;
+        }
         if(r.contains("editTravel")) { minecraft.setScreen(new TravelSettingsScreen(this,r));return true; }
         if(r.contains("travel")) { minecraft.setScreen(null);minecraft.player.connection.sendCommand(r.getString("travel"));return true; }
         if(r.contains("civic")) {

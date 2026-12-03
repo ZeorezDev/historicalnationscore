@@ -3,6 +3,11 @@
   "minVersion": "0.8.5",
   "package": "dev.zeorez.historicalnations.mixin",
   "compatibilityLevel": "JAVA_17",
-  "mixins": ["FluidBoundary", "HopperBoundary"],
+  "mixins": [
+    "FluidBoundary",
+    "HopperBoundary",
+    "ShopChestCapabilityMixin",
+    "ShopInteractionMixin"
+  ],
   "injectors": { "defaultRequire": 1 }
 }

@@ -18,6 +18,8 @@ public final class WorldRegistry extends SavedData implements HistoricalNationsA
             new dev.zeorez.historicalnations.property.PropertyBook(this);
     public final dev.zeorez.historicalnations.war.WarBook wars =
             new dev.zeorez.historicalnations.war.WarBook(this);
+    public final dev.zeorez.historicalnations.shop.ShopBook shops =
+            new dev.zeorez.historicalnations.shop.ShopBook(this);
     public final Politics politics = new Politics(this);
     public UUID leader(Nation nation) { return politics.executive(nation); }
     PoliticalPanel.Counts directoryCounts;
@@ -94,6 +96,12 @@ public final class WorldRegistry extends SavedData implements HistoricalNationsA
     public void unlink(Territory.Location location) {
         if (territories.remove(location) != null) {
             properties.remove(location);
+            for (var shop : shops.inChunk(location)) {
+                if (shop.status == dev.zeorez.historicalnations.shop.ShopModels.ShopStatus.ACTIVE) {
+                    shop.status = dev.zeorez.historicalnations.shop.ShopModels.ShopStatus.EVACUATING;
+                    shop.bumpRevision();
+                }
+            }
             setDirty();
         }
     }
@@ -112,6 +120,15 @@ public final class WorldRegistry extends SavedData implements HistoricalNationsA
                     nationSpawns.remove(oldNat.id());
                 }
             });
+            for (var shop : List.copyOf(shops.inChunk(location))) {
+                shop.townId = newTerritory.town();
+                shops.reindex(shop);
+                if (!getPlayerTown(shop.ownerId).map(t -> t.id().equals(newTerritory.town())).orElse(false)
+                        && shop.status == dev.zeorez.historicalnations.shop.ShopModels.ShopStatus.ACTIVE) {
+                    shop.status = dev.zeorez.historicalnations.shop.ShopModels.ShopStatus.EVACUATING;
+                    shop.bumpRevision();
+                }
+            }
         }
         setDirty();
     }
@@ -300,6 +317,12 @@ public final class WorldRegistry extends SavedData implements HistoricalNationsA
         require(!wars.isTownInOngoingWar(town.id()), "in_active_war");
         deputies.remove(town.id(), actor);
         properties.depart(actor);
+        for (var shop : shops.byOwner(actor)) {
+            if (shop.townId.equals(town.id()) && shop.status == dev.zeorez.historicalnations.shop.ShopModels.ShopStatus.ACTIVE) {
+                shop.status = dev.zeorez.historicalnations.shop.ShopModels.ShopStatus.EVACUATING;
+                shop.bumpRevision();
+            }
+        }
         politics.leftTown(actor,town.id());
         politics.departed(actor,townNations.get(town.id()));
         playerTowns.remove(actor);
@@ -320,6 +343,7 @@ public final class WorldRegistry extends SavedData implements HistoricalNationsA
         descriptions.remove(town.id());
         townSpawns.remove(town.id());
         properties.disband(town.id());
+        shops.onTownDisbanded(town.id());
         wars.onTownDisbanded(town.id());
         members(town.id()).forEach(p -> politics.departed(p,townNations.get(town.id())));
         politics.root.getCompound("municipal").remove(town.id().toString());
@@ -467,7 +491,189 @@ public final class WorldRegistry extends SavedData implements HistoricalNationsA
         require(!own.id().equals(target.id()), "same_nation");
         require(wars.removeAlliance(own.id(), target.id()), "not_allied");
     }
-    static void require(boolean condition, String key) {
+
+    // --- Shop Economy, Currency, Embargo & Tariff Bridges ---
+
+    public boolean isLedgerLocked() {
+        return ledger.locked();
+    }
+
+    public String resolveCurrencyCode(String code) {
+        return ledger.currency(code);
+    }
+
+    public boolean isRegisteredCurrency(String code) {
+        if (code == null || ledger.locked()) return false;
+        return ledger.market.currencies.containsKey(code.toUpperCase(Locale.ROOT));
+    }
+
+    public List<String> registeredCurrencyCodes() {
+        if (ledger.locked()) return List.of(dev.zeorez.historicalnations.api.EconomyApi.REFERENCE);
+        return List.copyOf(ledger.market.currencies.keySet());
+    }
+
+    public long playerWalletBalance(UUID playerId, String currency) {
+        return ledger.balance(Ledger.Account.player(playerId).in(ledger.currency(currency)));
+    }
+
+    public boolean isTradeEmbargoed(UUID nationA, UUID nationB) {
+        if (nationA == null || nationB == null || nationA.equals(nationB)) return false;
+        trade.available();
+        return trade.bans(nationA).contains(nationB) || trade.bans(nationB).contains(nationA);
+    }
+
+    public int importTariffBps(UUID originNation, UUID destinationNation) {
+        if (originNation == null || destinationNation == null || originNation.equals(destinationNation)) return 0;
+        trade.available();
+        return trade.tariff(destinationNation);
+    }
+
+    public void checkShopCurrencyTrade(
+            boolean sellShop,
+            UUID customerId,
+            UUID ownerId,
+            UUID shopTownId,
+            UUID importingNationId,
+            String currency,
+            long grossPrice,
+            long townTax,
+            long customsDuty,
+            long netOwnerRevenue,
+            long netCustomerPayout
+    ) {
+        String code = ledger.currency(currency);
+        var customerAcc = Ledger.Account.player(customerId).in(code);
+        var ownerAcc = Ledger.Account.player(ownerId).in(code);
+        var townAcc = Ledger.Account.town(shopTownId).in(code);
+        var nationAcc = importingNationId == null ? null : Ledger.Account.nation(importingNationId).in(code);
+
+        if (sellShop) {
+            long totalBuyerCost = Math.addExact(grossPrice, customsDuty);
+            require(ledger.balance(customerAcc) >= totalBuyerCost, "insufficient_funds");
+            if (netOwnerRevenue > 0) ledger.checkTransfer(customerAcc, ownerAcc, netOwnerRevenue);
+            if (townTax > 0) {
+                require(towns.containsKey(shopTownId), "unknown_town");
+                ledger.checkTransfer(customerAcc, townAcc, townTax);
+            }
+            if (customsDuty > 0) {
+                require(nationAcc != null && nations.containsKey(importingNationId), "unknown_nation");
+                ledger.checkTransfer(customerAcc, nationAcc, customsDuty);
+            }
+        } else {
+            require(ledger.balance(ownerAcc) >= grossPrice, "shop_no_funds");
+            if (netCustomerPayout > 0) ledger.checkTransfer(ownerAcc, customerAcc, netCustomerPayout);
+            if (townTax > 0) {
+                require(towns.containsKey(shopTownId), "unknown_town");
+                ledger.checkTransfer(ownerAcc, townAcc, townTax);
+            }
+            if (customsDuty > 0) {
+                require(nationAcc != null && nations.containsKey(importingNationId), "unknown_nation");
+                ledger.checkTransfer(ownerAcc, nationAcc, customsDuty);
+            }
+        }
+    }
+
+    public void settleShopCurrencyTrade(
+            UUID txId,
+            UUID shopId,
+            boolean sellShop,
+            UUID customerId,
+            UUID ownerId,
+            UUID shopTownId,
+            UUID sellerNationId,
+            UUID buyerNationId,
+            UUID importingNationId,
+            net.minecraft.world.item.ItemStack product,
+            int totalItems,
+            String currency,
+            long grossPrice,
+            long townTax,
+            long customsDuty,
+            long netOwnerRevenue,
+            long netCustomerPayout
+    ) {
+        checkShopCurrencyTrade(sellShop, customerId, ownerId, shopTownId, importingNationId,
+                currency, grossPrice, townTax, customsDuty, netOwnerRevenue, netCustomerPayout);
+        executeShopLedgerPostings(txId, shopId, sellShop, customerId, ownerId, shopTownId,
+                sellerNationId, buyerNationId, importingNationId, product, totalItems,
+                currency, grossPrice, townTax, customsDuty, netOwnerRevenue, netCustomerPayout);
+    }
+
+    public void replayShopLedgerEntry(
+            UUID shopId,
+            boolean sellShop,
+            UUID customerId,
+            UUID ownerId,
+            UUID shopTownId,
+            UUID sellerNationId,
+            UUID buyerNationId,
+            UUID importingNationId,
+            net.minecraft.world.item.ItemStack product,
+            int totalItems,
+            String currency,
+            long grossPrice,
+            long townTax,
+            long customsDuty,
+            long netOwnerRevenue,
+            long netCustomerPayout
+    ) {
+        executeShopLedgerPostings(UUID.randomUUID(), shopId, sellShop, customerId, ownerId, shopTownId,
+                sellerNationId, buyerNationId, importingNationId, product, totalItems,
+                currency, grossPrice, townTax, customsDuty, netOwnerRevenue, netCustomerPayout);
+    }
+
+    private void executeShopLedgerPostings(
+            UUID txId,
+            UUID shopId,
+            boolean sellShop,
+            UUID customerId,
+            UUID ownerId,
+            UUID shopTownId,
+            UUID sellerNationId,
+            UUID buyerNationId,
+            UUID importingNationId,
+            net.minecraft.world.item.ItemStack product,
+            int totalItems,
+            String currency,
+            long grossPrice,
+            long townTax,
+            long customsDuty,
+            long netOwnerRevenue,
+            long netCustomerPayout
+    ) {
+        String code = ledger.currency(currency);
+        var customerAcc = Ledger.Account.player(customerId).in(code);
+        var ownerAcc = Ledger.Account.player(ownerId).in(code);
+        var townAcc = Ledger.Account.town(shopTownId).in(code);
+        var nationAcc = importingNationId == null ? null : Ledger.Account.nation(importingNationId).in(code);
+        String actor = customerId.toString();
+
+        if (sellShop) {
+            if (netOwnerRevenue > 0) ledger.post(customerAcc, ownerAcc, netOwnerRevenue, actor, "shop sale " + shopId);
+            if (townTax > 0 && towns.containsKey(shopTownId)) {
+                ledger.post(customerAcc, townAcc, townTax, actor, "shop sales tax " + shopId);
+            }
+            if (customsDuty > 0 && nationAcc != null && nations.containsKey(importingNationId)) {
+                ledger.post(customerAcc, nationAcc, customsDuty, actor, "shop import duty " + shopId);
+            }
+            ledger.market.trade(customerAcc, grossPrice);
+            trade.stats.completedShopTrade(txId, sellerNationId, buyerNationId, ownerId, customerId,
+                    product, totalItems, grossPrice, customsDuty, code);
+        } else {
+            if (netCustomerPayout > 0) ledger.post(ownerAcc, customerAcc, netCustomerPayout, actor, "shop purchase " + shopId);
+            if (townTax > 0 && towns.containsKey(shopTownId)) {
+                ledger.post(ownerAcc, townAcc, townTax, actor, "shop purchase tax " + shopId);
+            }
+            if (customsDuty > 0 && nationAcc != null && nations.containsKey(importingNationId)) {
+                ledger.post(ownerAcc, nationAcc, customsDuty, actor, "shop import duty " + shopId);
+            }
+            ledger.market.trade(ownerAcc, grossPrice);
+            trade.stats.completedShopTrade(txId, buyerNationId, sellerNationId, customerId, ownerId,
+                    product, totalItems, grossPrice, customsDuty, code);
+        }
+    }
+
+    public static void require(boolean condition, String key) {
         if (!condition) throw new RuleViolation(key);
     }
 }
