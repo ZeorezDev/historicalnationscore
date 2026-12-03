@@ -11,7 +11,7 @@ public final class TerritoryConfig {
     public static final ForgeConfigSpec.IntValue PARTS = BUILDER.defineInRange("maxCuboidsPerQuarter", 16, 1, 128);
     public static final ForgeConfigSpec.BooleanValue ENTRY = BUILDER.define("quarterEntryMessages", true);
     public enum Liquidation { REQUIRE_EMPTY, PAY_LEADER }
-    public enum MapMode { POLITICAL, TERRAIN, WAR }
+    public enum MapMode { POLITICAL, TERRAIN, WAR, TRADE }
     public static final ForgeConfigSpec.ConfigValue<String> CURRENCY = BUILDER.define("currencyName", "Lira");
     public static final ForgeConfigSpec.ConfigValue<String> SYMBOL = BUILDER.define("currencySymbol", "₺");
     public static final ForgeConfigSpec.LongValue STARTING = BUILDER.defineInRange("startingBalance", 0L, 0L, Long.MAX_VALUE);
@@ -96,6 +96,41 @@ public final class TerritoryConfig {
 
     public static final ForgeConfigSpec.BooleanValue WAR_REQUIRE_PEACE_TREATY_FOR_ANNEXATION;
     public static final ForgeConfigSpec.BooleanValue WAR_ENABLE_OCCUPATION_OVERLAY;
+
+    // v12.3.0 Player Chest Shops & Market Economy configuration
+    public static final ForgeConfigSpec.BooleanValue SHOPS_ENABLED;
+    public static final ForgeConfigSpec.BooleanValue SHOPS_REQUIRE_SHOP_PLOT;
+    public static final ForgeConfigSpec.ConfigValue<String> SHOPS_DEFAULT_CURRENCY;
+    public static final ForgeConfigSpec.BooleanValue SHOPS_ALLOW_PHYSICAL_GOLD;
+    public static final ForgeConfigSpec.BooleanValue SHOPS_ALLOW_NATIONAL_CURRENCIES;
+    public static final ForgeConfigSpec.BooleanValue SHOPS_ALLOW_DOUBLE_CHESTS;
+    public static final ForgeConfigSpec.BooleanValue SHOPS_ALLOW_BUY_SHOPS;
+    public static final ForgeConfigSpec.BooleanValue SHOPS_ALLOW_SELL_SHOPS;
+    public static final ForgeConfigSpec.BooleanValue SHOPS_ALLOW_OFFLINE_TRADING;
+    public static final ForgeConfigSpec.IntValue SHOPS_MAX_PER_PLAYER;
+    public static final ForgeConfigSpec.IntValue SHOPS_MAX_STAFF_PER_SHOP;
+    public static final ForgeConfigSpec.IntValue SHOPS_MAX_BULK_AMOUNT;
+    public static final ForgeConfigSpec.IntValue SHOPS_CREATION_TIMEOUT_SECONDS;
+
+    public static final ForgeConfigSpec.BooleanValue SHOPS_SHOW_SIGNS;
+    public static final ForgeConfigSpec.BooleanValue SHOPS_SHOW_FLOATING_ITEMS;
+    public static final ForgeConfigSpec.IntValue SHOPS_FLOATING_ITEM_DISTANCE;
+    public static final ForgeConfigSpec.IntValue SHOPS_LOW_STOCK_PACKAGES;
+
+    public static final ForgeConfigSpec.BooleanValue SHOPS_ENABLE_TOWN_SALES_TAX;
+    public static final ForgeConfigSpec.IntValue SHOPS_DEFAULT_TOWN_SALES_TAX;
+    public static final ForgeConfigSpec.IntValue SHOPS_MAX_TOWN_SALES_TAX;
+    public static final ForgeConfigSpec.BooleanValue SHOPS_APPLY_EXISTING_EMBARGOES;
+    public static final ForgeConfigSpec.BooleanValue SHOPS_APPLY_EXISTING_TARIFFS;
+
+    public static final ForgeConfigSpec.BooleanValue SHOPS_BLOCK_ENEMY_TRADE;
+    public static final ForgeConfigSpec.BooleanValue SHOPS_DISABLE_OCCUPIED_SHOPS;
+
+    public static final ForgeConfigSpec.BooleanValue SHOPS_PROTECT_CHESTS;
+    public static final ForgeConfigSpec.BooleanValue SHOPS_PROTECT_SIGNS;
+    public static final ForgeConfigSpec.BooleanValue SHOPS_ALLOW_UNVERIFIED_AUTOMATION;
+    public static final ForgeConfigSpec.BooleanValue SHOPS_REQUIRE_NEARBY_CUSTOMER;
+    public static final ForgeConfigSpec.DoubleValue SHOPS_MAX_CUSTOMER_DISTANCE;
 
     static {
         BUILDER.push("economy");
@@ -253,6 +288,80 @@ public final class TerritoryConfig {
                 .define("requirePeaceTreatyForAnnexation", true);
         WAR_ENABLE_OCCUPATION_OVERLAY = BUILDER.comment("Render occupied chunks and active capture flags on the Political World Map.")
                 .define("enableOccupationOverlay", true);
+        BUILDER.pop();
+
+        BUILDER.pop();
+
+        BUILDER.push("shops");
+        SHOPS_ENABLED = BUILDER.comment("Master switch for Player Chest Shops & Market Economy.")
+                .define("enabled", true);
+        SHOPS_REQUIRE_SHOP_PLOT = BUILDER.comment("Require shops to be built exclusively inside SHOP plots or SHOP 3D quarters.")
+                .define("requireShopPlot", true);
+        SHOPS_DEFAULT_CURRENCY = BUILDER.comment("Default currency code for newly created shops (GOLD or a registered national currency code such as TRY).")
+                .define("defaultCurrency", "GOLD");
+        SHOPS_ALLOW_PHYSICAL_GOLD = BUILDER.comment("Allow shops priced in physical vanilla Gold Ingots (minecraft:gold_ingot).")
+                .define("allowPhysicalGold", true);
+        SHOPS_ALLOW_NATIONAL_CURRENCIES = BUILDER.comment("Allow shops priced in registered HNC national currencies.")
+                .define("allowNationalCurrencies", true);
+        SHOPS_ALLOW_DOUBLE_CHESTS = BUILDER.comment("Support double chests as a single unified player shop.")
+                .define("allowDoubleChests", true);
+        SHOPS_ALLOW_BUY_SHOPS = BUILDER.comment("Allow BUY shops that purchase items from visiting players.")
+                .define("allowBuyShops", true);
+        SHOPS_ALLOW_SELL_SHOPS = BUILDER.comment("Allow SELL shops that sell stocked items to visiting players.")
+                .define("allowSellShops", true);
+        SHOPS_ALLOW_OFFLINE_TRADING = BUILDER.comment("Allow visitors to buy from and sell to shops while the shop owner is offline.")
+                .define("allowOfflineTrading", true);
+        SHOPS_MAX_PER_PLAYER = BUILDER.comment("Maximum active/registered chest shops owned by a single player.")
+                .defineInRange("maxShopsPerPlayer", 50, 1, 10000);
+        SHOPS_MAX_STAFF_PER_SHOP = BUILDER.comment("Maximum staff members assigned to a single shop.")
+                .defineInRange("maxStaffPerShop", 10, 0, 100);
+        SHOPS_MAX_BULK_AMOUNT = BUILDER.comment("Maximum items per single package (/qs size).")
+                .defineInRange("maxBulkAmount", 64, 1, 576);
+        SHOPS_CREATION_TIMEOUT_SECONDS = BUILDER.comment("Timeout in seconds for chat-based shop creation price input.")
+                .defineInRange("creationTimeoutSeconds", 45, 10, 300);
+
+        BUILDER.push("visuals");
+        SHOPS_SHOW_SIGNS = BUILDER.comment("Automatically place and update status-colored physical signs on chest shops.")
+                .define("showShopSigns", true);
+        SHOPS_SHOW_FLOATING_ITEMS = BUILDER.comment("Render a rotating 3D preview of the product floating above nearby shop chests.")
+                .define("showFloatingItems", true);
+        SHOPS_FLOATING_ITEM_DISTANCE = BUILDER.comment("Maximum client render distance in blocks for floating 3D shop items.")
+                .defineInRange("floatingItemRenderDistance", 24, 4, 96);
+        SHOPS_LOW_STOCK_PACKAGES = BUILDER.comment("Remaining package threshold at or below which shop signs turn yellow (low stock).")
+                .defineInRange("lowStockThresholdPackages", 2, 1, 32);
+        BUILDER.pop();
+
+        BUILDER.push("economy");
+        SHOPS_ENABLE_TOWN_SALES_TAX = BUILDER.comment("Allow mayors to configure a municipal sales tax (/t shop tax) on national-currency shop sales.")
+                .define("enableTownSalesTax", true);
+        SHOPS_DEFAULT_TOWN_SALES_TAX = BUILDER.comment("Default municipal shop sales tax percentage for towns.")
+                .defineInRange("defaultTownSalesTax", 0, 0, 50);
+        SHOPS_MAX_TOWN_SALES_TAX = BUILDER.comment("Maximum municipal shop sales tax percentage a mayor may set.")
+                .defineInRange("maxTownSalesTax", 15, 0, 50);
+        SHOPS_APPLY_EXISTING_EMBARGOES = BUILDER.comment("Block shop transactions between citizens of nations with active HNC trade embargoes.")
+                .define("applyExistingEmbargoes", true);
+        SHOPS_APPLY_EXISTING_TARIFFS = BUILDER.comment("Apply existing HNC national import tariffs on cross-border national-currency shop trades.")
+                .define("applyExistingTariffs", true);
+        BUILDER.pop();
+
+        BUILDER.push("war");
+        SHOPS_BLOCK_ENEMY_TRADE = BUILDER.comment("Block shop transactions between citizens of opposing belligerents during any ongoing war.")
+                .define("blockEnemyTrade", true);
+        SHOPS_DISABLE_OCCUPIED_SHOPS = BUILDER.comment("Temporarily disable shops located inside enemy-occupied chunks while preserving ownership, stock, and earnings.")
+                .define("disableOccupiedShops", true);
+        BUILDER.pop();
+
+        BUILDER.push("security");
+        SHOPS_PROTECT_CHESTS = BUILDER.comment("Protect shop chests against unauthorized opening, breaking, explosions, and pistons.")
+                .define("protectShopChests", true);
+        SHOPS_PROTECT_SIGNS = BUILDER.comment("Protect shop signs against manual text editing, waxing, breaking, explosions, and pistons.")
+                .define("protectShopSigns", true);
+        SHOPS_ALLOW_UNVERIFIED_AUTOMATION = BUILDER.comment("Allow unverified automation (such as external modded item pipes) to insert items into shop chests. Item extraction is always blocked.")
+                .define("allowUnverifiedAutomation", false);
+        SHOPS_REQUIRE_NEARBY_CUSTOMER = BUILDER.comment("Require the customer to be physically near the shop chest in the same loaded level to trade.")
+                .define("requireNearbyCustomer", true);
+        SHOPS_MAX_CUSTOMER_DISTANCE = BUILDER.comment("Maximum distance in blocks between customer and shop chest.")
+                .defineInRange("maxCustomerDistance", 8.0D, 2.0D, 16.0D);
         BUILDER.pop();
 
         BUILDER.pop();
