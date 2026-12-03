@@ -25,6 +25,25 @@ final class TradeStatistics {
         append(o.destination(),true,o.origin(),o,receipt);
         append(o.origin(),false,o.destination(),o,receipt);
     }
+    void completedShopTrade(UUID txId, UUID origin, UUID destination, UUID seller, UUID buyer,
+                            net.minecraft.world.item.ItemStack item, int count, long price, long duty, String currency) {
+        if (origin == null || destination == null || origin.equals(destination)) return;
+        String receipt = Instant.now() + " | SHOP:" + txId + " | " + origin + " → " + destination
+                + " | " + seller + " → " + buyer
+                + " | " + count + " × " + ForgeRegistries.ITEMS.getKey(item.getItem())
+                + " | " + price + " + " + duty + " " + currency;
+        appendRaw(destination, true, origin, currency, price, duty, receipt);
+        appendRaw(origin, false, destination, currency, price, duty, receipt);
+    }
+    private void appendRaw(UUID nation, boolean imports, UUID partner, String currency, long price, long duty, String receipt) {
+        var s = statements.computeIfAbsent(new Direction(nation, imports), k -> new Statement());
+        s.count = s.count.add(BigInteger.ONE);
+        s.volume.merge(currency, BigInteger.valueOf(price), BigInteger::add);
+        if (imports && duty > 0) s.duty.merge(currency, BigInteger.valueOf(duty), BigInteger::add);
+        s.partners.merge(partner, BigInteger.ONE, BigInteger::add);
+        if (s.recent.size() == 16) s.recent.removeFirst();
+        s.recent.addLast(receipt);
+    }
     private void append(UUID nation,boolean imports,UUID partner,TradeOffer o,String receipt) {
         var s = statements.computeIfAbsent(new Direction(nation,imports),k -> new Statement());
         s.count = s.count.add(BigInteger.ONE);

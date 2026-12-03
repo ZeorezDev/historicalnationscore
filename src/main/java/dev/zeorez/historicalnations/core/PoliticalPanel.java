@@ -140,6 +140,40 @@ public final class PoliticalPanel {
                     r.putUUID("head",member); return r;
                 });
             }
+            case TOWN_MARKET -> {
+                title("@@" + t.name().toUpperCase(Locale.ROOT) + " MARKET DIRECTORY");
+                String filter = q.search().toLowerCase(Locale.ROOT);
+                var activeShops = data.shops.inTown(id).stream()
+                        .filter(s -> s.status == dev.zeorez.historicalnations.shop.ShopModels.ShopStatus.ACTIVE
+                                && (!dev.zeorez.historicalnations.TerritoryConfig.SHOPS_DISABLE_OCCUPIED_SHOPS.get()
+                                || data.wars.occupationAt(s.primaryChunk()) == null))
+                        .filter(s -> filter.isEmpty()
+                                || s.productRef().getHoverName().getString().toLowerCase(Locale.ROOT).contains(filter)
+                                || name(s.ownerId).toLowerCase(Locale.ROOT).contains(filter))
+                        .sorted(Comparator.comparing((dev.zeorez.historicalnations.shop.ShopModels.PlayerShop s) ->
+                                s.productRef().getHoverName().getString(), String.CASE_INSENSITIVE_ORDER))
+                        .toList();
+                slice(activeShops, s -> {
+                    String parcelLabel = "";
+                    var qView = Parcels.quarter(viewer.server, s.dimension, s.primaryPos);
+                    var pView = qView.isPresent() ? qView : Parcels.plot(viewer.server, s.dimension, s.primaryPos);
+                    if (pView.isPresent() && !pView.get().name().startsWith("Plot ")) {
+                        parcelLabel = pView.get().name() + " — ";
+                    }
+                    String prodCell = "@@[" + s.mode.name() + "] " + parcelLabel
+                            + s.productRef().getHoverName().getString() + " ×" + s.bulkSize;
+                    String curr = s.isGoldCurrency() ? "Gold" : s.currency;
+                    String stockInfo = s.mode == dev.zeorez.historicalnations.shop.ShopModels.ShopMode.SELL
+                            ? (s.cachedStock < s.bulkSize ? "Out of Stock" : ("Stock: " + s.cachedStock))
+                            : ("Space: " + s.cachedSpace);
+                    String priceCell = "@@" + s.price + " " + curr + " · " + stockInfo;
+                    String coordCell = "@@X:" + s.primaryPos.getX() + " Y:" + s.primaryPos.getY() + " Z:" + s.primaryPos.getZ();
+                    var r = row(prodCell, "@@" + name(s.ownerId), priceCell, coordCell);
+                    r.putInt("shopX", s.primaryPos.getX());
+                    r.putInt("shopZ", s.primaryPos.getZ());
+                    return r;
+                });
+            }
             case MEMBER_TOWNS -> directory(n);
             case TOWN -> {
                 var parent=data.getTownNation(id).orElse(null);
@@ -148,6 +182,8 @@ public final class PoliticalPanel {
                 field("nation",parent==null?"@independent":parent.name());
                 field("people",""+data.members(id).size()); field("land",""+new TownTerritories(viewer.server).count(id));
                 field("bank",funds(Ledger.Account.town(id),data.ledger.market.official(parent==null?null:parent.id())));
+                field("active_shops",""+data.shops.countActiveInTown(id));
+                field("shop_tax",data.shops.townSalesTax(id)+"%");
                 field("status",parent==null?"@independent":parent.capitalTown().equals(id)?"@capital":"@member_town");
                 var review = data.evaluation(id);
                 field("development", "@level_" + (review == null ? 1 : review.draft().level()));
