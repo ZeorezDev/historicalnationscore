@@ -153,6 +153,7 @@ public final class PropertyCommands {
                     p.price = null;
                 }
                 p.kind = kind;
+                dev.zeorez.historicalnations.shop.ShopService.revalidateChunkShops(c.player.serverLevel(), c.data, c.loc);
                 return c.changed();
             };
             types.then(literal(kind.name().toLowerCase(Locale.ROOT)).executes(run(q, change)));
@@ -160,6 +161,15 @@ public final class PropertyCommands {
             if (kind == Parcel.Kind.WILDS) types.then(literal("wilderness").executes(run(q, change)));
         }
         set.then(types);
+        Operation setShopShortcut = c -> {
+            var p = c.edit();
+            require(p.owner == null || c.eligible(p.owner, Parcel.Kind.SHOP), "parcel_membership");
+            p.kind = Parcel.Kind.SHOP;
+            dev.zeorez.historicalnations.shop.ShopService.revalidateChunkShops(c.player.serverLevel(), c.data, c.loc);
+            return c.changed();
+        };
+        set.then(literal("shop").executes(run(q, setShopShortcut)));
+        set.then(literal("commercial").executes(run(q, setShopShortcut)));
         set.then(player(q, "owner", c -> {
             c.manage();
             var p = c.parcel();
@@ -167,13 +177,23 @@ public final class PropertyCommands {
             require(p.kind != Parcel.Kind.JAIL, "municipal_facility");
             require(c.eligible(target, p.kind), "parcel_membership");
             p.assign(target);
+            dev.zeorez.historicalnations.shop.ShopService.revalidateChunkShops(c.player.serverLevel(), c.data, c.loc);
             return c.changed();
         }));
 
         if (q) QuarterCommands.settings(set);
         root.then(set);
-        root.then(literal("evict").executes(run(q,c -> { c.manage(); c.parcel().assign(null); return c.changed(); })));
-        root.then(literal("unclaim").executes(run(q,c -> { c.edit().assign(null); return c.changed(); })));
+        root.then(literal("evict").executes(run(q,c -> {
+            c.manage();
+            c.parcel().assign(null);
+            dev.zeorez.historicalnations.shop.ShopService.revalidateChunkShops(c.player.serverLevel(), c.data, c.loc);
+            return c.changed();
+        })));
+        root.then(literal("unclaim").executes(run(q,c -> {
+            c.edit().assign(null);
+            dev.zeorez.historicalnations.shop.ShopService.revalidateChunkShops(c.player.serverLevel(), c.data, c.loc);
+            return c.changed();
+        })));
         var price = argument("price", LongArgumentType.longArg(0));
         price.executes(run(q,c -> offer(c, c.data.officialTownCurrency(c.link.town()))));
         price.then(argument("currency", StringArgumentType.word()).executes(run(q,c -> offer(c,c.word("currency")))));
@@ -186,6 +206,7 @@ public final class PropertyCommands {
             dev.zeorez.historicalnations.core.Banking.get(c.player.server)
                     .paySale(c.player, c.link.town(), p.owner, p.price, p.id, p.currency);
             p.assign(c.player.getUUID());
+            dev.zeorez.historicalnations.shop.ShopService.revalidateChunkShops(c.player.serverLevel(), c.data, c.loc);
             return c.changed();
         })));
         var trust = literal("trust");
@@ -195,7 +216,10 @@ public final class PropertyCommands {
             if (verb.equals("add")) {
                 require(c.eligible(target, p.kind), "parcel_membership");
                 p.trusted.add(target);
-            } else p.trusted.remove(target);
+            } else {
+                p.trusted.remove(target);
+                dev.zeorez.historicalnations.shop.ShopService.revalidateChunkShops(c.player.serverLevel(), c.data, c.loc);
+            }
             return c.changed();
         }));
         root.then(trust);

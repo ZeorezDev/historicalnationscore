@@ -44,6 +44,20 @@ public final class PropertyBook {
         return plot == null || plot.unreadable == null;
     }
 
+    /** Counts commercial SHOP plots and SHOP quarters inside a town for public market telemetry. */
+    public int countShoppingDistricts(UUID townId) {
+        int total = 0;
+        for (Location loc : registry.territoryLocations(townId)) {
+            Plot plot = plots.get(loc);
+            if (plot == null || plot.unreadable != null) continue;
+            if (plot.land.kind == Parcel.Kind.SHOP) total++;
+            for (Parcel q : plot.quarters) {
+                if (q.kind == Parcel.Kind.SHOP) total++;
+            }
+        }
+        return total;
+    }
+
     /** Copies any referenced plot-group rules from oldTown to newTown when a chunk is annexed via peace treaty. */
     public void copyReferencedPlotGroups(Location loc, UUID oldTown, UUID newTown) {
         if (oldTown == null || newTown == null || oldTown.equals(newTown)) return;
