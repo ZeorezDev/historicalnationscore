@@ -92,6 +92,7 @@ public final class ClientMapState implements MapNetwork.ClientHandler {
     private final Long2ObjectOpenHashMap<dev.zeorez.historicalnations.war.WarModels.MapOccupationOverlay> occupations =
             new Long2ObjectOpenHashMap<>();
     private final List<dev.zeorez.historicalnations.war.WarModels.MapFlagOverlay> activeFlags = new ArrayList<>();
+    private final Map<UUID, dev.zeorez.historicalnations.shop.ShopModels.TownMarketOverlay> townMarkets = new HashMap<>();
 
     // Staging buffers while receiving a multi-part full snapshot
     private UUID stagingMapId;
@@ -148,6 +149,10 @@ public final class ClientMapState implements MapNetwork.ClientHandler {
         return activeFlags;
     }
 
+    public dev.zeorez.historicalnations.shop.ShopModels.TownMarketOverlay townMarket(UUID townId) {
+        return townId == null ? null : townMarkets.get(townId);
+    }
+
     public TownSummary townAtBlock(int blockX, int blockZ) {
         return townAtChunk(blockX >> 4, blockZ >> 4);
     }
@@ -190,6 +195,7 @@ public final class ClientMapState implements MapNetwork.ClientHandler {
         warringNationIds.clear();
         occupations.clear();
         activeFlags.clear();
+        townMarkets.clear();
         stagingRevision = -1L;
         stagingNations.clear();
         stagingTowns.clear();
@@ -385,6 +391,22 @@ public final class ClientMapState implements MapNetwork.ClientHandler {
             activeFlags.clear();
             for (int i = 0; i < flagCount; i++) {
                 activeFlags.add(dev.zeorez.historicalnations.war.WarModels.MapFlagOverlay.read(buf));
+            }
+        } finally {
+            buf.release();
+        }
+    }
+
+    @Override
+    public void onTradeOverlay(MapNetwork.MapTradeOverlayPacket pkt) {
+        if (mapId != null && !mapId.equals(pkt.mapId())) return;
+        FriendlyByteBuf buf = MapModels.decompress(pkt.compressedOverlay());
+        try {
+            int count = Math.min(16384, buf.readVarInt());
+            townMarkets.clear();
+            for (int i = 0; i < count; i++) {
+                var m = dev.zeorez.historicalnations.shop.ShopModels.TownMarketOverlay.read(buf);
+                townMarkets.put(m.townId(), m);
             }
         } finally {
             buf.release();

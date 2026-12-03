@@ -38,6 +38,7 @@ public final class MapClientInit {
     public static void initClientNetwork() {
         MapNetwork.setClientHandler(ClientMapState.INSTANCE);
         dev.zeorez.historicalnations.war.WarNetwork.setClientHandler(PeaceTreatyScreen::handlePacket);
+        dev.zeorez.historicalnations.shop.ShopNetwork.setClientHandler(ClientShopVisuals.INSTANCE);
     }
 
     @Mod.EventBusSubscriber(modid = HistoricalNations.ID, bus = Mod.EventBusSubscriber.Bus.MOD, value = Dist.CLIENT)
