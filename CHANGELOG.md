@@ -1,5 +1,13 @@
 # Sürüm geçmişi
 
+## 13.0.1 — Towny Territory & Border Notifications Update
+
+- Orijinal Towny eklentisinin (`ChunkNotification`, `TitleNotification`, `ChunkNotificationUtil`) bölge, sınır, parsel ve vahşi bölge bildirim davranışı yerel vanilla Minecraft paketleriyle (`ClientboundSetTitleTextPacket`, `ClientboundSetSubtitleTextPacket`, `ClientboundSetTitlesAnimationPacket`, `ClientboundSetActionBarTextPacket`) bağımsız Forge 1.20.1 uygulaması olarak (`TerritoryNotifier`) eklendi.
+- **Şehir Sınır Başlıkları (Title/Subtitle):** Şehir UUID geçişlerinde (Vahşi Bölge → Şehir, Şehir A → Şehir B, Şehir → Vahşi Bölge, ışınlanma ve `/t spawn` / `/n spawn`) başlık ve alt başlık gösterilir; aynı şehir içinde chunk değiştirirken tekrarlanmaz. Tüm Towny yer tutucuları (`{townname}`, `{town_motd}`, `{town_residents}`, `{town_residents_online}`, `{nationname}`, `{nationcapital}`, `{nation_motd}`, `{nation_residents}`, `{nation_residents_online}`, `{wilderness}`) gerçek HNC verilerine bağlandı; başkentler için `Capital City of %n` / `%s Başkenti` desteği eklendi.
+- **Klasik Towny Eylem Çubuğu, Parsel ve 3B Quarter Bildirimleri:** Orijinal Towny renk şeması (`&6 ~ `, `&7 - `, `&2`, `&6`, `&a`, `&b[Home]`, `&e[For Sale by %s: %s]`, `&e[Not For Sale]`, `&6[%s]`, `&f[%s]`), özel parsel adı önceliği, `[Residential]` gösterim ayarı (Hearts of Steel için varsayılan açık; `strictTownyMode` ile birebir Towny uyumluluğu), gerçek satış para birimi biçimlendirmesi, parsel grupları, isteğe bağlı `[Occupied]` etiketi ve aynı chunk içinde dikey kat geçişlerini algılayan 3B Quarter desteği eklendi. Eski `ParcelProtection.entry` dinleyicisi birleştirilerek çift bildirim engellendi.
+- **Kişisel Bildirim Tercihleri (`/res toggle`):** `/res toggle townborder`, `/res toggle ignoreplots`, `/res toggle ignorequarters` (ve `/resident` takma adı) ile kalıcı oyuncu tercihleri eklendi. `ACTION_BAR`, `CHAT`, `BOSSBAR` (savaş BossBar'larına dokunmadan) ve `NONE` modları, yapılandırılabilir süre ve 1 saniyelik yenileme zamanlayıcısı desteklenir.
+- Kişisel OPaC claim'leri yanlışlıkla HNC şehri olarak gösterilmez; tüm oyuncu kaynaklı isimlerde biçimlendirme kodu (`§`/`&`) enjeksiyonu temizlenir; İngilizce ve Türkçe yerelleştirme eklendi.
+
 ## 13.0.0 — Parliament, Constitution & Legislative System Update
 
 - Mevcut `Politics`, `PhysicalBallots`, `BallotCheckpoint` ve `BallotPaperScreen` altyapısını genişleterek kalıcı Ulusal Parlamento, Anayasa, Koalisyon Hükümeti, Bakanlıklar, Yasama ve Fiziksel Referandum sistemi eklendi. Eski v12.x devletleri zorla dönüştürülmez; isteğe bağlı anayasal kurulum destekler.

@@ -225,19 +225,6 @@ public final class ParcelProtection {
         for (var pos : resolver.getToDestroy()) if (crosses(l,base,pos)) { e.setCanceled(true); return; }
     }
 
-    private record Visit(ResourceLocationKey position, UUID quarter) {}
-    private record ResourceLocationKey(net.minecraft.resources.ResourceLocation dimension, BlockPos pos) {}
-    private static final Map<ServerPlayer,Visit> visits = new WeakHashMap<>();
-    @SubscribeEvent public static void entry(TickEvent.PlayerTickEvent e) {
-        if (e.phase != TickEvent.Phase.END || !(e.player instanceof ServerPlayer p) || p.tickCount % 10 != 0
-                || !TerritoryConfig.ENTRY.get()) return;
-        var position = new ResourceLocationKey(p.serverLevel().dimension().location(),p.blockPosition());
-        var previous = visits.get(p);
-        if (previous != null && position.equals(previous.position)) return;
-        var s = site(p.serverLevel(),p.blockPosition());
-        var quarter = s == null || s.parcel.boxes.isEmpty() ? null : s.parcel;
-        if (quarter != null && (previous == null || !quarter.id.equals(previous.quarter)))
-            p.displayClientMessage(PropertyCommands.msg("entry",quarter.name),true);
-        visits.put(p,new Visit(position,quarter == null ? null : quarter.id));
-    }
+    // Quarter, plot, and town border notifications are unified in TerritoryNotifier (v13.0.1)
+    // to prevent duplicate competing movement listeners while honoring TerritoryConfig.ENTRY.
 }

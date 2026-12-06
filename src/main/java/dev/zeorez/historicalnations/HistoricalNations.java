@@ -34,6 +34,7 @@ public final class HistoricalNations {
         ModLoadingContext.get().registerConfig(ModConfig.Type.SERVER, TerritoryConfig.SPEC);
         MinecraftForge.EVENT_BUS.register(dev.zeorez.historicalnations.property.QuarterCommands.class);
         MinecraftForge.EVENT_BUS.register(dev.zeorez.historicalnations.property.ParcelProtection.class);
+        MinecraftForge.EVENT_BUS.register(dev.zeorez.historicalnations.property.TerritoryNotifier.class);
         MinecraftForge.EVENT_BUS.register(dev.zeorez.historicalnations.war.WarProtection.class);
         MinecraftForge.EVENT_BUS.register(dev.zeorez.historicalnations.shop.ShopProtection.class);
         MinecraftForge.EVENT_BUS.addListener(dev.zeorez.historicalnations.core.DailyFinance::tick);
@@ -79,6 +80,7 @@ public final class HistoricalNations {
         dev.zeorez.historicalnations.core.TradeCommands.register(event.getDispatcher());
         dev.zeorez.historicalnations.core.EconomyCommands.register(event.getDispatcher());
         dev.zeorez.historicalnations.property.PropertyCommands.register(event.getDispatcher());
+        dev.zeorez.historicalnations.property.ResidentCommands.register(event.getDispatcher());
         var dispatcher = event.getDispatcher();
         dispatcher.register(net.minecraft.commands.Commands.literal("t").redirect(dispatcher.getRoot().getChild("town")));
         dispatcher.register(net.minecraft.commands.Commands.literal("n").redirect(dispatcher.getRoot().getChild("nation")));

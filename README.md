@@ -1,4 +1,17 @@
-# Historical Nations Core · v13.0.0
+# Historical Nations Core · v13.0.1
+
+## Towny Tarzı Bölge, Sınır, Parsel ve 3B Quarter Bildirimleri (v13.0.1)
+
+Historical Nations Core v13.0.1, orijinal Towny deneyimini standart vanilla Minecraft Title, Subtitle ve Action Bar bildirimleriyle birebir sunar:
+
+- **Sınır Başlıkları:** Bir şehre girerken veya çıkarken (yürüyerek, araç/Create treniyle, ışınlanarak veya `/t spawn` / `/n spawn` ile) vanilla Minecraft başlık/alt başlık gösterilir (ör. `Kumanovo` / `Nation of Yugoslavia`, başkentlerde `Capital City of Yugoslavia`, vahşi bölgede `Wilderness` / `Vahşi Bölge`). Aynı şehir içinde dolaşırken başlık tekrarlanmaz.
+- **Klasik Towny Parsel ve 3B Quarter Bildirimleri:** Hotbar üzerindeki eylem çubuğunda klasik Towny biçiminde (`~ Kumanovo - Steel Works - [Industrial]`, `[Home]`, `[For Sale by ...: 500 YUD]`, `[Not For Sale]`, `[PlotGroup]`, isteğe bağlı `[Occupied]`) gösterilir. Aynı chunk içindeki 3B Quarter kat geçişleri (ör. 1. kat apartman → 2. kat apartman → alt parsel) anlık algılanır.
+- **Kişisel Oyuncu Tercihleri (`/res toggle`):**
+  - `/res toggle` — Mevcut kişisel bildirim tercihlerini gösterir.
+  - `/res toggle townborder [on|off]` — Şehir/vahşi bölge sınır başlıklarını açar/kapatır.
+  - `/res toggle ignoreplots [on|off]` — Parsel bildirimlerini gizler/gösterir.
+  - `/res toggle ignorequarters [on|off]` — 3B Quarter bildirimlerini gizler/gösterir.
+- **Sunucu Yapılandırması (`[territoryNotifications]`):** `ACTION_BAR`, `CHAT`, `BOSSBAR`, `NONE` modları, `showResidentialType`, `strictTownyMode` (birebir üst kaynak Towny varsayılanları), başlık şablonları, yer tutucular ve süre ayarları `historical_nations-server.toml` üzerinden yapılandırılabilir.
 
 ## Parlamento, Anayasa, Koalisyon ve Yasama Sistemi (v13.0.0)
 

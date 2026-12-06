@@ -499,6 +499,7 @@ public final class TownTerritories {
             player.teleportTo(targetLevel, sp.x(), sp.y(), sp.z(), sp.yaw(), sp.pitch());
             if(player.serverLevel()!=targetLevel || player.distanceToSqr(sp.x(),sp.y(),sp.z())>0.01) throw error("spawn_invalid");
         }
+        dev.zeorez.historicalnations.property.TerritoryNotifier.checkTransition(player, false);
     }
 
     private static boolean isHazardous(ServerLevel level, BlockPos feet, BlockPos head) {

@@ -48,6 +48,7 @@ public final class WorldRegistry extends SavedData implements HistoricalNationsA
         directoryCounts = null;
         mapDirty = true;
         dev.zeorez.historicalnations.industry.IndustryBridge.invalidatePermissions();
+        dev.zeorez.historicalnations.property.TerritoryNotifier.invalidateCache();
         super.setDirty();
     }
     public final dev.zeorez.historicalnations.industry.FactoryRegistry industry = new dev.zeorez.historicalnations.industry.FactoryRegistry(this);
@@ -87,6 +88,37 @@ public final class WorldRegistry extends SavedData implements HistoricalNationsA
     final Map<Travel.Target, Travel.Policy> travelPolicies = new HashMap<>();
     final Map<UUID, SpawnPoint> townSpawns = new HashMap<>();
     final Map<UUID, SpawnPoint> nationSpawns = new HashMap<>();
+    final Map<UUID, NotificationPrefs> notificationPrefs = new HashMap<>();
+
+    public record NotificationPrefs(boolean borderTitles, boolean ignorePlots, boolean ignoreQuarters) {
+        public static final NotificationPrefs DEFAULT = new NotificationPrefs(true, false, false);
+    }
+
+    public NotificationPrefs notificationPrefs(UUID playerId) {
+        return playerId == null ? NotificationPrefs.DEFAULT : notificationPrefs.getOrDefault(playerId, NotificationPrefs.DEFAULT);
+    }
+
+    public void setNotificationPrefs(UUID playerId, NotificationPrefs prefs) {
+        if (playerId == null) return;
+        if (prefs == null || prefs.equals(NotificationPrefs.DEFAULT)) notificationPrefs.remove(playerId);
+        else notificationPrefs.put(playerId, prefs);
+        super.setDirty();
+    }
+
+    /** Returns the town's genuine homeblock chunk (town spawn chunk, or earliest founding territory chunk). */
+    public Territory.Location townHomeblock(UUID townId) {
+        if (townId == null) return null;
+        SpawnPoint sp = townSpawns.get(townId);
+        if (sp != null) {
+            Territory.Location spLoc = sp.chunkLocation();
+            Territory t = territories.get(spLoc);
+            if (t != null && townId.equals(t.town())) return spLoc;
+        }
+        for (var entry : territories.entrySet()) {
+            if (townId.equals(entry.getValue().town())) return entry.getKey();
+        }
+        return null;
+    }
     final Map<UUID, UUID> deputies = new HashMap<>();
     final Map<UUID, String> descriptions = new HashMap<>();
     final Map<UUID, UUID> playerTowns = new HashMap<>();

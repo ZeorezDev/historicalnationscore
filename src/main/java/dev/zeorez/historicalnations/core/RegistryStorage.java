@@ -71,6 +71,15 @@ final class RegistryStorage {
         registry.shops.save(root);
         root.put("Politics",registry.politics.root.copy());
         registry.parliaments.save(root);
+        CompoundTag notifPrefs = new CompoundTag();
+        registry.notificationPrefs.forEach((uid, pref) -> {
+            CompoundTag row = new CompoundTag();
+            row.putBoolean("BorderTitles", pref.borderTitles());
+            row.putBoolean("IgnorePlots", pref.ignorePlots());
+            row.putBoolean("IgnoreQuarters", pref.ignoreQuarters());
+            notifPrefs.put(uid.toString(), row);
+        });
+        root.put("NotificationPrefs", notifPrefs);
         return root;
     }
 
@@ -224,6 +233,17 @@ final class RegistryStorage {
         registry.shops.load(root);
         registry.politics.root=root.getCompound("Politics");
         registry.parliaments.load(root);
+        CompoundTag notifPrefs = root.getCompound("NotificationPrefs");
+        for (String key : notifPrefs.getAllKeys()) {
+            try {
+                UUID uid = UUID.fromString(key);
+                CompoundTag row = notifPrefs.getCompound(key);
+                boolean bt = !row.contains("BorderTitles") || row.getBoolean("BorderTitles");
+                boolean ip = row.getBoolean("IgnorePlots");
+                boolean iq = row.getBoolean("IgnoreQuarters");
+                registry.notificationPrefs.put(uid, new WorldRegistry.NotificationPrefs(bt, ip, iq));
+            } catch (IllegalArgumentException ignored) {}
+        }
         if (missingMapMetadata || (!root.contains("Plots") && !registry.territories.isEmpty())) registry.setDirty();
         return registry;
     }

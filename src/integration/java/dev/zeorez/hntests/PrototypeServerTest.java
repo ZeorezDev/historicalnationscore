@@ -114,7 +114,7 @@ public final class PrototypeServerTest {
         MinecraftServer server = event.getServer();
         if (ran || phase.isEmpty() || event.phase != TickEvent.Phase.END || server.getTickCount() < 40) return;
         if(phase.equals("warSetup") && server.getTickCount()%20!=0) return;
-        if((phase.startsWith("geo") || java.util.Set.of("shopSetup","travelSetup","warSetup","industrySetup","industryRestart","industryAbsent","industryNetwork","parliamentSetup","parliamentRestart","parliamentNetwork").contains(phase))
+        if((phase.startsWith("geo") || java.util.Set.of("shopSetup","travelSetup","warSetup","industrySetup","industryRestart","industryAbsent","industryNetwork","parliamentSetup","parliamentRestart","parliamentNetwork","notifySetup","notifyRestart").contains(phase))
                 && server.getTickCount()<1200) {
             try { dev.zeorez.historicalnations.geography.Geography.get(server).atlas(); }
             catch(CommandSyntaxException loading){return;}
@@ -581,6 +581,7 @@ public final class PrototypeServerTest {
                 case "shopCrash" -> new ShopIntegrationTest(suite).crashBeforeFlush();
                 case "shopCrashVerify" -> new ShopIntegrationTest(suite).verifyCrashRecovery();
                 case "parliamentSetup", "parliamentRestart" -> ParliamentTest.run(suite, phase);
+                case "notifySetup", "notifyRestart" -> TerritoryNotificationTest.run(suite, phase);
                 default -> throw new IllegalArgumentException("Unknown test phase " + phase);
             }
             LogUtils.getLogger().info("HN INTEGRATION PASS {}", phase);

@@ -12,6 +12,7 @@ public final class TerritoryConfig {
     public static final ForgeConfigSpec.BooleanValue ENTRY = BUILDER.define("quarterEntryMessages", true);
     public enum Liquidation { REQUIRE_EMPTY, PAY_LEADER }
     public enum MapMode { POLITICAL, TERRAIN, WAR, TRADE, INDUSTRY }
+    public enum NotificationDisplayMode { ACTION_BAR, CHAT, BOSSBAR, NONE }
     public static final ForgeConfigSpec.ConfigValue<String> CURRENCY = BUILDER.define("currencyName", "Lira");
     public static final ForgeConfigSpec.ConfigValue<String> SYMBOL = BUILDER.define("currencySymbol", "₺");
     public static final ForgeConfigSpec.LongValue STARTING = BUILDER.defineInRange("startingBalance", 0L, 0L, Long.MAX_VALUE);
@@ -189,6 +190,50 @@ public final class TerritoryConfig {
     public static final ForgeConfigSpec.IntValue INDUSTRY_PERF_MAX_CONTRAPTIONS_PER_TOWN;
     public static final ForgeConfigSpec.IntValue INDUSTRY_PERF_PERMISSION_CACHE_TICKS;
     public static final ForgeConfigSpec.IntValue INDUSTRY_PERF_CHUNK_SCAN_BATCH_PER_TICK;
+
+    // v13.0.1 Towny-style Territory & Border Notifications configuration
+    public static final ForgeConfigSpec.BooleanValue NOTIFY_ENABLED;
+    public static final ForgeConfigSpec.BooleanValue NOTIFY_STRICT_TOWNY_MODE;
+    public static final ForgeConfigSpec.BooleanValue NOTIFY_SHOW_BORDER_TITLES;
+    public static final ForgeConfigSpec.BooleanValue NOTIFY_SHOW_WILDERNESS_TITLES;
+    public static final ForgeConfigSpec.BooleanValue NOTIFY_SHOW_PLOT_NOTIFICATIONS;
+    public static final ForgeConfigSpec.BooleanValue NOTIFY_SHOW_QUARTER_NOTIFICATIONS;
+    public static final ForgeConfigSpec.BooleanValue NOTIFY_SHOW_RESIDENTIAL_TYPE;
+    public static final ForgeConfigSpec.BooleanValue NOTIFY_SHOW_OCCUPATION_STATUS;
+    public static final ForgeConfigSpec.BooleanValue NOTIFY_SHOW_PVP_STATUS;
+    public static final ForgeConfigSpec.EnumValue<NotificationDisplayMode> NOTIFY_DISPLAY_MODE;
+    public static final ForgeConfigSpec.IntValue NOTIFY_ACTION_BAR_DURATION_SECONDS;
+    public static final ForgeConfigSpec.ConfigValue<String> NOTIFY_BOSSBAR_COLOR;
+    public static final ForgeConfigSpec.ConfigValue<String> NOTIFY_BOSSBAR_OVERLAY;
+    public static final ForgeConfigSpec.DoubleValue NOTIFY_BOSSBAR_PROGRESS;
+
+    public static final ForgeConfigSpec.ConfigValue<String> NOTIFY_TITLE_TOWN;
+    public static final ForgeConfigSpec.ConfigValue<String> NOTIFY_SUBTITLE_TOWN;
+    public static final ForgeConfigSpec.ConfigValue<String> NOTIFY_TITLE_WILDERNESS;
+    public static final ForgeConfigSpec.ConfigValue<String> NOTIFY_SUBTITLE_WILDERNESS;
+    public static final ForgeConfigSpec.ConfigValue<String> NOTIFY_NATION_NAME_FORMAT;
+    public static final ForgeConfigSpec.ConfigValue<String> NOTIFY_NATION_CAPITAL_FORMAT;
+    public static final ForgeConfigSpec.ConfigValue<String> NOTIFY_INDEPENDENT_TOWN_FORMAT;
+    public static final ForgeConfigSpec.BooleanValue NOTIFY_USE_CAPITAL_SUBTITLE_FOR_CAPITALS;
+    public static final ForgeConfigSpec.IntValue NOTIFY_TITLE_FADE_IN_TICKS;
+    public static final ForgeConfigSpec.IntValue NOTIFY_TITLE_DURATION_TICKS;
+    public static final ForgeConfigSpec.IntValue NOTIFY_TITLE_FADE_OUT_TICKS;
+
+    public static final ForgeConfigSpec.ConfigValue<String> NOTIFY_FMT_WRAPPER;
+    public static final ForgeConfigSpec.ConfigValue<String> NOTIFY_FMT_SPLITTER;
+    public static final ForgeConfigSpec.ConfigValue<String> NOTIFY_FMT_AREA_WILDERNESS;
+    public static final ForgeConfigSpec.ConfigValue<String> NOTIFY_FMT_AREA_TOWN;
+    public static final ForgeConfigSpec.ConfigValue<String> NOTIFY_FMT_OWNER;
+    public static final ForgeConfigSpec.ConfigValue<String> NOTIFY_FMT_NO_OWNER;
+    public static final ForgeConfigSpec.ConfigValue<String> NOTIFY_FMT_PLOT_SPLITTER;
+    public static final ForgeConfigSpec.ConfigValue<String> NOTIFY_FMT_PLOT_WRAPPER;
+    public static final ForgeConfigSpec.ConfigValue<String> NOTIFY_FMT_HOMEBLOCK;
+    public static final ForgeConfigSpec.ConfigValue<String> NOTIFY_FMT_OUTPOSTBLOCK;
+    public static final ForgeConfigSpec.ConfigValue<String> NOTIFY_FMT_FOR_SALE_BY;
+    public static final ForgeConfigSpec.ConfigValue<String> NOTIFY_FMT_NOT_FOR_SALE;
+    public static final ForgeConfigSpec.ConfigValue<String> NOTIFY_FMT_PLOT_TYPE;
+    public static final ForgeConfigSpec.ConfigValue<String> NOTIFY_FMT_GROUP;
+    public static final ForgeConfigSpec.ConfigValue<String> NOTIFY_FMT_OCCUPIED;
 
     static {
         BUILDER.push("economy");
@@ -552,6 +597,80 @@ public final class TerritoryConfig {
         INDUSTRY_PERF_MAX_CONTRAPTIONS_PER_TOWN = BUILDER.defineInRange("maxActiveContraptionsPerTown", 32, 1, 10000);
         INDUSTRY_PERF_PERMISSION_CACHE_TICKS = BUILDER.defineInRange("permissionCacheTicks", 40, 1, 600);
         INDUSTRY_PERF_CHUNK_SCAN_BATCH_PER_TICK = BUILDER.defineInRange("chunkScanBatchPerTick", 4, 1, 64);
+        BUILDER.pop();
+
+        BUILDER.pop();
+
+        // v13.0.1 Classic Towny Territory & Border Notifications
+        BUILDER.push("territoryNotifications");
+        NOTIFY_ENABLED = BUILDER.comment("Enable classic Towny-style territory, border, plot, and quarter notifications.")
+                .define("enabled", true);
+        NOTIFY_STRICT_TOWNY_MODE = BUILDER.comment("Strict upstream Towny defaults preset: hides [Residential], hides [Occupied], uses upstream title templates, and disables border titles.")
+                .define("strictTownyMode", false);
+        NOTIFY_SHOW_BORDER_TITLES = BUILDER.comment("Show vanilla Minecraft Title/Subtitle when crossing into a town (enabled by default for Hearts of Steel).")
+                .define("showBorderTitles", true);
+        NOTIFY_SHOW_WILDERNESS_TITLES = BUILDER.comment("Show vanilla Minecraft Title/Subtitle when leaving a town into wilderness.")
+                .define("showWildernessTitles", true);
+        NOTIFY_SHOW_PLOT_NOTIFICATIONS = BUILDER.comment("Show classic Towny plot name, owner, type, sale, homeblock, and group notifications.")
+                .define("showPlotNotifications", true);
+        NOTIFY_SHOW_QUARTER_NOTIFICATIONS = BUILDER.comment("Show Towny-style 3D Quarter notifications (also respects quarterEntryMessages).")
+                .define("showQuarterNotifications", true);
+        NOTIFY_SHOW_RESIDENTIAL_TYPE = BUILDER.comment("Explicitly display [Residential] on residential plots (true for Hearts of Steel; upstream Towny suppresses it).")
+                .define("showResidentialType", true);
+        NOTIFY_SHOW_OCCUPATION_STATUS = BUILDER.comment("Show optional [Occupied] tag on war-occupied chunks without altering legal town ownership.")
+                .define("showOccupationStatus", true);
+        NOTIFY_SHOW_PVP_STATUS = BUILDER.comment("Show (PvP) / (No PvP) tag when crossing into/out of PvP arenas.")
+                .define("showPvpStatus", true);
+        NOTIFY_DISPLAY_MODE = BUILDER.comment("Where chunk/plot notifications appear: ACTION_BAR, CHAT, BOSSBAR, or NONE.")
+                .defineEnum("displayMode", NotificationDisplayMode.ACTION_BAR);
+        NOTIFY_ACTION_BAR_DURATION_SECONDS = BUILDER.comment("Duration in seconds for action bar or bossbar territory notifications (Towny default: 15).")
+                .defineInRange("actionBarDurationSeconds", 15, 1, 120);
+        NOTIFY_BOSSBAR_COLOR = BUILDER.comment("BossBar color when displayMode = BOSSBAR (blue, green, pink, purple, red, white, yellow).")
+                .define("bossBarColor", "white");
+        NOTIFY_BOSSBAR_OVERLAY = BUILDER.comment("BossBar overlay when displayMode = BOSSBAR (progress, notched_6, notched_10, notched_12, notched_20).")
+                .define("bossBarOverlay", "progress");
+        NOTIFY_BOSSBAR_PROGRESS = BUILDER.comment("BossBar fill progress between 0.0 and 1.0.")
+                .defineInRange("bossBarProgress", 0.0D, 0.0D, 1.0D);
+
+        BUILDER.push("titles");
+        NOTIFY_TITLE_TOWN = BUILDER.comment("Title shown when entering a town. Supports Towny placeholders: {townname}, {town_motd}, {town_residents}, {town_residents_online}, {nationname}, {nationcapital}, {nation_motd}, {nation_residents}, {nation_residents_online}.")
+                .define("townTitle", "&b{townname}");
+        NOTIFY_SUBTITLE_TOWN = BUILDER.comment("Subtitle shown when entering a town.")
+                .define("townSubtitle", "&6{nationname}");
+        NOTIFY_TITLE_WILDERNESS = BUILDER.comment("Title shown when leaving a town into wilderness. Supports {wilderness} and {townname}.")
+                .define("wildernessTitle", "");
+        NOTIFY_SUBTITLE_WILDERNESS = BUILDER.comment("Subtitle shown when leaving a town into wilderness.")
+                .define("wildernessSubtitle", "&2{wilderness}");
+        NOTIFY_NATION_NAME_FORMAT = BUILDER.comment("Format for {nationname} placeholder (%s = nation name).")
+                .define("nationNameFormat", "Nation of %s");
+        NOTIFY_NATION_CAPITAL_FORMAT = BUILDER.comment("Format for {nationcapital} placeholder (%n = nation name, %t = town name).")
+                .define("nationCapitalFormat", "Capital City of %n");
+        NOTIFY_INDEPENDENT_TOWN_FORMAT = BUILDER.comment("Subtitle text used for {nationname} when a town has no nation (empty omits subtitle).")
+                .define("independentTownFormat", "");
+        NOTIFY_USE_CAPITAL_SUBTITLE_FOR_CAPITALS = BUILDER.comment("When true and townSubtitle uses {nationname}, automatically substitute nationCapitalFormat for nation capitals.")
+                .define("useCapitalSubtitleForCapitals", true);
+        NOTIFY_TITLE_FADE_IN_TICKS = BUILDER.defineInRange("fadeInTicks", 10, 0, 200);
+        NOTIFY_TITLE_DURATION_TICKS = BUILDER.comment("Duration in ticks the border title stays visible (Minecraft & Towny default: 70 ticks = 3.5s).")
+                .defineInRange("durationTicks", 70, 1, 600);
+        NOTIFY_TITLE_FADE_OUT_TICKS = BUILDER.defineInRange("fadeOutTicks", 20, 0, 200);
+        BUILDER.pop();
+
+        BUILDER.push("format");
+        NOTIFY_FMT_WRAPPER = BUILDER.define("format", "&6 ~ %s");
+        NOTIFY_FMT_SPLITTER = BUILDER.define("splitter", "&7 - ");
+        NOTIFY_FMT_AREA_WILDERNESS = BUILDER.define("area_wilderness", "&2%s");
+        NOTIFY_FMT_AREA_TOWN = BUILDER.define("area_town", "&6%s");
+        NOTIFY_FMT_OWNER = BUILDER.define("owner", "&a%s");
+        NOTIFY_FMT_NO_OWNER = BUILDER.define("no_owner", "&a%s");
+        NOTIFY_FMT_PLOT_SPLITTER = BUILDER.define("plot_splitter", " ");
+        NOTIFY_FMT_PLOT_WRAPPER = BUILDER.define("plot_format", "%s");
+        NOTIFY_FMT_HOMEBLOCK = BUILDER.define("homeblock", "&b[Home]");
+        NOTIFY_FMT_OUTPOSTBLOCK = BUILDER.define("outpostblock", "&b[Outpost]");
+        NOTIFY_FMT_FOR_SALE_BY = BUILDER.define("forsaleby", "&e[For Sale by %s: %s]");
+        NOTIFY_FMT_NOT_FOR_SALE = BUILDER.define("notforsale", "&e[Not For Sale]");
+        NOTIFY_FMT_PLOT_TYPE = BUILDER.define("plot_type", "&6[%s]");
+        NOTIFY_FMT_GROUP = BUILDER.define("group", "&f[%s]");
+        NOTIFY_FMT_OCCUPIED = BUILDER.define("occupied", "&c[%s]");
         BUILDER.pop();
 
         BUILDER.pop();
