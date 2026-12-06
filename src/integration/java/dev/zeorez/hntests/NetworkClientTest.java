@@ -39,7 +39,7 @@ public final class NetworkClientTest {
         }
         var connection = minecraft.getConnection();
         if (connection == null || minecraft.player == null) return;
-        if (Boolean.getBoolean("hn.test.panel") || Boolean.getBoolean("hn.test.map") || Boolean.getBoolean("hn.test.shop")) return;
+        if (Boolean.getBoolean("hn.test.panel") || Boolean.getBoolean("hn.test.map") || Boolean.getBoolean("hn.test.shop") || Boolean.getBoolean("hn.test.industry") || Boolean.getBoolean("hn.test.parliament")) return;
         if (ACTOR.equals("HnNetA") && !created && connection.getPlayerInfo("HnNetB") != null) {
             created = true;
             pending = "town create Bursa";

@@ -6,8 +6,11 @@ import java.util.UUID;
 /** Only navigation travels from the client. The server chooses the rows and allowed operations. */
 public record PanelQuery(View view, UUID target, Sort sort, boolean descending, String search,
                          int page, int size, int serial) {
-    public enum View { HOME, TOWNS, NATIONS, TOWN, NATION, RESIDENTS, TOWN_MARKET, MEMBER, MEMBER_TOWNS, PLAYER, TOWN_OFFICE, NATION_OFFICE, WAR_DIPLOMACY, GOVERNMENT, PARTIES, BALLOT, RESULTS, LOCAL_BALLOT, LOCAL_RESULTS, POLITICS_ADMIN }
-    public enum Sort { NAME, PEOPLE, TOWNS, LAND, TREASURY }
+    public enum View { HOME, TOWNS, NATIONS, TOWN, NATION, RESIDENTS, TOWN_MARKET, MEMBER, MEMBER_TOWNS, PLAYER, TOWN_OFFICE, NATION_OFFICE, WAR_DIPLOMACY, GOVERNMENT, PARTIES, BALLOT, RESULTS, LOCAL_BALLOT, LOCAL_RESULTS, POLITICS_ADMIN, FACTORIES, FACTORY, TOWN_INDUSTRY, NATION_INDUSTRY, INDUSTRY_ADMIN }
+    public enum Sort {
+        NAME, PEOPLE, TOWNS, LAND, TREASURY,
+        FACTORIES, ACTIVE_FACTORIES, INDUSTRIAL_LAND, WORKFORCE, MACHINES, PRODUCTION, INDUSTRIAL_POWER
+    }
     public PanelQuery {
         if (page < 0 || size < 1 || size > 12 || search.length() > 32 || serial < 0 ||
                 search.chars().anyMatch(Character::isISOControl)) throw new IllegalArgumentException("Invalid directory request");

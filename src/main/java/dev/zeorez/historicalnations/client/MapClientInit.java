@@ -39,6 +39,18 @@ public final class MapClientInit {
         MapNetwork.setClientHandler(ClientMapState.INSTANCE);
         dev.zeorez.historicalnations.war.WarNetwork.setClientHandler(PeaceTreatyScreen::handlePacket);
         dev.zeorez.historicalnations.shop.ShopNetwork.setClientHandler(ClientShopVisuals.INSTANCE);
+        dev.zeorez.historicalnations.industry.FactoryNetwork.setClientHandler(new dev.zeorez.historicalnations.industry.FactoryNetwork.ClientHandler() {
+            @Override
+            public void onFactorySnapshot(dev.zeorez.historicalnations.industry.FactoryNetwork.FactorySnapshotPacket pkt) {
+                FactoryManagementScreen.handleSnapshot(pkt);
+            }
+
+            @Override
+            public void onFactoryClose(dev.zeorez.historicalnations.industry.FactoryNetwork.ClosePacket pkt) {
+                FactoryManagementScreen.handleClose(pkt);
+            }
+        });
+        dev.zeorez.historicalnations.parliament.ParliamentNetwork.setClientHandler(ParliamentScreen::handleSnapshot);
     }
 
     @Mod.EventBusSubscriber(modid = HistoricalNations.ID, bus = Mod.EventBusSubscriber.Bus.MOD, value = Dist.CLIENT)

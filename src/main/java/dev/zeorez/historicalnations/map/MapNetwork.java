@@ -17,7 +17,7 @@ import java.util.UUID;
  * Strictly zero client-only class imports so Dedicated Servers never load Dist.CLIENT classes.
  */
 public final class MapNetwork {
-    public static final String PROTOCOL = "7";
+    public static final String PROTOCOL = "10";
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             ResourceLocation.fromNamespaceAndPath(HistoricalNations.ID, "world_map"),
             () -> PROTOCOL,
@@ -38,6 +38,8 @@ public final class MapNetwork {
         void onDelta(MapDeltaPacket pkt);
         void onTileResponse(TileResponsePacket pkt);
         void onWarOverlay(MapWarOverlayPacket pkt);
+        default void onAtlas(dev.zeorez.historicalnations.geography.AtlasNetwork.Result result) {}
+        default void onIndustry(dev.zeorez.historicalnations.industry.IndustryMap.Result result) {}
         default void onTradeOverlay(MapTradeOverlayPacket pkt) {}
     }
 
@@ -341,6 +343,8 @@ public final class MapNetwork {
                     if (h != null) h.onWarOverlay(pkt);
                 }).add();
 
+        dev.zeorez.historicalnations.industry.IndustryMap.register(id+3,r->{if(clientHandler!=null)clientHandler.onIndustry(r);});
+        dev.zeorez.historicalnations.geography.AtlasNetwork.register(id+1,r->{if(clientHandler!=null)clientHandler.onAtlas(r);});
         CHANNEL.messageBuilder(MapTradeOverlayPacket.class, id++, NetworkDirection.PLAY_TO_CLIENT)
                 .encoder(MapTradeOverlayPacket::write).decoder(MapTradeOverlayPacket::read)
                 .consumerMainThread((pkt, ctx) -> {

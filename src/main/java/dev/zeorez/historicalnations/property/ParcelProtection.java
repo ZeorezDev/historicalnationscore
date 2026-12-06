@@ -38,6 +38,8 @@ public final class ParcelProtection {
         return new Site(parcel, link.town(), link.owner(), data, plot.unreadable != null);
     }
 
+    private static final UUID CREATE_FALLBACK_FAKE_PLAYER = UUID.fromString("9e2faded-cafe-4ec2-c314-dad129ae971d");
+
     private static boolean managed(Parcel p) {
         return !p.boxes.isEmpty() || p.owner != null || !p.permissions.isEmpty() || !p.group.isEmpty()
                 || p.kind != Kind.RESIDENTIAL;
@@ -46,29 +48,68 @@ public final class ParcelProtection {
         var s = site(world, pos);
         return s != null && (s.locked || managed(s.parcel)) ? s.parcel.id : null;
     }
+    public static UUID effectiveParcelId(ServerLevel world, BlockPos pos) {
+        var s = site(world, pos);
+        return s != null && !s.locked ? s.parcel.id : null;
+    }
     public static boolean crosses(BlockGetter level, BlockPos from, BlockPos to) {
         return level instanceof ServerLevel world && !Objects.equals(boundaryId(world,from), boundaryId(world,to));
+    }
+
+    public static boolean permitsActor(ServerLevel level, BlockPos pos, UUID actorId, String actionName, BlockState state) {
+        Action action = Action.valueOf(actionName);
+        Site s = site(level, pos);
+        if (s == null) return true;
+        if (s.locked) return false;
+        if (actorId == null || CREATE_FALLBACK_FAKE_PLAYER.equals(actorId)) return false;
+        return permitsResolved(level, pos, actorId, action, state, s, true);
     }
 
     private static boolean permits(ServerLevel level, BlockPos pos, Entity actor, Action action, BlockState state) {
         Site s = site(level,pos);
         if (s == null) return true;
         if (s.locked) return false;
-        if (!managed(s.parcel)) return true;
         if (!(actor instanceof ServerPlayer player)) return false;
-        var p = s.parcel;
         UUID id = player.getUUID();
+        if (CREATE_FALLBACK_FAKE_PLAYER.equals(id)) return false;
+        boolean enforceCitizenOnUnmanaged = player instanceof net.minecraftforge.common.util.FakePlayer
+                || !s.data.getPlayerTown(id).map(t -> t.id().equals(s.town)).orElse(false);
+        return permitsResolved(level, pos, id, action, state, s, enforceCitizenOnUnmanaged);
+    }
+
+    private static boolean permitsResolved(
+            ServerLevel level,
+            BlockPos pos,
+            UUID id,
+            Action action,
+            BlockState state,
+            Site s,
+            boolean enforceCitizenOnUnmanaged
+    ) {
+        var p = s.parcel;
         var home = s.data.getPlayerTown(id);
         boolean citizen = home.map(t -> t.id().equals(s.town)).orElse(false);
+        if (!managed(p)) {
+            return !enforceCitizenOnUnmanaged || citizen || id.equals(s.mayor);
+        }
         boolean eligible = citizen || p.kind == Kind.EMBASSY && home.isPresent();
+        boolean isOwnerOrMayor = (eligible && id.equals(p.owner)) || (p.owner == null && id.equals(s.mayor));
+        boolean isTrusted = eligible && p.trusted.contains(id);
         boolean construction = action == Action.BUILD || action == Action.DESTROY;
-        if (construction && p.kind == Kind.FARM && !(state.getBlock() instanceof CropBlock
+        if (construction && p.kind == Kind.FARM && !isOwnerOrMayor && !isTrusted && !(state.getBlock() instanceof CropBlock
                 || state.is(Blocks.FARMLAND) || state.is(Blocks.PUMPKIN) || state.is(Blocks.MELON)
-                || state.is(Blocks.SUGAR_CANE) || state.is(Blocks.NETHER_WART) || state.is(Blocks.COCOA))) return false;
+                || state.is(Blocks.SUGAR_CANE) || state.is(Blocks.NETHER_WART) || state.is(Blocks.COCOA)
+                || dev.zeorez.historicalnations.compat.create.CreateCompat.isAllowedOnFarmParcel(state))) return false;
         if (construction && p.kind == Kind.WILDS && !(state.is(BlockTags.LOGS) || state.is(BlockTags.LEAVES)
                 || state.is(BlockTags.SAPLINGS) || state.is(BlockTags.FLOWERS))) return false;
-        if (eligible && id.equals(p.owner) || p.owner == null && id.equals(s.mayor)) return true;
-        var group = eligible && p.trusted.contains(id) ? Group.TRUSTED : citizen ? Group.CITIZEN : Group.OUTSIDER;
+
+        Boolean factoryAccess = dev.zeorez.historicalnations.industry.IndustryBridge.delegate()
+                .evaluateFactoryParcelAccess(level, s.data, s.town, p.id, pos, id, action.name(), state);
+        if (Boolean.FALSE.equals(factoryAccess)) return false;
+        if (Boolean.TRUE.equals(factoryAccess)) return true;
+
+        if (isOwnerOrMayor) return true;
+        var group = isTrusted ? Group.TRUSTED : citizen ? Group.CITIZEN : Group.OUTSIDER;
         String rule = action + "." + group;
         Boolean explicit = s.data.properties.shared(s.town,p).get(rule);
         if (explicit == null) explicit = p.permissions.get(rule);
@@ -78,7 +119,13 @@ public final class ParcelProtection {
             case INN -> action == Action.INTERACT && state.is(BlockTags.BEDS);
             case SHOP -> action == Action.INTERACT && (state.getBlock() instanceof ButtonBlock || state.getBlock() instanceof DoorBlock);
             case PUBLIC -> action == Action.INTERACT;
-            case INDUSTRIAL -> citizen && !construction;
+            case INDUSTRIAL -> {
+                if (p.owner != null || dev.zeorez.historicalnations.industry.IndustryBridge.delegate()
+                        .isParcelRegisteredToFactory(s.data, p.id)) {
+                    yield action == Action.INTERACT && (state.getBlock() instanceof ButtonBlock || state.getBlock() instanceof DoorBlock);
+                }
+                yield citizen && !construction;
+            }
             case STATION -> citizen && (action == Action.INTERACT || action == Action.ITEM_USE && state.is(BlockTags.RAILS));
             case BANK -> citizen && action == Action.INTERACT && state.is(Blocks.ENDER_CHEST);
             case JAIL, EMBASSY, APARTMENT -> false;

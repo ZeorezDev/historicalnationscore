@@ -150,10 +150,6 @@ public final class ShopClientTest {
             } else if (stage == 21) {
                 if (mc.screen instanceof ShopTradeScreen ts && ts.matchesShop(targetShopId)) {
                     // Purchase 2 packages (32 Bread for 12 Gold) via real ShopTradeRequestPacket!
-                    ShopNetwork.CHANNEL.sendToServer(new ShopNetwork.ShopTradeRequestPacket(
-                            UUID.randomUUID(), targetShopId, 0L, ShopMode.SELL, 2, -1L
-                    ));
-                    // Wait: fetch exact current revision from ShopTradeScreen so revision check is exercised!
                     sendBuyFromOpenScreen(ts, 2);
                     stage = 22;
                     waitTicks = 0;

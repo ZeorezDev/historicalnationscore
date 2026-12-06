@@ -75,7 +75,10 @@ public final class Travel {
     }
     public static Policy settings(ServerPlayer p,boolean national,Boolean open,Long amount,String code,Long expected) {
         var d=WorldRegistry.get(p.server); var home=d.home(p.getUUID());
-        require(national?d.isNationLeader(p.getUUID()):home.mayor().equals(p.getUUID()) || p.getUUID().equals(d.deputy(home.id())),national?"leader_only":"mayor_only");
+        boolean allowed = national
+                ? dev.zeorez.historicalnations.parliament.GovernmentAuthority.canManageInterior(d, d.country(p.getUUID()), p.getUUID())
+                : (home.mayor().equals(p.getUUID()) || p.getUUID().equals(d.deputy(home.id())));
+        require(allowed, national?"leader_only":"mayor_only");
         Target t=new Target(national,national?d.country(p.getUUID()).id():home.id());
         var old=policy(d,t); require(expected==null || expected==old.revision,"travel_changed");
         long price=amount==null?old.price:amount; require(price>=0,"bad_amount");
@@ -83,6 +86,20 @@ public final class Travel {
                 d.ledger.market.official(d.getPlayerNation(p.getUUID()).map(Nation::id).orElse(null)):code);
         var result=new Policy(open==null?(amount==null?!old.open:old.open):open,price,currency,old.revision+1);
         d.travelPolicies.put(t,result); d.setDirty();return result;
+    }
+    /** Applies a validated legislative Foreign Travel Law without altering wartime travel blocks. */
+    public static Policy setNationalPolicyByLaw(WorldRegistry d, UUID nationId, Boolean open, Long amount, String code) {
+        Target t = new Target(true, nationId);
+        var old = policy(d, t);
+        long price = amount == null ? old.price : amount;
+        require(price >= 0, "bad_amount");
+        String resolvedCurrency = (code == null || code.isBlank())
+                ? (old.currency.isBlank() ? d.officialNationCurrency(nationId) : old.currency)
+                : d.resolveCurrencyCode(code);
+        var result = new Policy(open == null ? old.open : open, price, resolvedCurrency, old.revision + 1);
+        d.travelPolicies.put(t, result);
+        d.setDirty();
+        return result;
     }
     @SubscribeEvent public static void damage(LivingDamageEvent event) {
         if(event.getAmount()<=0 || !(event.getEntity() instanceof ServerPlayer victim)) return;

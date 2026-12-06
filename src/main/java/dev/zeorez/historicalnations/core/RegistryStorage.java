@@ -44,6 +44,9 @@ final class RegistryStorage {
         }
         root.putUUID("MapId", registry.mapId);
         root.put("Towns", towns);
+        CompoundTag geography = new CompoundTag();
+        registry.settlementTowns.forEach((id,town)->geography.putUUID(id.toString(),town));
+        root.put("GeographicalSettlements", geography);
         root.put("Nations", nations);
         root.put("Citizens", links(registry.playerTowns));
         root.put("Affiliations", links(registry.townNations));
@@ -61,11 +64,13 @@ final class RegistryStorage {
         });
         root.put("Territories", territories);
         registry.properties.save(root);
+        root.put("Industry",registry.industry.save(new CompoundTag()));
         registry.ledger.save(root);
         registry.trade.save(root);
         registry.wars.save(root);
         registry.shops.save(root);
         root.put("Politics",registry.politics.root.copy());
+        registry.parliaments.save(root);
         return root;
     }
 
@@ -124,6 +129,18 @@ final class RegistryStorage {
             if (row.contains("Spawn", Tag.TAG_COMPOUND)) {
                 SpawnPoint sp = SpawnPoint.load(row.getCompound("Spawn"));
                 if (sp != null) registry.townSpawns.put(town.id(), sp);
+            }
+        }
+        var geography = root.getCompound("GeographicalSettlements");
+        for (String key : geography.getAllKeys()) {
+            if(!geography.hasUUID(key)) continue;
+            try {
+                int settlement=Integer.parseInt(key);
+                UUID town=geography.getUUID(key);
+                if(settlement>0 && registry.towns.containsKey(town) && !registry.settlementTowns.containsValue(town))
+                    registry.settlementTowns.put(settlement,town);
+            } catch(NumberFormatException malformed) {
+                LOG.warn("Ignoring invalid geographical settlement ID {}",key);
             }
         }
         for (Tag entry : root.getList("Nations", Tag.TAG_COMPOUND)) {
@@ -200,18 +217,20 @@ final class RegistryStorage {
             }
         }
         registry.properties.load(root);
+        registry.industry.load(root.getCompound("Industry"));
         registry.ledger.load(root);
         registry.trade.load(root);
         registry.wars.load(root);
         registry.shops.load(root);
         registry.politics.root=root.getCompound("Politics");
+        registry.parliaments.load(root);
         if (missingMapMetadata || (!root.contains("Plots") && !registry.territories.isEmpty())) registry.setDirty();
         return registry;
     }
 
     private static String readName(CompoundTag row) {
         try {
-            return WorldRegistry.cleanName(row.getString("Name"));
+            return row.hasUUID("Mayor") ? WorldRegistry.townName(row.getString("Name")) : WorldRegistry.cleanName(row.getString("Name"));
         } catch (RuleViolation invalidName) {
             return null;
         }

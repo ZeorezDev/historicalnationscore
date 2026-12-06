@@ -95,12 +95,12 @@ final class WarIntegrationTest {
         // Also found Allied Nation Italy (Rome at chunk 19,1) and distant town (chunk 40,0)
         GoldCosts.giveGold(s.a, 200);
         s.a.setPos(20 * 16 + 8, 80, 8);
-        s.command(s.a, "town create Berlin", "town_created");
+        s.found(s.a,"Berlin");
         s.command(s.a, "nation create Germany", "nation_created");
 
         GoldCosts.giveGold(s.b, 200);
         s.b.setPos(22 * 16 + 8, 80, 8);
-        s.command(s.b, "town create Belgrade", "town_created");
+        s.found(s.b,"Belgrade");
         s.b.setPos(23 * 16 + 8, 80, 8);
         s.command(s.b, "town claim", "land_claimed");
         s.b.setPos(24 * 16 + 8, 80, 8);
@@ -127,14 +127,14 @@ final class WarIntegrationTest {
         // Novi Sad (member town of Yugoslavia, mayor s.c) + spare 0-claim town Subotica (mayor s.d)
         GoldCosts.giveGold(s.c, 200);
         s.c.setPos(22 * 16 + 8, 80, 16 + 8); // chunk (22, 1)
-        s.command(s.c, "town create Novi Sad", "town_created");
+        s.found(s.c,"Novi Sad");
         s.command(s.b, "nation invite Novi Sad", "invited");
         s.command(s.c, "nation accept Kingdom of Yugoslavia", "nation_joined");
 
         // Italy (mayor s.d -> Rome at chunk 19, 0)
         GoldCosts.giveGold(s.d, 200);
         s.d.setPos(19 * 16 + 8, 80, 8);
-        s.command(s.d, "town create Rome", "town_created");
+        s.found(s.d,"Rome");
         s.command(s.d, "nation create Italy", "nation_created");
 
         UUID germanyId = data.namedNation("Germany").id();

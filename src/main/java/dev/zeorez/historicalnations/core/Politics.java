@@ -1,14 +1,18 @@
 package dev.zeorez.historicalnations.core;
 
 import dev.zeorez.historicalnations.api.Nation;
+import dev.zeorez.historicalnations.parliament.DHondtAllocator;
+import dev.zeorez.historicalnations.parliament.ParliamentModels;
+import dev.zeorez.historicalnations.parliament.ParliamentService;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.stats.Stats;
 import net.minecraftforge.event.TickEvent;
 import java.util.*;
-import java.time.Instant;
 
 public final class Politics {
     public enum Government {
@@ -31,13 +35,77 @@ public final class Politics {
         return parent.getCompound(key);
     }
     CompoundTag office(UUID id) { return root.getCompound("offices").getCompound(id.toString()); }
+    public CompoundTag officeTag(UUID id) { return office(id); }
     CompoundTag requireOffice(UUID id) {
         CompoundTag state = office(id);
         check(state.contains("government"), "Configure the government first.");
         return state;
     }
     public String stateIdeology(UUID nation) { return office(nation).getString("ideology"); }
-    public boolean electionActive(UUID nation) { return office(nation).contains("election"); }
+    public boolean electionActive(UUID nation) {
+        var s = office(nation);
+        return s.contains("election") || s.contains("parliamentElection");
+    }
+    public boolean parliamentElectionActive(UUID nation) {
+        return office(nation).contains("parliamentElection");
+    }
+    public Government government(UUID nation) {
+        String g = office(nation).getString("government");
+        if (g.isBlank()) return null;
+        try { return Government.valueOf(g); } catch (Exception e) { return null; }
+    }
+    public UUID monarch(UUID nation) {
+        var s = office(nation);
+        return s.hasUUID("monarch") ? s.getUUID("monarch") : null;
+    }
+    public String rulingParty(UUID nation) {
+        return office(nation).getString("ruling");
+    }
+    public void setExecutive(UUID nation, UUID exec) {
+        var s = child(child(root, "offices"), nation.toString());
+        if (exec != null) s.putUUID("executive", exec);
+        world.setDirty();
+    }
+    public void setRulingParty(UUID nation, String partyId) {
+        var s = child(child(root, "offices"), nation.toString());
+        s.putString("ruling", partyId == null ? "" : partyId);
+        world.setDirty();
+    }
+    public void setGovernmentByAmendment(Nation nation, Government newGov) {
+        var s = child(child(root, "offices"), nation.id().toString());
+        UUID leader = executive(nation);
+        s.putString("government", newGov.name());
+        if (!s.contains("ideology")) s.putString("ideology", Ideology.NON_ALIGNED.name());
+        s.putUUID("executive", leader);
+        if (newGov == Government.CONSTITUTIONAL_MONARCHY || newGov == Government.ABSOLUTE_MONARCHY) {
+            if (!s.hasUUID("monarch")) s.putUUID("monarch", leader);
+        } else {
+            s.remove("monarch");
+            s.remove("heir");
+        }
+        world.setDirty();
+    }
+    public CompoundTag partyTag(UUID nation, String partyId) {
+        if (nation == null || partyId == null || partyId.isBlank()) return new CompoundTag();
+        return office(nation).getCompound("parties").getCompound(partyId);
+    }
+    public CompoundTag partyOf(UUID nation, UUID player) {
+        if (nation == null || player == null) return null;
+        return membership(office(nation), player);
+    }
+    public String partyName(UUID nation, String partyId) {
+        var t = partyTag(nation, partyId);
+        return t.isEmpty() ? "Independent" : t.getString("name");
+    }
+    public String partyColor(UUID nation, String partyId) {
+        var t = partyTag(nation, partyId);
+        return t.isEmpty() ? "9AA0A6" : t.getString("color");
+    }
+    public UUID partyLeader(UUID nation, String partyId) {
+        var t = partyTag(nation, partyId);
+        return t.hasUUID("leader") ? t.getUUID("leader") : null;
+    }
+
     UUID executive(Nation n) {
         CompoundTag s = office(n.id());
         if (s.hasUUID("executive") && world.isPlayerCitizenOfNation(s.getUUID("executive"),n.id()))
@@ -82,17 +150,25 @@ public final class Politics {
         for (String key : List.of("executive","monarch","heir"))
             if (state.hasUUID(key) && player.equals(state.getUUID(key))) state.remove(key);
         child(root,"joined").remove(player.toString());
-        var election=state.getCompound("election");
-        if(election.getCompound("roll").contains(player.toString())) child(election,"disqualified").putBoolean(player.toString(),true);
-        for (String key : List.copyOf(election.getCompound("choices").getAllKeys())) {
-            var choice=election.getCompound("choices").getCompound(key);
-            if (choice.getUUID("player").equals(player)) choice.putBoolean("withdrawn",true);
+        for (String eKey : List.of("election", "parliamentElection")) {
+            var election=state.getCompound(eKey);
+            if (election.isEmpty()) continue;
+            if(election.getCompound("roll").contains(player.toString())) child(election,"disqualified").putBoolean(player.toString(),true);
+            for (String key : List.copyOf(election.getCompound("choices").getAllKeys())) {
+                var choice=election.getCompound("choices").getCompound(key);
+                if (choice.hasUUID("player") && choice.getUUID("player").equals(player) && choice.getBoolean("independent")) {
+                    choice.putBoolean("withdrawn",true);
+                } else if (choice.hasUUID("player") && choice.getUUID("player").equals(player) && eKey.equals("election")) {
+                    choice.putBoolean("withdrawn",true);
+                }
+            }
         }
+        ParliamentService.onCitizenDeparted(world, nation, player);
     }
     void configure(Nation n, UUID actor, Government g, Ideology ideology, boolean reform) {
         var s=child(child(root,"offices"),n.id().toString());
         check(reform == s.contains("government"), "Government already configured or first setup required.");
-        check(!s.contains("election"), "An election is active.");
+        check(!s.contains("election") && !s.contains("parliamentElection"), "An election is active.");
         UUID leader=executive(n);
         s.putString("government",g.name());
         s.putString("ideology",ideology.name());
@@ -141,7 +217,7 @@ public final class Politics {
                 if(singleParty(s) && s.contains("election")) child(s.getCompound("election"),"disqualified").putBoolean(actor.toString(),true);
                 mine.getCompound("members").remove(actor.toString());
             } else {
-                check(leader && !s.contains("election"),"Party leadership and a closed election are required.");
+                check(leader && !s.contains("election") && !s.contains("parliamentElection"),"Party leadership and a closed election are required.");
                 switch(action) {
                     case "leader" -> {
                         UUID successor=UUID.fromString(value);
@@ -177,6 +253,202 @@ public final class Politics {
         e.putLong("end",now+HOUR*PoliticsConfig.NOMINATE.get());
         state.put("election",e);
     }
+
+    // ==================== PARLIAMENTARY SEAT ELECTION (v13.0.0) ====================
+
+    public UUID startParliamentaryElection(Nation nation, long now) {
+        var parl = world.parliaments.getByNation(nation.id());
+        check(parl != null && parl.constitution != null, "Establish a National Parliament and Constitution first.");
+        check(parl.constitution.rules.electoralSystem != ParliamentModels.ElectoralSystem.APPOINTED_COUNCIL,
+                "Appointed councils do not hold public parliamentary elections.");
+        var s = child(child(root, "offices"), nation.id().toString());
+        if (!s.contains("government")) {
+            s.putString("government", parl.constitution.rules.governmentType.name());
+            s.putString("ideology", Ideology.NON_ALIGNED.name());
+            s.putUUID("executive", executive(nation));
+        }
+        check(!s.contains("parliamentElection"), "A parliamentary election is already active.");
+        var e = new CompoundTag();
+        UUID eid = UUID.randomUUID();
+        e.putUUID("id", eid);
+        e.putLong("started", now);
+        e.putString("phase", "NOMINATIONS_OPEN");
+        e.putLong("end", now + HOUR * PoliticsConfig.NOMINATE.get());
+        // Lock seat count & threshold before nominations/voting!
+        e.putInt("lockedSeats", parl.constitution.rules.parliamentSeats);
+        e.putInt("lockedThreshold", parl.constitution.rules.electoralThresholdPercent);
+        e.putString("electoralSystem", parl.constitution.rules.electoralSystem.name());
+        s.put("parliamentElection", e);
+        parl.recordHistory("ELECTION", "Parliamentary seat election opened (" + parl.constitution.rules.parliamentSeats + " seats, "
+                + parl.constitution.rules.electoralThresholdPercent + "% threshold)", null);
+        world.setDirty();
+        return eid;
+    }
+
+    /** Registers a party's ordered candidate list for an active parliamentary seat election. Returns warning message or null. */
+    public String submitPartyCandidateList(Nation nation, UUID actor, List<UUID> candidates, String statement, long now) {
+        var s = office(nation.id());
+        var e = s.getCompound("parliamentElection");
+        check(!e.isEmpty() && "NOMINATIONS_OPEN".equals(e.getString("phase")) && now < e.getLong("end"),
+                "Parliamentary nominations are closed.");
+        check(statement == null || statement.length() <= 160, "Statement exceeds 160 characters.");
+        var party = membership(s, actor);
+        check(party != null && actor.equals(party.getUUID("leader")), "Only a party leader may submit a party candidate list.");
+        if ("ONE_PARTY_STATE".equals(s.getString("government")) || "SINGLE_PARTY_LIST".equals(e.getString("electoralSystem"))) {
+            String ruling = s.getString("ruling");
+            check(ruling.isBlank() || party.getString("id").equals(ruling), "Only the official state party may submit a list in a one-party state.");
+        }
+        List<UUID> clean = new ArrayList<>();
+        Set<UUID> seen = new HashSet<>();
+        for (UUID cid : candidates) {
+            check(cid != null && world.isPlayerCitizenOfNation(cid, nation.id()), "Every candidate must be a citizen of this nation.");
+            var cp = membership(s, cid);
+            check(cp != null && party.getString("id").equals(cp.getString("id")), "Every candidate on a party list must belong to that party.");
+            if (seen.add(cid)) clean.add(cid);
+        }
+        check(!clean.isEmpty(), "Candidate list must include at least one eligible citizen.");
+
+        var choices = child(e, "choices");
+        String pid = party.getString("id");
+        var c = new CompoundTag();
+        c.putString("label", party.getString("name"));
+        c.putUUID("player", clean.get(0));
+        c.putString("party", pid);
+        c.putString("ideology", party.getString("ideology"));
+        c.putString("statement", statement == null ? "" : statement);
+        c.putBoolean("independent", false);
+        c.putLong("nominatedAt", now);
+        ListTag candList = new ListTag();
+        for (UUID u : clean) candList.add(StringTag.valueOf(u.toString()));
+        c.put("candidates", candList);
+        choices.put(pid, c);
+        world.setDirty();
+        int lockedSeats = e.getInt("lockedSeats");
+        if (clean.size() < lockedSeats) {
+            return "Warning: Party list has " + clean.size() + " candidate(s) for " + lockedSeats
+                    + " total seats. Any seats won above " + clean.size() + " will remain vacant.";
+        }
+        return null;
+    }
+
+    /** Registers an independent parliamentary candidate (capped at 1 seat max). */
+    public void nominateIndependentParliament(Nation nation, UUID actor, String displayName, String statement, long now) {
+        var s = office(nation.id());
+        var e = s.getCompound("parliamentElection");
+        check(!e.isEmpty() && "NOMINATIONS_OPEN".equals(e.getString("phase")) && now < e.getLong("end"),
+                "Parliamentary nominations are closed.");
+        check(!"ONE_PARTY_STATE".equals(s.getString("government")) && !"SINGLE_PARTY_LIST".equals(e.getString("electoralSystem")),
+                "Independent candidacies are not permitted in a one-party state.");
+        check(world.isPlayerCitizenOfNation(actor, nation.id()), "Only citizens may run for parliament.");
+        check(membership(s, actor) == null, "Party members must run on their party list.");
+        var choices = child(e, "choices");
+        String id = actor.toString();
+        check(!choices.contains(id) && choices.size() < 200, "Already nominated or ballot full.");
+        var c = new CompoundTag();
+        c.putString("label", displayName);
+        c.putUUID("player", actor);
+        c.putString("party", "");
+        c.putString("ideology", Ideology.NON_ALIGNED.name());
+        c.putString("statement", statement == null ? "" : statement);
+        c.putBoolean("independent", true);
+        c.putLong("nominatedAt", now);
+        ListTag candList = new ListTag();
+        candList.add(StringTag.valueOf(actor.toString()));
+        c.put("candidates", candList);
+        choices.put(id, c);
+        world.setDirty();
+    }
+
+    public void openParliamentaryVotingNow(MinecraftServer server, UUID nationId, long now) {
+        var s = office(nationId);
+        var e = s.getCompound("parliamentElection");
+        check(!e.isEmpty() && "NOMINATIONS_OPEN".equals(e.getString("phase")), "No parliamentary nominations open.");
+        check(!e.getCompound("choices").isEmpty(), "At least one party list or independent candidate must be nominated.");
+        e.putLong("end", now);
+        openVoting(server, nationId, false, s, e, now);
+        world.setDirty();
+    }
+
+    public void castParliamentaryVote(MinecraftServer server, UUID actor, UUID nationId, CompoundTag s, UUID election, String choice, long now, UUID box) {
+        var e = s.getCompound("parliamentElection");
+        check(e.hasUUID("id") && e.getUUID("id").equals(election) && "VOTING_OPEN".equals(e.getString("phase")) && now < e.getLong("end"),
+                "This parliamentary ballot has closed.");
+        check(eligible(actor, nationId, false) && !e.getCompound("disqualified").contains(actor.toString())
+                && e.getCompound("roll").contains(actor.toString()), "You are not on this electoral roll.");
+        var votes = child(e, "voters");
+        check(!votes.contains(actor.toString()), "You have already voted in this parliamentary election.");
+        var c = e.getCompound("choices").getCompound(choice);
+        check(c.hasUUID("player") && !c.getBoolean("withdrawn"), "Invalid parliamentary choice.");
+        var pending = e.getCompound("pending").copy();
+        pending.remove(actor.toString());
+        var boxes = e.getCompound("boxes").copy();
+        String key = box.toString();
+        boxes.putInt(key, boxes.getInt(key) + 1);
+        BallotCheckpoint.recordParliament(server, world, nationId, e, actor, choice, pending, boxes);
+        e.put("pending", pending);
+        e.put("boxes", boxes);
+        votes.putBoolean(actor.toString(), true);
+        c.putInt("votes", c.getInt("votes") + 1);
+        world.politicalDataChanged();
+    }
+
+    public DHondtAllocator.Result closeParliamentaryElectionNow(MinecraftServer server, UUID nationId, long now) {
+        var s = office(nationId);
+        var e = s.getCompound("parliamentElection");
+        check(!e.isEmpty(), "No active parliamentary election.");
+        return finishParliamentary(server, nationId, s, e, now);
+    }
+
+    private DHondtAllocator.Result finishParliamentary(MinecraftServer server, UUID nationId, CompoundTag s, CompoundTag e, long now) {
+        var choices = e.getCompound("choices");
+        int lockedSeats = Math.max(3, e.getInt("lockedSeats"));
+        int lockedThreshold = Math.max(0, e.getInt("lockedThreshold"));
+        List<DHondtAllocator.Entry> entries = new ArrayList<>();
+        Map<String, List<UUID>> lockedLists = new LinkedHashMap<>();
+
+        for (String key : choices.getAllKeys().stream().sorted().toList()) {
+            var c = choices.getCompound(key);
+            if (c.getBoolean("withdrawn")) continue;
+            boolean ind = c.getBoolean("independent");
+            List<UUID> eligibleCands = new ArrayList<>();
+            for (Tag tag : c.getList("candidates", Tag.TAG_STRING)) {
+                try {
+                    UUID u = UUID.fromString(tag.getAsString());
+                    if (world.isPlayerCitizenOfNation(u, nationId)) eligibleCands.add(u);
+                } catch (Exception ignored) {}
+            }
+            if (!ind && !eligibleCands.isEmpty()) {
+                lockedLists.put(key, List.copyOf(eligibleCands));
+            }
+            entries.add(new DHondtAllocator.Entry(
+                    key,
+                    c.getString("label"),
+                    ind,
+                    c.getInt("votes"),
+                    c.getLong("nominatedAt"),
+                    eligibleCands
+            ));
+        }
+
+        UUID electionId = e.getUUID("id");
+        DHondtAllocator.Result res = DHondtAllocator.allocate(electionId, now, lockedSeats, lockedThreshold, entries);
+        ParliamentService.applyParliamentElectionResult(server, world, nationId, electionId, now, res, lockedLists);
+        archive(s, e, "PARLIAMENT_COMPLETED", now);
+        s.remove("parliamentElection");
+        world.setDirty();
+        if (server != null) {
+            server.overworld().getDataStorage().save();
+            for (ServerPlayer p : server.getPlayerList().getPlayers()) {
+                if (world.isPlayerCitizenOfNation(p.getUUID(), nationId)) {
+                    p.sendSystemMessage(net.minecraft.network.chat.Component.translatable("hn.parliament.election_complete"));
+                }
+            }
+        }
+        return res;
+    }
+
+    // ==================== EXISTING EXECUTIVE / MUNICIPAL ELECTIONS ====================
+
     void nominate(UUID actor,String display,CompoundTag s,String statement,long now) {
         var e=s.getCompound("election");
         check(e.getString("phase").equals("NOMINATIONS_OPEN") && now<e.getLong("end"),"Nominations are closed.");
@@ -250,6 +522,20 @@ public final class Politics {
         e.putLong("end",e.getLong("end")+PoliticsConfig.VOTE.get()*HOUR);
     }
     void advance(MinecraftServer server,UUID subject,boolean local,CompoundTag s,long now) {
+        // Also advance parliamentary seat election if active
+        if (!local && s.contains("parliamentElection")) {
+            var pe = s.getCompound("parliamentElection");
+            if (!"PAUSED".equals(pe.getString("phase")) && now >= pe.getLong("end")) {
+                if ("NOMINATIONS_OPEN".equals(pe.getString("phase")) && !pe.getCompound("choices").isEmpty()) {
+                    openVoting(server, subject, false, s, pe, now);
+                    if (now >= pe.getLong("end")) finishParliamentary(server, subject, s, pe, now);
+                } else {
+                    finishParliamentary(server, subject, s, pe, now);
+                }
+                world.setDirty();
+                server.overworld().getDataStorage().save();
+            }
+        }
         var e=s.getCompound("election");
         boolean defer=!local && !PoliticsConfig.WAR.get() && world.wars.isNationInOngoingWar(subject);
         if(defer && s.contains("election") && !e.getString("phase").equals("PAUSED")) {

@@ -113,10 +113,14 @@ public final class MapModels {
             int townCount,
             int population,
             int claimCount,
-            String currencyCode, String ideology, boolean electionActive
+            String currencyCode, String ideology, boolean electionActive,
+            String governmentType, String primeMinisterName, String coalitionSummary, int govSeats, int totalSeats
     ) {
         public NationSummary(UUID id,String name,UUID capitalTownId,String leaderName,int colorRgb,int townCount,int population,int claimCount,String currencyCode) {
-            this(id,name,capitalTownId,leaderName,colorRgb,townCount,population,claimCount,currencyCode,"",false);
+            this(id,name,capitalTownId,leaderName,colorRgb,townCount,population,claimCount,currencyCode,"",false,"","","",0,0);
+        }
+        public NationSummary(UUID id,String name,UUID capitalTownId,String leaderName,int colorRgb,int townCount,int population,int claimCount,String currencyCode,String ideology,boolean electionActive) {
+            this(id,name,capitalTownId,leaderName,colorRgb,townCount,population,claimCount,currencyCode,ideology,electionActive,"","","",0,0);
         }
         public void write(FriendlyByteBuf b) {
             b.writeUUID(id);
@@ -129,6 +133,11 @@ public final class MapModels {
             b.writeVarInt(claimCount);
             b.writeUtf(currencyCode, 16);
             b.writeUtf(ideology,32); b.writeBoolean(electionActive);
+            b.writeUtf(governmentType == null ? "" : governmentType, 32);
+            b.writeUtf(primeMinisterName == null ? "" : primeMinisterName, 64);
+            b.writeUtf(coalitionSummary == null ? "" : coalitionSummary, 80);
+            b.writeVarInt(govSeats);
+            b.writeVarInt(totalSeats);
         }
 
         public static NationSummary read(FriendlyByteBuf b) {
@@ -141,7 +150,8 @@ public final class MapModels {
                     b.readVarInt(),
                     b.readVarInt(),
                     b.readVarInt(),
-                    b.readUtf(16), b.readUtf(32), b.readBoolean()
+                    b.readUtf(16), b.readUtf(32), b.readBoolean(),
+                    b.readUtf(32), b.readUtf(64), b.readUtf(80), b.readVarInt(), b.readVarInt()
             );
         }
     }

@@ -88,6 +88,7 @@ public final class PoliticalPanel {
             }
             return;
         }
+        if (dev.zeorez.historicalnations.industry.FactoryPages.build(viewer, q, out, rows)) return;
         if (CivicPage.supports(q.view())) {
             CivicPage.build(viewer,data,q,out,rows);
             return;
@@ -176,6 +177,7 @@ public final class PoliticalPanel {
             }
             case MEMBER_TOWNS -> directory(n);
             case TOWN -> {
+                if (dev.zeorez.historicalnations.industry.FactoryCommands.enabled()) rows.add(link(row("@industry", ">"),View.TOWN_INDUSTRY,id));
                 var parent=data.getTownNation(id).orElse(null);
                 field("mayor",name(t.mayor()));
                 field("deputy",data.deputy(id)==null?"@none":name(data.deputy(id)));
@@ -197,14 +199,30 @@ public final class PoliticalPanel {
                     if (!summary.isEmpty()) field("summary", summary.startsWith("@") ? "@" + summary : summary);
                 }
                 travelRow(id,false);
+                int settlementId=data.settlementOf(id);
+                if(settlementId>0){
+                    var geography=dev.zeorez.historicalnations.geography.Geography.get(viewer.server);
+                    var city=geography.settlement(settlementId);
+                    field("geographical_settlement",city==null?"GeoNames #"+settlementId:
+                            city.name()+" / "+city.region()+" / GeoNames #"+settlementId);
+                }
                 var tsp=data.townSpawn(id);
                 field("spawn",tsp==null?"@none":tsp.blockPos().getX()+", "+tsp.blockPos().getY()+", "+tsp.blockPos().getZ());
                 String description=data.description(id);
                 if (!description.isEmpty()) field("description",description.startsWith("@") ? "@"+description : description);
             }
             case NATION -> {
+                if (dev.zeorez.historicalnations.industry.FactoryCommands.enabled()) rows.add(link(row("@industry", ">"),View.NATION_INDUSTRY,id));
                 counts(); var capital=data.towns.get(n.capitalTown()); var towns=data.getNationTowns(id);
                 rows.add(link(row("Politics & Government",data.politics.office(id).getString("government")),View.GOVERNMENT,id));
+                var parl = data.parliaments.getByNation(id);
+                if (parl != null) {
+                    field("parliament", parl.name + " (" + parl.filledSeatCount() + "/" + parl.totalSeats + ")");
+                    field("prime_minister", parl.cabinet.primeMinisterId == null ? "@none" : name(parl.cabinet.primeMinisterId));
+                    field("cabinet_status", parl.cabinet.status.name());
+                    field("active_laws", "" + parl.laws.stream().filter(l -> !l.repealed).count());
+                    field("citizenship_policy", parl.citizenshipPolicy.name());
+                }
                 field("capital",capital.name()); field("leader",name(data.leader(n))); field("towns",""+towns.size());
                 field("people",""+towns.stream().mapToInt(x->population.getOrDefault(x.id(),0)).sum());
                 field("land",""+towns.stream().mapToInt(x->land.getOrDefault(x.id(),0)).sum());
@@ -310,13 +328,18 @@ public final class PoliticalPanel {
         return r;
     }
     private String online(UUID player) { return viewer.server.getPlayerList().getPlayer(player)==null?"@offline":"@online"; }
-    private record Entry(UUID id,String name,Town seat,int people,int towns,int claims,BigInteger assets) {}
+    private record Entry(
+            UUID id, String name, Town seat,
+            int people, int towns, int claims, BigInteger assets,
+            int factories, int activeFactories, int indLand, int workforce, int machines, long prod7d, long indPower
+    ) {}
     private void directory(Nation memberOf) {
         counts();
         boolean national=q.view()==View.NATIONS;
         if (memberOf==null) title(national?"@nations":"@town_directory");
         var entries=new ArrayList<Entry>();
         String filter=q.search().toLowerCase(Locale.ROOT);
+        boolean indEnabled = dev.zeorez.historicalnations.industry.FactoryCommands.enabled();
         if (national) {
             var sums=new HashMap<UUID,int[]>();
             data.townNations.forEach((town,nation)->{
@@ -327,13 +350,29 @@ public final class PoliticalPanel {
             for (var n:data.nations.values()) {
                 if (!n.name().toLowerCase(Locale.ROOT).contains(filter)) continue;
                 var values=sums.get(n.id()); var seat=data.towns.get(n.capitalTown());
-                entries.add(new Entry(n.id(),n.name(),seat,values[0],values[1],values[2],assets.getOrDefault(n.id(),BigInteger.ZERO)));
+                if (indEnabled) {
+                    var s = dev.zeorez.historicalnations.industry.IndustryStats.nation(data, n.id());
+                    entries.add(new Entry(n.id(),n.name(),seat,values[0],values[1],values[2],assets.getOrDefault(n.id(),BigInteger.ZERO),
+                            s.registeredFactories(), s.activeFactories(), s.industrialTerritoryChunks() + s.industrialQuarters(),
+                            s.uniqueWorkforce(), s.registeredMachines(), s.production7d(), s.industrialPower()));
+                } else {
+                    entries.add(new Entry(n.id(),n.name(),seat,values[0],values[1],values[2],assets.getOrDefault(n.id(),BigInteger.ZERO),
+                            0, 0, 0, 0, 0, 0L, 0L));
+                }
             }
         } else {
             for (var t:data.towns.values()) {
                 if ((memberOf!=null && !memberOf.id().equals(data.townNations.get(t.id()))) ||
                         !t.name().toLowerCase(Locale.ROOT).contains(filter)) continue;
-                entries.add(new Entry(t.id(),t.name(),t,population.getOrDefault(t.id(),0),0,land.getOrDefault(t.id(),0),BigInteger.ZERO));
+                if (indEnabled) {
+                    var s = dev.zeorez.historicalnations.industry.IndustryStats.town(data, t.id());
+                    entries.add(new Entry(t.id(),t.name(),t,population.getOrDefault(t.id(),0),0,land.getOrDefault(t.id(),0),BigInteger.ZERO,
+                            s.registeredFactories(), s.activeFactories(), s.industrialPlots() + s.industrialQuarters(),
+                            s.uniqueWorkforce(), s.registeredMachines(), s.production7d(), s.industrialPower()));
+                } else {
+                    entries.add(new Entry(t.id(),t.name(),t,population.getOrDefault(t.id(),0),0,land.getOrDefault(t.id(),0),BigInteger.ZERO,
+                            0, 0, 0, 0, 0, 0L, 0L));
+                }
             }
         }
         Comparator<Entry> names=Comparator.comparing(Entry::name,String.CASE_INSENSITIVE_ORDER);
@@ -342,18 +381,39 @@ public final class PoliticalPanel {
             case LAND -> Comparator.comparingInt(Entry::claims);
             case TOWNS -> national ? Comparator.comparingInt(Entry::towns) : names;
             case TREASURY -> national ? Comparator.comparing(Entry::assets) : names;
+            case FACTORIES -> Comparator.comparingInt(Entry::factories);
+            case ACTIVE_FACTORIES -> Comparator.comparingInt(Entry::activeFactories);
+            case INDUSTRIAL_LAND -> Comparator.comparingInt(Entry::indLand);
+            case WORKFORCE -> Comparator.comparingInt(Entry::workforce);
+            case MACHINES -> Comparator.comparingInt(Entry::machines);
+            case PRODUCTION -> Comparator.comparingLong(Entry::prod7d);
+            case INDUSTRIAL_POWER -> Comparator.comparingLong(Entry::indPower);
             default -> names;
         };
         entries.sort((q.descending()?order.reversed():order).thenComparing(names).thenComparing(Entry::id));
+        boolean indSort = switch (q.sort()) {
+            case FACTORIES, ACTIVE_FACTORIES, INDUSTRIAL_LAND, WORKFORCE, MACHINES, PRODUCTION, INDUSTRIAL_POWER -> true;
+            default -> false;
+        };
         slice(entries,e->{
             String leader=name(national?data.leader(data.nations.get(e.id)):e.seat.mayor());
+            String indMetric = switch (q.sort()) {
+                case FACTORIES -> "F:" + e.factories;
+                case ACTIVE_FACTORIES -> "Act:" + e.activeFactories;
+                case INDUSTRIAL_LAND -> "Ind:" + e.indLand;
+                case WORKFORCE -> "W:" + e.workforce;
+                case MACHINES -> "M:" + e.machines;
+                case PRODUCTION -> "7d:" + e.prod7d;
+                case INDUSTRIAL_POWER -> "Pwr:" + e.indPower;
+                default -> "";
+            };
             CompoundTag r;
             if (national) r=row(e.name,e.seat.name(),leader,""+e.people,""+e.towns,""+e.claims,
-                    new BigDecimal(e.assets,6).stripTrailingZeros().toPlainString());
+                    indSort ? indMetric : new BigDecimal(e.assets,6).stripTrailingZeros().toPlainString());
             else {
                 String affiliation=memberOf==null ? data.getTownNation(e.id).map(Nation::name).orElse("@independent")
                         : memberOf.capitalTown().equals(e.id)?"@capital":"@member_town";
-                r=row(e.name,affiliation,leader,""+e.people,""+e.claims);
+                r=row(e.name,affiliation,leader,""+e.people, indSort ? indMetric : ""+e.claims);
             }
             var cells=r.getList("cells",Tag.TAG_STRING);
               var offer=Travel.inspect(viewer,new Travel.Target(national,e.id));

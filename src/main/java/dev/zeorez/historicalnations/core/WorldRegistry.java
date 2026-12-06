@@ -47,9 +47,30 @@ public final class WorldRegistry extends SavedData implements HistoricalNationsA
     public void setDirty() {
         directoryCounts = null;
         mapDirty = true;
+        dev.zeorez.historicalnations.industry.IndustryBridge.invalidatePermissions();
         super.setDirty();
     }
-    void politicalDataChanged() { super.setDirty(); }
+    public final dev.zeorez.historicalnations.industry.FactoryRegistry industry = new dev.zeorez.historicalnations.industry.FactoryRegistry(this);
+    public void industryChanged() { super.setDirty(); }
+    public final dev.zeorez.historicalnations.parliament.ParliamentBook parliaments = new dev.zeorez.historicalnations.parliament.ParliamentBook(this);
+    public void politicalDataChanged() { super.setDirty(); }
+    public int getNationTariffBps(UUID nationId) { return trade.tariff(nationId); }
+    public void setNationTariffByLaw(UUID nationId, int bps) { trade.setTariffByLaw(nationId, bps); }
+    public void setNationEmbargoByLaw(UUID nationId, UUID targetId, boolean add) { trade.setEmbargoByLaw(nationId, targetId, add); }
+    public boolean isNationEmbargoed(UUID nationId, UUID targetId) { return trade.bans(nationId).contains(targetId); }
+    public String officialNationCurrency(UUID nationId) { return ledger.market.official(nationId); }
+    public long nationTreasuryBalance(UUID nationId, String currency) {
+        String code = (currency == null || currency.isBlank()) ? ledger.market.official(nationId) : ledger.currency(currency);
+        return ledger.balance(Ledger.Account.nation(nationId).in(code));
+    }
+    /** Strictly transfers funds from an existing Nation Treasury balance without minting currency. */
+    public void transferNationBudget(UUID nationId, UUID recipientId, boolean recipientIsTown, long amount, String currency, String actor, String reason) {
+        require(amount > 0, "bad_amount");
+        String code = (currency == null || currency.isBlank()) ? ledger.market.official(nationId) : ledger.currency(currency);
+        Ledger.Account from = Ledger.Account.nation(nationId).in(code);
+        Ledger.Account to = (recipientIsTown ? Ledger.Account.town(recipientId) : Ledger.Account.player(recipientId)).in(code);
+        ledger.post(from, to, amount, actor, reason);
+    }
     public UUID mapId() { return mapId; }
     public boolean consumeMapDirty() {
         if (!mapDirty) return false;
@@ -129,6 +150,7 @@ public final class WorldRegistry extends SavedData implements HistoricalNationsA
                     shop.bumpRevision();
                 }
             }
+            dev.zeorez.historicalnations.industry.IndustryBridge.onChunkPropertyChanged(null, this, location);
         }
         setDirty();
     }
@@ -173,14 +195,14 @@ public final class WorldRegistry extends SavedData implements HistoricalNationsA
     }
     public List<Town> towns() { return List.copyOf(towns.values()); }
     public List<Nation> nations() { return List.copyOf(nations.values()); }
-    Optional<Town> findTown(String name) {
+    public Optional<Town> findTown(String name) {
         return towns.values().stream().filter(t -> t.name().equalsIgnoreCase(name)).findFirst();
     }
     Optional<Nation> findNation(String name) {
         return nations.values().stream().filter(n -> n.name().equalsIgnoreCase(name)).findFirst();
     }
     public Town namedTown(String name) {
-        return findTown(cleanName(name)).orElseThrow(() -> new RuleViolation("unknown_town"));
+        return findTown(townName(name)).orElseThrow(() -> new RuleViolation("unknown_town"));
     }
     public Nation namedNation(String name) {
         return findNation(cleanName(name)).orElseThrow(() -> new RuleViolation("unknown_nation"));
@@ -204,23 +226,62 @@ public final class WorldRegistry extends SavedData implements HistoricalNationsA
 
     public String officialTownCurrency(UUID town) { return ledger.market.official(townNations.get(town)); }
 
+    final Map<Integer,UUID> settlementTowns = new HashMap<>();
+    public UUID linkedTown(int settlement) { return settlementTowns.get(settlement); }
+
+    public int settlementOf(UUID town){
+        return settlementTowns.entrySet().stream().filter(e->e.getValue().equals(town)).mapToInt(Map.Entry::getKey).findFirst().orElse(0);
+    }
+
+    public void linkSettlement(net.minecraft.server.level.ServerPlayer admin,UUID town,int settlement) {
+        require(admin.hasPermissions(4),"city_permission");
+        require(settlement>0 && towns.containsKey(town) && !settlementTowns.containsValue(town)
+                && settlementTowns.putIfAbsent(settlement,town)==null,"geo_duplicate");
+        setDirty();
+    }
+
+    public void correctSettlement(net.minecraft.server.level.ServerPlayer admin,UUID town,int settlement) {
+        require(admin.hasPermissions(4),"city_permission");
+        require(towns.containsKey(town) && settlement>0,"unknown_town");
+        var owner=settlementTowns.get(settlement);
+        require(owner==null || owner.equals(town),"geo_duplicate");
+        settlementTowns.values().removeIf(town::equals);
+        settlementTowns.put(settlement,town);
+        setDirty();
+    }
+
+    public void applySettlementName(net.minecraft.server.level.ServerPlayer admin,int settlement) throws com.mojang.brigadier.exceptions.CommandSyntaxException {
+        require(admin.hasPermissions(4),"city_permission");
+        var city=dev.zeorez.historicalnations.geography.Geography.get(admin.server).atlas().byId(settlement);
+        var town=towns.get(linkedTown(settlement));
+        require(city!=null && town!=null,"unknown_town");
+        String name=townName(dev.zeorez.historicalnations.geography.Geography.display(city));
+        if(findTown(name).filter(t->!t.id().equals(town.id())).isPresent()) name+=" ("+city.country()+" "+settlement+")";
+        require(findTown(name).filter(t->!t.id().equals(town.id())).isEmpty(),"name_taken");
+        towns.put(town.id(),new Town(town.id(),name,town.mayor()));
+        setDirty();
+    }
+
+    static String townName(String name) {
+        String clean = Normalizer.normalize(name.strip(), Normalizer.Form.NFC);
+        require(!clean.isEmpty() && clean.length()<=240 && clean.chars().noneMatch(Character::isISOControl),"invalid_name");
+        return clean;
+    }
+
     public String checkCreateTown(UUID actor, String name) {
         require(!playerTowns.containsKey(actor), "already_citizen");
-        String clean = cleanName(name);
+        String clean = townName(name);
         require(findTown(clean).isEmpty(), "name_taken");
         return clean;
     }
 
     public Town createTown(UUID actor, String name) {
-        String clean = checkCreateTown(actor, name);
-        Town town = new Town(UUID.randomUUID(), clean, actor);
-        towns.put(town.id(), town);
-        travelPolicies.put(new Travel.Target(false,town.id()),Travel.initial(false));
-        joinTown(actor, town);
-        return town;
+        throw new RuleViolation("geo_names_locked");
     }
 
-    public Town createTownWithTerritory(UUID townId, UUID actor, String name, Territory.Location location, Territory territory) {
+    public Town createTownWithTerritory(UUID townId, UUID actor, dev.zeorez.historicalnations.geography.Geography.Founding founding, Territory.Location location, Territory territory) {
+        String name = founding.name();
+        require(!settlementTowns.containsKey(founding.id()),"geo_duplicate");
         String clean = checkCreateTown(actor, name);
         require(!towns.containsKey(townId), "name_taken");
         require(!territories.containsKey(location), "land_occupied");
@@ -230,6 +291,7 @@ public final class WorldRegistry extends SavedData implements HistoricalNationsA
         joinTown(actor, town);
         territories.put(location, territory);
         properties.add(location);
+        settlementTowns.put(founding.id(),townId);
         setDirty();
         return town;
     }
@@ -293,6 +355,13 @@ public final class WorldRegistry extends SavedData implements HistoricalNationsA
     public Town invitePlayer(UUID actor, UUID target) {
         Town town = administration(actor);
         require(!playerTowns.containsKey(target), "already_citizen");
+        UUID nid = townNations.get(town.id());
+        if (nid != null) {
+            var parl = parliaments.getByNation(nid);
+            if (parl != null && parl.citizenshipPolicy == dev.zeorez.historicalnations.parliament.ParliamentModels.CitizenshipPolicy.CLOSED) {
+                throw new RuleViolation("citizenship_closed");
+            }
+        }
         require(townInvites.add(new Invitation(town.id(), target)), "already_invited");
         setDirty();
         return town;
@@ -349,6 +418,7 @@ public final class WorldRegistry extends SavedData implements HistoricalNationsA
         politics.root.getCompound("municipal").remove(town.id().toString());
         politics.root.getCompound("stations").remove(town.id().toString());
         towns.remove(town.id());
+        settlementTowns.values().removeIf(town.id()::equals);
         travelPolicies.remove(new Travel.Target(false,town.id()));
         evaluations.remove(town.id());
         members(town.id()).forEach(properties::depart);
@@ -394,13 +464,7 @@ public final class WorldRegistry extends SavedData implements HistoricalNationsA
     }
 
     public Town renameTown(UUID actor, String newName) {
-        Town town = mayorTown(actor);
-        String clean = cleanName(newName);
-        require(findTown(clean).map(t -> t.id().equals(town.id())).orElse(true), "name_taken");
-        Town updated = new Town(town.id(), clean, town.mayor());
-        towns.put(town.id(), updated);
-        setDirty();
-        return updated;
+        throw new RuleViolation("geo_names_locked");
     }
 
     public Nation renameNation(UUID actor, String newName) {
@@ -424,13 +488,15 @@ public final class WorldRegistry extends SavedData implements HistoricalNationsA
         return updated;
     }
     private void joinNation(Town town, Nation nation) {
-        townNations.put(town.id(), nation.id());
+        UUID prev = townNations.put(town.id(), nation.id());
         members(town.id()).forEach(politics::joined);
         nationInvites.removeIf(i -> i.recipient().equals(town.id()));
+        dev.zeorez.historicalnations.industry.IndustryBridge.onTownNationChanged(null, this, town.id(), prev, nation.id());
         setDirty();
     }
     public Nation inviteTown(UUID actor, Town target) {
-        Nation nation = ledNation(actor);
+        Nation nation = country(actor);
+        require(dev.zeorez.historicalnations.parliament.GovernmentAuthority.canManageInterior(this, nation, actor), "leader_only");
         require(!wars.isNationInOngoingWar(nation.id()), "in_active_war");
         require(!townNations.containsKey(target.id()), "already_in_nation");
         require(nationInvites.add(new Invitation(nation.id(), target.id())), "already_invited");
@@ -458,6 +524,7 @@ public final class WorldRegistry extends SavedData implements HistoricalNationsA
         requireNonCapital(town);
         members(town.id()).forEach(p -> politics.departed(p,nation.id()));
         townNations.remove(town.id());
+        dev.zeorez.historicalnations.industry.IndustryBridge.onTownNationChanged(null, this, town.id(), nation.id(), null);
         setDirty();
     }
     public void disbandNation(UUID actor) {
@@ -468,18 +535,27 @@ public final class WorldRegistry extends SavedData implements HistoricalNationsA
         trade.disband(nation.id());
         wars.onNationDisbanded(nation.id());
         politics.root.getCompound("offices").remove(nation.id().toString());
+        parliaments.removeNation(nation.id());
         nations.remove(nation.id());
         travelPolicies.remove(new Travel.Target(true,nation.id()));
         nationColors.remove(nation.id());
         nationSpawns.remove(nation.id());
+        List<UUID> affectedTowns = townNations.entrySet().stream()
+                .filter(e -> nation.id().equals(e.getValue()))
+                .map(Map.Entry::getKey)
+                .toList();
         townNations.values().removeIf(nation.id()::equals);
+        for (UUID tid : affectedTowns) {
+            dev.zeorez.historicalnations.industry.IndustryBridge.onTownNationChanged(null, this, tid, nation.id(), null);
+        }
         nationInvites.removeIf(i -> i.issuer().equals(nation.id()));
         setDirty();
     }
 
     /** Proposes or accepts a mutual diplomatic alliance between actor's nation and target nation. */
     public boolean allyNation(UUID actor, Nation target) {
-        Nation own = ledNation(actor);
+        Nation own = country(actor);
+        require(dev.zeorez.historicalnations.parliament.GovernmentAuthority.canManageDiplomacy(this, own, actor), "leader_only");
         require(!own.id().equals(target.id()), "same_nation");
         require(wars.findOngoingWarBetween(own.id(), target.id(), false).isEmpty(), "at_war");
         return wars.proposeOrAcceptAlliance(own.id(), target.id());
@@ -487,7 +563,8 @@ public final class WorldRegistry extends SavedData implements HistoricalNationsA
 
     /** Dissolves an alliance or pending alliance offer between actor's nation and target nation. */
     public void unallyNation(UUID actor, Nation target) {
-        Nation own = ledNation(actor);
+        Nation own = country(actor);
+        require(dev.zeorez.historicalnations.parliament.GovernmentAuthority.canManageDiplomacy(this, own, actor), "leader_only");
         require(!own.id().equals(target.id()), "same_nation");
         require(wars.removeAlliance(own.id(), target.id()), "not_allied");
     }

@@ -620,6 +620,23 @@ public final class PoliticalMapServer {
             Town capital = data.getTownById(n.capitalTown()).orElse(null);
             String leader = capital != null ? playerName(data.leader(n)) : "";
             String currency = data.officialTownCurrency(n.capitalTown());
+            var parl = data.parliaments.getByNation(n.id());
+            var govEnum = data.politics.government(n.id());
+            String govType = govEnum == null ? "" : govEnum.name();
+            String pmName = (parl != null && parl.cabinet.primeMinisterId != null) ? playerName(parl.cabinet.primeMinisterId) : "";
+            String coalSummary = "";
+            int govSeats = 0;
+            int totalSeats = 0;
+            if (parl != null) {
+                totalSeats = parl.totalSeats;
+                govSeats = parl.governmentSeats();
+                if (!parl.cabinet.coalitionPartyIds.isEmpty()) {
+                    coalSummary = parl.cabinet.coalitionPartyIds.stream()
+                            .map(pid -> data.politics.partyName(n.id(), pid))
+                            .limit(3)
+                            .collect(java.util.stream.Collectors.joining(" + "));
+                }
+            }
             nationMap.put(n.id(), new NationSummary(
                     n.id(),
                     n.name(),
@@ -629,7 +646,8 @@ public final class PoliticalMapServer {
                     memberTowns.size(),
                     pop,
                     claims,
-                    currency, data.politics.stateIdeology(n.id()), data.politics.electionActive(n.id())
+                    currency, data.politics.stateIdeology(n.id()), data.politics.electionActive(n.id()),
+                    govType, pmName, coalSummary, govSeats, totalSeats
             ));
         }
 

@@ -90,31 +90,43 @@ public final class TownTerritories {
         return town;
     }
 
-    public Town createTown(ServerPlayer player, String name) throws CommandSyntaxException {
-        String clean = data.checkCreateTown(player.getUUID(), name);
+    public void checkFounding(ServerPlayer player, String name) throws CommandSyntaxException {
+        data.checkCreateTown(player.getUUID(), name);
         Location pos = location(player);
         if (!dev.zeorez.historicalnations.map.WorldBoundsEnforcer.isChunkInsideBounds(server, pos.dimension(), pos.x(), pos.z())) {
             throw error("outside_world_bounds");
         }
         if (verified(pos) != null || claims.get(pos.dimension(), pos.x(), pos.z()) != null) throw error("land_occupied");
         if (TerritoryConfig.LIMIT.get() < 1) throw error("land_limit");
+        checkOpacClaimPermission(player,pos);
 
         int cost = GoldCosts.townCreationCost();
         if (cost > 0 && !GoldCosts.hasGold(player, cost)) {
             throw GoldCosts.insufficientGold(cost, GoldCosts.countGold(player));
         }
 
+    }
+
+    public Town createTown(ServerPlayer player) throws CommandSyntaxException {
+        var founding = dev.zeorez.historicalnations.geography.Geography.confirm(player);
+        checkFounding(player,founding.name());
+        Location pos=location(player);
+        int cost=GoldCosts.townCreationCost();
         UUID townId = UUID.randomUUID();
         int subIndex = claimInOpac(player, townId, pos);
         var link = new Territory(townId, player.getUUID(), subIndex, 0);
-        if (!matches(link, claims.get(pos.dimension(), pos.x(), pos.z()))) throw error("land_changed");
+        if (!matches(link, claims.get(pos.dimension(), pos.x(), pos.z()))) {
+            var actual=claims.get(pos.dimension(),pos.x(),pos.z());
+            if(actual!=null && player.getUUID().equals(actual.getPlayerId())) rollbackOpacClaim(player,pos);
+            throw error("land_changed");
+        }
 
         if (cost > 0 && !GoldCosts.takeGold(player, cost)) {
             rollbackOpacClaim(player, pos);
             throw GoldCosts.insufficientGold(cost, GoldCosts.countGold(player));
         }
         try {
-            Town created = data.createTownWithTerritory(townId, player.getUUID(), clean, pos, link);
+            Town created = data.createTownWithTerritory(townId, player.getUUID(), founding, pos, link);
             data.putTownSpawn(created.id(), SpawnPoint.fromPlayer(player));
             return created;
         } catch (RuntimeException ex) {
@@ -131,7 +143,23 @@ public final class TownTerritories {
             throw error("outside_world_bounds");
         }
         if (verified(pos) != null || claims.get(pos.dimension(), pos.x(), pos.z()) != null) throw error("land_occupied");
-        if (count(town.id()) >= TerritoryConfig.LIMIT.get()) throw error("land_limit");
+        int existing = count(town.id());
+        if (existing >= TerritoryConfig.LIMIT.get()) throw error("land_limit");
+        if (existing == 0) {
+            var city = dev.zeorez.historicalnations.geography.Geography.get(server).here(player);
+            if (!town.id().equals(data.linkedTown(city.id()))) throw error("land_not_adjacent");
+        } else {
+            boolean adjacent = false;
+            for (var direction : net.minecraft.core.Direction.Plane.HORIZONTAL) {
+                var neighbor = new Location(pos.dimension(), pos.x() + direction.getStepX(), pos.z() + direction.getStepZ());
+                var territory = verified(neighbor);
+                if (territory != null && town.id().equals(territory.town())) {
+                    adjacent = true;
+                    break;
+                }
+            }
+            if (!adjacent) throw error("land_not_adjacent");
+        }
 
         int cost = GoldCosts.claimCost();
         if (cost > 0 && !GoldCosts.hasGold(player, cost)) {
@@ -140,7 +168,11 @@ public final class TownTerritories {
 
         int subIndex = claimInOpac(player, town.id(), pos);
         var link = new Territory(town.id(), player.getUUID(), subIndex, cost);
-        if (!matches(link, claims.get(pos.dimension(), pos.x(), pos.z()))) throw error("land_changed");
+        if (!matches(link, claims.get(pos.dimension(), pos.x(), pos.z()))) {
+            var actual=claims.get(pos.dimension(),pos.x(),pos.z());
+            if(actual!=null && player.getUUID().equals(actual.getPlayerId())) rollbackOpacClaim(player,pos);
+            throw error("land_changed");
+        }
 
         if (cost > 0 && !GoldCosts.takeGold(player, cost)) {
             rollbackOpacClaim(player, pos);
@@ -155,7 +187,7 @@ public final class TownTerritories {
         }
     }
 
-    private int claimInOpac(ServerPlayer player, UUID townId, Location pos) throws CommandSyntaxException {
+    private void checkOpacClaimPermission(ServerPlayer player, Location pos) throws CommandSyntaxException {
         // The public tryToClaim overload does not run this online-player permission check.
         // Use exactly the same check as OPAC 0.33.0's regular player claim command.
         var opac = ServerData.from(server);
@@ -165,10 +197,14 @@ public final class TownTerritories {
             throw new SimpleCommandExceptionType(ClaimResult.Type.CLAIMS_ARE_DISABLED.message).create();
         if (!opac.getServerClaimsManager().isClaimable(pos.dimension()))
             throw new SimpleCommandExceptionType(ClaimResult.Type.UNCLAIMABLE_DIMENSION.message).create();
-        var owner = opac.getPlayerConfigManager().getLoadedConfig(player.getUUID());
         if (claims.getPlayerInfo(player.getUUID()).getClaimCount() >= claims.getPlayerFullClaimLimit(player)) {
             throw new SimpleCommandExceptionType(ClaimResult.Type.CLAIM_LIMIT_REACHED.message).create();
         }
+    }
+
+    private int claimInOpac(ServerPlayer player, UUID townId, Location pos) throws CommandSyntaxException {
+        checkOpacClaimPermission(player,pos);
+        var owner=ServerData.from(server).getPlayerConfigManager().getLoadedConfig(player.getUUID());
         String name = profileName(townId);
         var profile = owner.getSubConfig(name);
         if (profile == null) {

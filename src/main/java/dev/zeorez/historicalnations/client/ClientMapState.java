@@ -184,6 +184,7 @@ public final class ClientMapState implements MapNetwork.ClientHandler {
     }
 
     public void onDisconnect() {
+        PoliticalMapScreen.waypoint=null;
         mapId = null;
         revision = 0L;
         labels.clear(); labelIndex.clear();
@@ -203,6 +204,21 @@ public final class ClientMapState implements MapNetwork.ClientHandler {
         tiles.clearGpu();
     }
 
+    @Override
+    public void onIndustry(dev.zeorez.historicalnations.industry.IndustryMap.Result r) { if(net.minecraft.client.Minecraft.getInstance().screen instanceof PoliticalMapScreen map) map.industryResult(r); }
+    public void onAtlas(dev.zeorez.historicalnations.geography.AtlasNetwork.Result r) {
+        var mc=net.minecraft.client.Minecraft.getInstance();
+        switch(r.view()){
+            case ADMIN -> mc.setScreen(new GeographyAdminScreen(r.visible().stream().findFirst().orElse(null)));
+            case CLEAR -> PoliticalMapScreen.waypoint=null;
+            case WAYPOINT -> PoliticalMapScreen.waypoint=r.visible().stream().findFirst().orElse(null);
+            case DIRECTORY -> {if(mc.screen instanceof GeographyAdminScreen admin) admin.atlasResult(r);}
+            case MAP -> {
+                if(mc.screen instanceof PoliticalMapScreen map) map.atlasResult(r);
+
+            }
+        }
+    }
     @Override
     public void onOpenMap(MapNetwork.OpenMapPacket pkt) {
         PoliticalMapScreen.openWithFocus(pkt.focus(), pkt.targetId(), pkt.blockX(), pkt.blockZ());

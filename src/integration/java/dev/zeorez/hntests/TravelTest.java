@@ -32,7 +32,7 @@ final class TravelTest {
             level.setBlockAndUpdate(pos.below(),Blocks.STONE.defaultBlockState());
             level.setBlockAndUpdate(pos,Blocks.AIR.defaultBlockState());level.setBlockAndUpdate(pos.above(),Blocks.AIR.defaultBlockState());
             p.setPos(pos.getX()+0.5,pos.getY(),pos.getZ()+0.5);GoldCosts.giveGold(p,200);
-            run(p,"town create "+(p==s.a?"Berlin":"Belgrade"));run(p,"nation create "+(p==s.a?"Germany":"Yugoslavia"));
+            s.found(p,p==s.a?"Berlin":"Belgrade");run(p,"nation create "+(p==s.a?"Germany":"Yugoslavia"));
         }
         var town=d.namedTown("Berlin");var host=d.namedNation("Germany");var origin=d.namedNation("Yugoslavia");
         d.invitePlayer(s.b.getUUID(),s.c.getUUID());d.answerTown(s.c.getUUID(),d.home(s.b.getUUID()),true);
@@ -42,7 +42,7 @@ final class TravelTest {
         run(s.a,"t spawn price 12 TRY");run(s.a,"n spawn toggle");run(s.a,"n spawn price 18");
         var neutralPos=berlin.east(128);level.setBlockAndUpdate(neutralPos.below(),Blocks.STONE.defaultBlockState());
         s.d.setPos(neutralPos.getX()+0.5,neutralPos.getY(),neutralPos.getZ()+0.5);GoldCosts.giveGold(s.d,200);
-        run(s.d,"town create Novi Sad");run(s.d,"t spawn toggle");run(s.d,"t spawn price 5");
+        s.found(s.d,"Novi Sad");run(s.d,"t spawn toggle");run(s.d,"t spawn price 5");
         run(s.b,"town spawn Novi Sad");var independentQuote=Travel.pending(s.b);
         run(s.b,"nation invite Novi Sad");run(s.d,"nation accept Yugoslavia");
         s.command(s.b,"t spawn confirm "+independentQuote,"!travel_changed");

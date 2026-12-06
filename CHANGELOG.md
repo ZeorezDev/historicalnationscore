@@ -1,5 +1,44 @@
 # Sürüm geçmişi
 
+## 13.0.0 — Parliament, Constitution & Legislative System Update
+
+- Mevcut `Politics`, `PhysicalBallots`, `BallotCheckpoint` ve `BallotPaperScreen` altyapısını genişleterek kalıcı Ulusal Parlamento, Anayasa, Koalisyon Hükümeti, Bakanlıklar, Yasama ve Fiziksel Referandum sistemi eklendi. Eski v12.x devletleri zorla dönüştürülmez; isteğe bağlı anayasal kurulum destekler.
+- **Hükümet Türü Entegrasyonu:** `PRESIDENTIAL_REPUBLIC` (doğrudan seçilen başkan gensoruyla düşürülemez; başkanlık vetosu ve 2/3 geçersiz kılma), `PARLIAMENTARY_REPUBLIC` (güvenoyu, koalisyonlar, gensoru), `CONSTITUTIONAL_MONARCHY` (hükümdar korunur, başbakan ve kabine parlamentoya bağlıdır), `ABSOLUTE_MONARCHY` ve `MILITARY_GOVERNMENT` (isteğe bağlı danışma konseyi), `ONE_PARTY_STATE` (tek parti meclisi).
+- **Gerçek Oyuncu Temsili ve D'Hondt Sandalye Dağılımı (`DHondtAllocator`):** Tam sayı çapraz çarpım aritmetiğiyle sıfır kayan nokta sapması, yapılandırılabilir seçim barajı (`%0–%25`), bağımsız adaylara en fazla 1 sandalye sınırı, çoklu sandalye engeli, eksik aday listelerinde boş sandalye bırakma (NPC yok) ve fiziksel Oy Kabini + EVET Mührü + Oy Sandığı zorunluluğu eklendi.
+- **Koalisyonlar, Güvenoyu, Gensoru ve Merkezi Bakanlık Yetki Çözümleyici (`GovernmentAuthority`):** `PRIME_MINISTER`, `FOREIGN_AFFAIRS`, `FINANCE`, `DEFENCE`, `INTERIOR`, `INDUSTRY`, `TRADE` bakanlıkları gerçek ve sınırlı oyun yetkileriyle `TradeBook`, `WarService`, `Travel`, `WorldRegistry` ve `FactoryRegistry` (yalnızca `STATE` fabrikaları) sistemlerine bağlandı. Para basma, OPaC atlama veya özel mülk/fabrika el koyma yetkisi kesinlikle verilmez; görevden alma anında yetkiler sıfırlanır.
+- **Güvenli Yasa Etki Motoru (`LawEffectEngine`) ve Öncelikli Yürürlükten Kaldırma:** Yalnızca beyaz listeli, doğrulanmış yasa etkileri (`SET_IMPORT_TAX`, `ADD_EMBARGO`, `REMOVE_EMBARGO`, `AUTHORIZE_PUBLIC_EXPENDITURE`, `INDUSTRIAL_SUBSIDY`, `SET_CITIZENSHIP_POLICY`, `SET_NATION_SPAWN_PRICE`, `SET_NATION_SPAWN_ACCESS`, `UPDATE_ELECTION_RULES`, `APPROVE_WAR_DECLARATION`, `APPROVE_ALLIANCE`, `APPROVE_PEACE_TREATY`, `AMEND_CONSTITUTION`, `REPEAL_LAW`, `NONE_ROLEPLAY`) desteklenir. İdempotent yürütme, başarısız uygulamada `IMPLEMENTATION_FAILED` kaydı ve önceki yasanın kaldırılmasında en güncel aktif yasadan yeniden hesaplama (precedence-safe repeal) eklendi.
+- **Fiziksel Ulusal Referandumlar:** Mevcut Oy Kabini → `EVET`/`HAYIR` kâğıt pusula + EVET mührü animasyonu/sesi → Mühürlü Pusula → Oy Sandığı ve `BallotCheckpoint` çökme kurtarma hattına entegre edildi; komutla referandum oyu engellenir ve 0 oyla referandum geçmez.
+- **8 Sekmeli `NATIONAL PARLIAMENT` Arayüzü, Önbellekli Yarım Daire Sandalye Grafiği ve Canlı Oylama Ekranı (`ParliamentScreen`):** `Genel Bakış`, `Vekiller`, `Partiler`, `Hükümet`, `Yasama`, `Anayasa`, `Referandum`, `Tarihçe` sekmeleri, `PlayerFaceRenderer` cilt portreli sandalye ipuçları, canlı YES/NO/ABSTAIN oylama renklendirmesi, gizli oylama maskelemesi, `/n info` özet alanları ve Siyasi Dünya Haritasında `[PARLAMENTOYU GÖR]` entegrasyonu eklendi.
+- `/parliament`, `/bill`, `/law`, `/government`, `/constitution`, `/referendum` ve tam denetim günlüklerine sahip `/hnc admin politics` komutları ile `historical_nations-politics.toml` v13.0.0 ayarları eklendi.
+
+## 12.7.0 — National Industry Statistics & Industrial Map Update
+
+- Olay tabanlı Create makine indeksi (`CreateMachineTracker`), canlı makine durumları (`OPERATIONAL`, `IDLE`, `NO_POWER`, `OVERSTRESSED`, `BLOCKED`, `PERMISSION_DENIED`, `UNLOADED`, `UNKNOWN`) ve kinetik ağ kimliğine göre tekilleştirilmiş Stress Unit (Kapasite / Kullanım / Maks. RPM) takibi eklendi. Chunk zorla yükleme veya tam dünya taraması yapılmaz.
+- Create 6.0.8 üretim çıkış noktalarına bağlı sunucu taraflı doğrulanmış üretim kaydı eklendi: Mechanical Press (kayış ve dünya içi), Mechanical Mixer & Basin Compacting, Crushing Wheels, Millstone, Mechanical Crafter, Mechanical Saw (karton paket açma hariç), Bulk Fan Processing (Yıkama/Tütsüleme/Ergitme/Lanetleme), Spout Filling, Deployer Belt ve Sequenced Assembly nihai çıktısı (ara aşama eşyaları ve boş kayış döngüleri sayılmaz).
+- Şehir ve Devlet Sanayi panellerine gerçek 7 günlük üretim grafikleri, sektör/kasaba dağılım çubukları (`Veri Yok` boş durum göstergesiyle), Nation & Town rehberlerine 7 yeni sanayi sıralama ölçütü ve azalan getirili şeffaf `Industrial Power` sıralaması eklendi.
+- Siyasi Dünya Haritasına **Sanayi & Altyapı (`INDUSTRY & INFRASTRUCTURE`)** modu eklendi: 3 aşamalı yakınlaştırma kümelemesi (Devlet → Kasaba → Fabrika), yarı saydam **Sanayi Arsası** katmanı, 5 durum rengi ve lejantı, sektör etiketli fabrika simgeleri ve sağ tık **Fabrika Bilgi Kartı** (`FABRİKAYI GÖR`, `ROTA İŞARETLE`).
+- Admin Şehir Değerlendirme ekranına yalnızca bilgilendirici (puan/yıldız/seviye değiştirmeyen) sanayi telemetrisi ve `/hnc admin industry` teşhis/denetim komutları (`suspend`, `resume`, `repair`, `rescan`, `audit`) eklendi.
+
+## 12.6.0 — Factory Ownership & Employment Update
+
+- Mevcut Plot ve 3D Quarter UUID'lerine bağlanan kalıcı Fabrika Kayıt Sistemi (`FactoryRegistry`) eklendi. Çoklu parsel/quarter desteği sunar, yeni claim sistemi oluşturmaz ve kuruluşta altın ücreti almaz.
+- İdeolojiden bağımsız `PRIVATE` (Özel), `MUNICIPAL` (Belediye) ve `STATE` (Devlet) mülkiyet türleri, 12 sanayi sektörü, 5 çalışan rolü (`MANAGER`, `ENGINEER`, `WORKER`, `WAREHOUSE_WORKER`, `ACCOUNTANT`), 8 ayrıntılı izin ve onaylı davet akışı (`/factory staff ...`) eklendi. Çalışan çıkarma işlemi bağımsız `/plot trust` kayıtlarını silmez.
+- İsteğe bağlı ve varsayılan olarak kapalı (`enableAutomaticSalaries = false`) ulusal para birimli maaş sistemi (`/factory salary offer|accept|cancel`), çift ödeme koruması ve ödeme geçmişi eklendi.
+- 5 sekmeli **SANAYİ YÖNETİMİ** arayüzü (`Genel Bakış`, `Çalışanlar`, `Makineler`, `Üretim`, `Ayarlar`), `/factory` komut ağacı, isteğe bağlı Oyuncu Dükkânı–Fabrika bağlantısı (`/factory shop link|unlink`) ve arsa devri / savaş işgali / ilhak / fabrika silme durumlarında fiziksel blokları koruyan güvenli yaşam döngüsü doğrulaması eklendi.
+
+## 12.5.0 — Create Industrial Integration Update
+
+- Minecraft Forge 1.20.1 için **Create 6.0.8** (`com.simibubi.create:create-1.20.1:6.0.8-289:slim`) ile isteğe bağlı (`mandatory=false`) uyumluluk katmanı ve `CreateMixinPlugin` eklendi. Mod, Create kurulu değilken de `NoClassDefFoundError` veya mixin hatası vermeden tam kararlılıkla çalışır.
+- Mevcut `/plot set industrial` ve 3D Quarter (`INDUSTRIAL`, `FARM`) sistemi yeniden kullanıldı. Datapack blok etiketleri (`industrial_machines`, `agricultural_machines`, `domestic_mechanisms`) ve config üzerinden hem yerleştirme hem de çalışma anında durdurma (runtime halting) politikaları eklendi.
+- Kalıcı makine sahiplik meta verisi (`HncIndustry`) ve dinamik yetki yeniden doğrulaması ile tam Create + OPaC + HNC koruması eklendi: Drill, Saw + TreeCutter sınır koruması, Deployer & Schematic Printer, Harvester/Plough/Roller, Schematicannon fırlatma ve iniş kontrolü, Contraption kurulum/hareket/söküm sınır koruması, Belt/Funnel/Chute/Mechanical Arm/PSI/Frogport/Fluid Pipe/OpenEndedPipe/Hose Pulley sınır koruması, Create yapılandırma paket doğrulaması, Oyuncu Dükkânı çekme engeli + yetkili stok besleme ve temel Create Tren uyumluluğu.
+
+## 12.4.0 - Geographical Settlement & Real World Cities
+
+- Town kuruluşu, sunucudaki konum ve GeoNames kuruluş alanına göre önizleme ve onay gerektirir.
+- Kalıcı GeoNames ID bağlantıları, aynı adlı yerleşimler, tarihsel isim yılları ve eski town kayıtları için admin eşleştirmesi eklendi.
+- Siyasi harita için bölgesel yerleşim sorguları, şehir araması, kuruluş çemberi, waypoint ve admin merkez düzenleme ekranı eklendi.
+- Veri seti kurulum aracı ve indeks regresyon testleri eklendi.
+
 ## 12.3.0 - Oyuncu Dükkânları
 
 - Ticaret arsalarına oyuncuların kurabildiği sandık dükkânları eklendi. Dükkânlar eşya alabilir veya satabilir.

@@ -74,7 +74,9 @@ public final class BallotPaperScreen extends Screen {
         int count=choices().size();
         if(page>0) button("<",x()+12,bottom,24,()->{page--;chosen=-1;rebuildWidgets();});
         if((page+1)*columns()<count) button(">",x()+paperW()-36,bottom,24,()->{page++;chosen=-1;rebuildWidgets();});
-        for(int i=page*columns();i<Math.min(count,(page+1)*columns());i++) loadPortrait(choices().getCompound(i));
+        if(!election().getBoolean("referendum")) {
+            for(int i=page*columns();i<Math.min(count,(page+1)*columns());i++) loadPortrait(choices().getCompound(i));
+        }
     }
     private void loadPortrait(CompoundTag c){
         UUID id=c.getUUID("player");if(portraits.containsKey(id))return;
@@ -120,6 +122,28 @@ public final class BallotPaperScreen extends Screen {
             String date=Instant.ofEpochMilli(e.getLong("date")).atZone(ZoneOffset.UTC).toLocalDate().toString();
             centered(g,title.getString()+"  ·  "+date,cx,y+38,w-22);
             if(e.getBoolean("pending")) centered(g,Component.translatable("hn.poll.uncast").getString(),cx,y+h/2,w-24);
+            else if(e.getBoolean("referendum")) {
+                int r=radius(),cy=circleY();
+                g.hLine(x+9,x+w-10,y+52,INK);
+                centered(g,e.getString("title"),cx,y+58,w-28);
+                centered(g,e.getString("question"),cx,y+72,w-28);
+                g.hLine(x+24,x+w-24,y+86,0xff80735e);
+                int count=Math.min(2,choices().size());
+                for(int i=0;i<count;i++){
+                    var c=choices().getCompound(i);
+                    int left=x+9+(w-18)*i/2,right=x+9+(w-18)*(i+1)/2,middle=(left+right)/2,room=right-left-10;
+                    if(i>0) g.vLine(left,y+87,y+h-38,0xff80735e);
+                    int color=c.getString("color").matches("[a-fA-F0-9]{6}")?Integer.parseInt(c.getString("color"),16):0x8d887b;
+                    g.fill(middle-36,y+96,middle+36,y+100,0xff000000|color);
+                    centered(g,c.getString("name"),middle,y+106,room);
+                    centered(g,c.getString("party"),middle,y+120,room);
+                    picture(g,RING,middle-r,cy-r,r*2,r*2,96);
+                    if(chosen==i){
+                        if(stamped!=0){float progress=Math.min(1,(now-stamped)/240f);int sz=Math.round((2*r+5)*(1.0f+.32f*(1-progress)-.12f*(float)Math.sin(progress*Math.PI)));picture(g,STAMP,middle-sz/2,cy-sz/2,sz,sz,96);}
+                        else g.renderOutline(middle-r-3,cy-r-3,r*2+6,r*2+6,0xff9e7640);
+                    }
+                }
+            }
             else {
                 int count=choices().size(),r=radius(),cy=circleY();
                 g.hLine(x+9,x+w-10,y+52,INK);
@@ -147,6 +171,15 @@ public final class BallotPaperScreen extends Screen {
     @Override public boolean mouseClicked(double mx,double my,int button){
         if(super.mouseClicked(mx,my,button))return true;
         if(button!=0 || index<0 || waiting || payload.getBoolean("information") || election().getBoolean("pending"))return false;
+        if(election().getBoolean("referendum")) {
+            int w=paperW(),xx=x();
+            for(int i=0;i<Math.min(2,choices().size());i++){
+                int left=xx+9+(w-18)*i/2,right=xx+9+(w-18)*(i+1)/2;
+                double dx=mx-(left+right)/2.0,dy=my-circleY();
+                if(dx*dx+dy*dy<=radius()*radius()){chosen=i;rebuildWidgets();return true;}
+            }
+            return false;
+        }
         for(int i=0;i<columns() && page*columns()+i<choices().size();i++){
             double dx=mx-(cellX(i)+cellX(i+1))/2.0,dy=my-circleY();
             if(dx*dx+dy*dy<=radius()*radius()){chosen=page*columns()+i;rebuildWidgets();return true;}

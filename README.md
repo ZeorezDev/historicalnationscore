@@ -1,4 +1,83 @@
-# Historical Nations Core · v12.3.0
+# Historical Nations Core · v13.0.0
+
+## Parlamento, Anayasa, Koalisyon ve Yasama Sistemi (v13.0.0)
+
+Historical Nations Core v13.0.0, mevcut parti, fiziksel oy kabini/sandık, ekonomi, ticaret, seyahat, savaş ve Create sanayi sistemlerini genişleterek devletlere tam işlevli bir parlamento ve anayasa katmanı kazandırır:
+
+- **Parlamento ve Anayasa (`/parliament`, `/constitution`):**
+  - `/parliament` — 8 sekmeli **ULUSAL PARLAMENTO** arayüzünü (etkileşimli yarım daire sandalye grafiği, oyuncu cilt portreli vekil kartları ve canlı yasama oylaması) açar.
+  - `/parliament establish <hükümetTürü> <sandalye> <ad>` — Mevcut devlet için anayasa şablonu ve kalıcı parlamento kurar (`3–100` sandalye; eski devletler otomatik değiştirilmez).
+  - `/parliament election start|nominate|independent|open|close` — Fiziksel Oy Kabini ve Oy Sandığı zorunluluğuyla D'Hondt nispi temsil parlamento seçimleri (gerçek oyuncular, baraj desteği, bağımsızlara maks. 1 sandalye, eksik listede boş sandalye).
+  - `/parliament setlocation [etiket]`, `/parliament session open|close`, `/parliament speaker <oyuncu>`
+- **Hükümet, Koalisyonlar ve Bakanlıklar (`/government`):**
+  - `/government form <başbakan>`, `/government coalition propose|accept|decline`, `/government confidence <yes|no|abstain>`, `/government noconfidence [vote <yes|no|abstain>]`
+  - `/government appoint|dismiss <PRIME_MINISTER|FOREIGN_AFFAIRS|FINANCE|DEFENCE|INTERIOR|INDUSTRY|TRADE> <oyuncu>` — Gerçek ancak sınırlı oyun yetkileri (özel mülk/OPaC/para basma yetkisi yok; görevden alınınca anında iptal).
+  - `/government budget disburse <bütçeId> <oyuncu> <miktar>` — Yalnızca parlamento onaylı kamu bütçeleri dahilinde mevcut devlet hazinesinden ödeme yapar.
+- **Yasama ve Güvenli Yasa Etki Motoru (`/bill`, `/law`, `/referendum`):**
+  - `/bill submit <tax|embargo|lift_embargo|budget|subsidy|citizenship|spawn_price|spawn_access|electoral|war_auth|roleplay> ...`
+  - `/bill open <no>`, `/bill vote <no> <yes|no|abstain>`, `/bill ballot <no>`, `/bill sign <no>`, `/bill veto <no> <sebep>`, `/bill override <no>`
+  - `/law list`, `/law repeal <yasaNo> <başlık>` — Öncelik korumalı yürürlükten kaldırma.
+  - `/constitution amend <kuralAnahtarı> <değer> <başlık>` — Nitelikli çoğunluk (`2/3`) gerektiren anayasa değişikliği.
+  - `/referendum create <true|false> <saat> <başlık> | <soru>` — Mevcut fiziksel Oy Kabini (`EVET`/`HAYIR` + EVET mührü) ve Oy Sandığı ile çalışan ulusal referandumlar.
+  - `/hnc admin politics <devlet> resolve_bill|cancel_bill|dissolve|seats|close_referendum|audit` — Tam denetim kayıtlı sunucu yöneticisi araçları.
+
+## Büyük Sanayi Devrimi & Create 6.0.8 Entegrasyonu (v12.5.0 – v12.7.0)
+
+Historical Nations Core, **Minecraft Forge 1.20.1** üzerinde **Create 6.0.8** için isteğe bağlı (`mandatory = false`) kapsamlı bir sanayi, mülkiyet, istihdam, güvenlik, istatistik ve harita entegrasyonu sunar.
+
+- **İsteğe bağlı bağımlılık:** Create 6.0.8 kurulu değilse HNC tüm şehir, devlet, ekonomi, savaş ve harita özellikleriyle sorunsuz açılır; Create'e özel mixin'ler yüklenmez. Create 6.0.8 kuruluysa endüstriyel sistem otomatik olarak etkinleşir.
+- **Mevcut arazi sistemiyle tam uyum:** İkinci bir claim veya plot sistemi oluşturmaz. Mevcut `/plot set industrial`, `/quarter set industrial`, `/plot set farm` ve 3D Quarter öncelik kurallarını kullanır.
+- **Güvenlik ve çalışma anı koruması:** Büyük üretim makineleri yalnızca geçerli Sanayi Arsalarında / Sanayi Quarter'larında çalışır (yerleştirme ve çalışma anında doğrulama). Drill, Saw + TreeCutter, Deployer, Harvester, Plough, Roller, Schematicannon, Contraption, Chute, Funnel, Mechanical Arm, PSI, Frogport, Fluid Pipe, Hose Pulley, OpenEndedPipe, Create konfigürasyon paketleri ve Oyuncu Dükkânı sandıkları tam 3D Plot/Quarter/Fabrika/Savaş sınırlarıyla korunur.
+- **Fabrikalar ve istihdam (`/factory`):**
+  - `/factory create <ad> [private|municipal|state] [sektör]` — Bulunulan geçerli Sanayi Arsası / Quarter'ında ücretsiz fabrika kaydı oluşturur.
+  - `/factory manage` veya `/factory info <ad>` — 5 sekmeli **SANAYİ YÖNETİMİ** ekranını (`Genel Bakış`, `Çalışanlar`, `Makineler`, `Üretim`, `Ayarlar`) açar.
+  - `/factory staff invite|accept|decline|remove|leave|list|role|perm` — Rol ve 8 ayrıntılı izinle personel yönetimi.
+  - `/factory shop link|unlink` — Oyuncu Dükkânlarını fabrikaya bağlayarak yetkili Create stok beslemesine izin verir (dükkândan otomatik çekim her zaman engellidir).
+  - `/factory salary offer|accept|cancel` — Varsayılan olarak kapalı (`enableAutomaticSalaries = false`) isteğe bağlı ulusal para birimli maaş anlaşmaları.
+  - `/hnc admin industry [suspend|resume|repair|rescan|audit]` — Yönetici sanayi teşhis ve denetim araçları.
+- **Şeffaf Sanayi Gücü (`Industrial Power`) formülü:** Yalnızca makine sayısına dayanmaz; aktif fabrika sayısı, 7 günlük azalan getirili doğrulanmış üretim (tersinir blok↔külçe sıkıştırma tarifleri `0.15x` ağırlıklı), aktif sektör çeşitliliği ve aktif fabrikalarla sınırlı çalışan makine kapasitesini birleştirir.
+- **Doğrulanan ve sınırlı Create üretim takibi:**
+
+| Create 6.0.8 Mekanizması | Koruma | Doğrulanmış Üretim Takibi |
+| --- | --- | --- |
+| Mechanical Press (Kayış + Dünya içi) | Tam (Bölge + Yetki) | Evet |
+| Mechanical Mixer & Basin Compacting | Tam (Bölge + Yetki) | Evet |
+| Crushing Wheels & Millstone | Tam (Bölge + Yetki) | Evet |
+| Mechanical Crafter | Tam (Bölge + Yetki) | Evet |
+| Mechanical Saw (Kesim / TreeCutter) | Tam (Karton paket açma hariç) | Evet (paket açma hariç) |
+| Bulk Fan Processing (Yıkama/Tütsüleme/Ergitme/Lanetleme) | Tam (Bölge + Yetki) | Evet |
+| Spout Filling & Deployer Belt & Sequenced Assembly | Tam (Ara eşyalar sayılmaz) | Evet (nihai ürün) |
+| Contraption / Drill / Harvester / Plough / Schematicannon / Lojistik / Sıvılar / Tren | Tam 3D Plot/Quarter/OPaC/Savaş koruması | Üretim sayacı değil (altyapı/taşıma) |
+
+## Coğrafi town kuruluşu
+
+[Koordinat tablosu ve test sonuçları](GEOGRAPHY-VALIDATION.md)
+
+Haritayı **M** ile açın. *Real world settlements* katmanındaki gri noktalar gerçek yerleşimlerdir. Bir noktaya sağ tıklayıp kuruluş çemberini gösterin veya waypoint koyun. Hedefe gidince `/t create` yazın. Önizlemedeki şehir ve maliyeti kontrol edip **FOUND TOWN** seçin. Sunucu onay anında konumu, uygunluğu ve altını tekrar kontrol eder. İlk claim tek chunk'tır. Yeni claim için kasabanın mevcut arazisiyle kuzey, güney, doğu veya batıda ortak kenarı olan boş bir chunk seçip `/t claim` yazın. Tüm claim alanlarını bırakmış bir kasaba ilk chunk için bağlı olduğu şehrin kuruluş alanına dönmelidir.
+
+`/t location` ve `/t foundingzone` konum bilgisini verir. `/t search <ad>` sonuçlarında GeoNames ID görünür. `/t waypoint <ID>` bir hedef belirler, `/t waypoint clear` kaldırır. Aynı adlı şehirler ülke/bölge ve ID üzerinden ayırt edilir. Ülke bilgisi nation üyeliğini belirlemez.
+
+### Dedicated server kurulumu
+
+1. Forge 1.20.1, OPaC ve HNC v12.4.0 kurun. Haritayı kullanan istemcilere de aynı HNC sürümünü yükleyin.
+2. JAR, 4 Aralık 2026 tarihli GeoNames arşivini içerir ve varsayılan konum boşsa ilk açılışta kurar. Yeni bir sürüme geçmek için sunucunun kökünde `python tools/prepare_geography.py config/geography` çalıştırın. Önceden indirilen arşiv için komuta `--archive <cities500.zip yolu>` ekleyin. Script ZIP içeriğini doğrular ve tarih, SHA-256, satır sayısı ile filtreleme nedenlerini `dataset-manifest.json` dosyasına yazar. Çalışan oyun için Python gerekmez. İsteğe bağlı GeoNames `admin1CodesASCII.txt` dosyasını ZIP'in yanına koyarsanız bölge kodları isimlerle gösterilir.
+3. Dünya klasöründeki `map_tiles/calibration.json` veya yapılandırılmış tile dizini gerçek dünya ile eşleşmeli ve doğrulanmış olmalıdır. Sunucu başlangıcında ZIP'ten yerel indeks oluşturur. Veri veya kalibrasyon okunamazsa kuruluş kapalı kalır. Konsolda hatayı kontrol edin.
+4. Dünya serverconfig dosyasında `[geography]` altında `datasetPath`, `maxLabels`, `namingMode` ve `referenceYear` ayarlanabilir. Varsayılan mod MODERN, yıl 1936'dır. Dünya kayıtlarındaki mevcut şehir isimleri kuruluşta sabitlenir.
+
+### Coğrafi yönetim
+
+Seviye 4 yetkili oyuncu `/hnc admin geography` ile paneli, `/hnc admin geography <ID>` ile bir kaydı açar. **Save at my position** seçilen yerleşimin merkezini adminin o andaki bloğuna taşır. Yarıçap 1–32 bloktur. Aynı işlemin komutu `/geo admin edit <ID> <yarıçap> <disabled>` şeklindedir. Düzenlemeler veri arşivinden ayrı, yanındaki `overrides.json` dosyasına kaydedilir. `/geo admin reload` bu dosyayı ve veri setini yeniden yükler.
+
+Arşivde bulunmayan doğrulanmış GeoNames yerleşimlerini `additional-settlements.txt` ile ekleyebilirsiniz. Dosya ZIP ile aynı dizinde bulunur ve 19 sütunlu UTF-8 GeoNames şemasını kullanır. Var olan GeoNames kimliğini ikinci kez eklemek veri yüklemesini durdurur. Kaynak ve lisans bilgilerini dosyanın başında `#` ile başlayan satırlarda belgeleyin.
+
+`/geo admin correct <town UUID> <ID>` yanlış coğrafi bağı değiştirir. `/geo admin alias <ID> <başlangıç> <bitiş> "<kaynak>" <ad>` tarihli ad ekler. `/geo admin applyname <ID>` yapılandırılmış adı mevcut town'a admin onayıyla uygular.
+
+Tarihsel adlar için bir override kaydına `history` dizisi eklenebilir. Her öğede `name`, kapsayıcı `from` ve `until` yılları ile bir `source` referansı bulunur. Yıl içinde gerçekleşen ad değişimlerinde yalnızca doğrulanmış tam yılları kullanın. Varsayılan kuruluş çemberleri merkez tabanlıdır. Doğrulanmış bir sınır için override dosyasına dünya bloğu cinsinden `{ "x": 100, "z": -200 }` noktalarından oluşan `boundary` dizisi ve `boundarySource` bağlantısı ekleyin. Tek halka 3–48 nokta ve şehir merkezinden en fazla 64 blok uzaklık destekler. Admin tarafından yeniden konumlandırılan alanlar en yüksek önceliğe sahiptir. Admin merkezi ve yarıçapı birbiriyle çakışan yerleşimleri karada ayırabilir.
+
+`/geo admin migration` eski şehirleri spawn konumuna göre önizler. `/geo admin link <town UUID> <GeoNames ID>` seçilen eşleşmeyi kaydeder. Göç işlemi mülkiyet, şehir adı, oyuncu üyelikleri ve banka kayıtlarını korur.
+
+**Veri kaynağı.** GeoNames, [cities500](https://download.geonames.org/export/dump/cities500.zip), [şema ve lisans](https://download.geonames.org/export/dump/readme.txt), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). İçe aktarma nüfuslu yer kayıtlarını kullanır, PPLH/PPLQ/PPLW/PPLX kodlarını eler, isim arama anahtarları ve harita kalibrasyonundan X/Z üretir. Konumların kaynağı günümüz coğrafyasıdır. Bu sürüm OSM sınır verisi dağıtmaz.
+
 
 ## Oyuncu dükkânları
 
@@ -36,18 +115,18 @@ OP 4 yöneticileri `/hnc admin cities` komutuyla şehir seçebilir veya siyasi h
 ## Kurulum ve derleme
 
 1. JDK 17 ile `JAVA_HOME` ayarlayın. Depo kökünde Windows için `.\gradlew.bat build`, Linux veya macOS için `./gradlew build` çalıştırın.
-2. Forge 47.4.28 sunucusuna ve istemcilere `build/libs/historical_nations-12.3.0.jar` ile `open-parties-and-claims-forge-1.20.1-0.33.0.jar` kurun. Yükseltmeden önce sunucuyu kapatıp dünyayı yedekleyin ve eski Historical Nations JAR'ını değiştirin. v0.2.0 dünyasındaki her doğrulanmış şehir chunk'ı, ilk yüklemede belediyeye ait bir residential plot alır.
+2. Forge 47.4.28 sunucusuna ve istemcilere `build/libs/historical_nations-12.4.0.jar` ile `open-parties-and-claims-forge-1.20.1-0.33.0.jar` kurun. Yükseltmeden önce sunucuyu kapatıp dünyayı yedekleyin ve eski Historical Nations JAR'ını değiştirin. v0.2.0 dünyasındaki her doğrulanmış şehir chunk'ı, ilk yüklemede belediyeye ait bir residential plot alır.
 3. Sunucuyu açın. Oyunda `/town list` ve `/town claimstatus` komutlarıyla kurulumu deneyin. Sohbet metinleri istemcinin dil ayarını izler.
 
 [Forge 1.20.1 indirmeleri](https://files.minecraftforge.net/net/minecraftforge/forge/index_1.20.1.html) · [Resmî OPAC 0.33.0 paketleri](https://chocolateminecraft.com/maven/xaero/pac/open-parties-and-claims-forge-1.20.1/0.33.0/)
 
 ## Komutlar
 
-Komutlar bir oyuncu adına çalışır. Şehir ve devlet adları 1–32 karakter olabilir ve boşluk içerebilir. Örneğin `/town create Yeni Ankara` komutunda tırnak kullanılmaz. Aynı türde adlar büyük/küçük harfe duyarsız olarak benzersizdir.
+Town adı doğrulanmış gerçek yerleşimden belirlenir. Yerleşimin kuruluş alanındaki boş chunk üzerinde, nehir ve okyanus dahil her arazi türünde town kurulabilir. Nation adları 1–32 karakter olabilir ve boşluk içerebilir. Örneğin `/nation create Balkan Federation` komutunda tırnak kullanılmaz.
 
 | Şehir komutu | Etki |
 | --- | --- |
-| `/town create <ad>` | Varsayılan 2 Altın Külçesi karşılığında bağımsız bir şehir kurar, ilk chunk'ı ücretsiz sahiplenir ve kurucusunu belediye başkanı yapar. |
+| `/town create` | Gerçek yerleşim için kuruluş önizlemesini gösterir. Onaydan sonra varsayılan 2 altın karşılığında şehir ve ilk OPaC claim oluşturulur. |
 | `/town invite <oyuncu>` | Belediye başkanı veya yardımcısı bağımsız bir oyuncuyu davet eder. |
 | `/town accept <ad>`, `/town deny <ad>` | Oyuncu ilgili şehrin davetini kabul eder veya reddeder. |
 | `/town leave` | Vatandaş şehirden ayrılır. Belediye başkanının önce görevi devretmesi gerekir. |
@@ -267,7 +346,7 @@ Oyuncular oyun içinde **`M`** tuşuyla (Kontroller menüsünden değiştirilebi
 
 - **6 Görsel Katman:** Arazi (Terrain), Siyasi Renkler (Political), Kalın Devlet Sınırları (Nation Borders), İnce Kasaba Sınırları ve yakın görünümde `16×16` chunk ızgarası (Town Borders), Zoom uyarlamalı yerleşim/başkent etiketleri (Settlement Labels) ve Oyuncu Konumu (Player Location).
 - **Sağ Tık Kasaba Kartı ve v8.0.0 Entegrasyonu:** Doğrulanmış bir kasaba arazisine sağ tıklandığında devlet başlığı, belediye başkanı, nüfus, chunk sayısı ve durum bilgisi açılır. **`KASABAYI GÖR` (`VIEW TOWN`)** butonu mevcut v8.0.0 kasaba ekranını, üstteki devlet başlığı veya haritadaki devlet etiketi ise devlet ekranını açar. Kasaba ve Devlet ekranlarındaki **`Haritada Göster` (`VIEW ON MAP`)** butonları ile rehber satırlarındaki `⌖` simgesi haritada ilgili konuma odaklanır.
-- **Arama ve Siyasi Komutlar:** Harita üst çubuğundan kasaba adı, devlet adı (tüm eksklav bölgeleri vurgulanır) veya `7773 -8037` biçiminde Minecraft `X Z` koordinatı aranabilir. Liderler `/nation color <#RRGGBB>`, `/nation setcapital <kasaba>`, `/nation rename <ad>` ve belediye başkanları `/town rename <ad>` komutlarıyla siyasi haritayı canlı güncelleyebilir.
+- **Arama ve Siyasi Komutlar:** Harita üst çubuğundan kasaba adı, devlet adı (tüm eksklav bölgeleri vurgulanır) veya `7773 -8037` biçiminde Minecraft `X Z` koordinatı aranabilir. Liderler `/nation color <#RRGGBB>`, `/nation setcapital <kasaba>`, `/nation rename <ad>` komutlarıyla siyasi haritayı canlı güncelleyebilir.
 
 ### 1:500 Gerçek Dünya Haritası ve Tile Kurulumu
 

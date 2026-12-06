@@ -1,0 +1,23 @@
+{
+  "replace": false,
+  "values": [
+    { "id": "create:mechanical_press", "required": false },
+    { "id": "create:mechanical_mixer", "required": false },
+    { "id": "create:crushing_wheel", "required": false },
+    { "id": "create:crushing_wheel_controller", "required": false },
+    { "id": "create:mechanical_crafter", "required": false },
+    { "id": "create:mechanical_saw", "required": false },
+    { "id": "create:steam_engine", "required": false },
+    { "id": "create:powered_shaft", "required": false },
+    { "id": "create:millstone", "required": false },
+    { "id": "create:basin", "required": false },
+    { "id": "create:blaze_burner", "required": false },
+    { "id": "create:lit_blaze_burner", "required": false },
+    { "id": "create:spout", "required": false },
+    { "id": "create:item_drain", "required": false },
+    { "id": "create:encased_fan", "required": false },
+    { "id": "create:mechanical_drill", "required": false },
+    { "id": "create:mechanical_arm", "required": false },
+    { "id": "create:hose_pulley", "required": false }
+  ]
+}

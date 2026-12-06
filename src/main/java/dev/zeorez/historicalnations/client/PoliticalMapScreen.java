@@ -1,4 +1,5 @@
 package dev.zeorez.historicalnations.client;
+import dev.zeorez.historicalnations.industry.IndustryMap;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferBuilder;
@@ -28,6 +29,8 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import dev.zeorez.historicalnations.geography.AtlasNetwork;
+import dev.zeorez.historicalnations.geography.AtlasNetwork.Marker;
 import org.joml.Matrix4f;
 import org.lwjgl.glfw.GLFW;
 
@@ -57,7 +60,7 @@ public final class PoliticalMapScreen extends Screen {
     private static final int GRATICULE_MINOR = 0x1A3B5461;
     private static final int TOP_BAR_BG = 0xF2171E21;
     private static final int BOTTOM_BAR_BG = 0xEB151B1E;
-    private static final int CARD_BG = 0xF41B2225;
+    private static final int CARD_BG = 0xFF1B2225;
     private static final int GOLD = 0xFFE5C579;
     private static final int CREAM = 0xFFEDE6D5;
     private static final int MUTED = 0xFFA4B0B2;
@@ -65,7 +68,7 @@ public final class PoliticalMapScreen extends Screen {
 
     private static final double MIN_ZOOM = 0.005D; // Fits entire 73,728 x 36,864 Earth 1:500 even at GUI Scale 4
     private static final double MAX_ZOOM = 8.000D; // 128 px per chunk close-up
-    private static final int TOP_BAR_H = 26;
+    private int toolbarHeight = 26;
     private static final int BOTTOM_BAR_H = 18;
 
     private final Screen returnScreen;
@@ -97,6 +100,58 @@ public final class PoliticalMapScreen extends Screen {
     private UUID highlightedNationId;
     private UUID highlightedTownId;
     private Integer markerBlockX, markerBlockZ;
+    static Marker waypoint;
+    private Marker atlasPopup,zone;
+    private List<Marker> visibleCities=List.of(),lastAtlasSearch=List.of();
+    private final Map<ScreenBox,Marker> cityHits=new java.util.LinkedHashMap<>();
+    private List<IndustryMap.Marker> industryMarkers = List.of();
+    private List<Long> industryPlotChunks = List.of();
+    private IndustryMap.Marker popupFactory;
+    private int factoryPopupX, factoryPopupY, factoryPopupW, factoryPopupH;
+    private int factoryViewBtnY, factoryWaypointBtnY;
+
+    void industryResult(IndustryMap.Result r) {
+        if (mapMode == TerritoryConfig.MapMode.INDUSTRY && r.serial() == geoSerial) {
+            industryMarkers = r.markers();
+            industryPlotChunks = r.industrialChunks();
+        }
+    }
+
+    private void requestIndustryViewport() {
+        if (mapMode == TerritoryConfig.MapMode.INDUSTRY && ClientMapState.INSTANCE.mapId() != null) {
+            MapNetwork.CHANNEL.sendToServer(new IndustryMap.Query(
+                    ++geoSerial,
+                    (int) Math.floor(screenToWorldX(0)),
+                    (int) Math.floor(screenToWorldZ(toolbarHeight)),
+                    (int) Math.ceil(screenToWorldX(width)),
+                    (int) Math.ceil(screenToWorldZ(height - BOTTOM_BAR_H))
+            ));
+        }
+    }
+    private int geographyTicks,geoCost,geoSerial;
+    private boolean atlasVisible=true;
+    private AtlasNetwork.Filter atlasFilter=AtlasNetwork.Filter.ALL;
+    private String sentQuery="";
+    void atlasResult(AtlasNetwork.Result r){
+        if(r.serial()!=geoSerial) return;
+        visibleCities=r.visible();
+        geoCost=r.cost();
+        lastAtlasSearch=r.matches();
+        if(atlasPopup!=null){
+            int id=atlasPopup.id();
+            var updated=visibleCities.stream().filter(city->city.id()==id).findFirst();
+            if(updated.isPresent()) atlasPopup=updated.get().town()==null?updated.get():null;
+        }
+        if(!searchVisible || !searchText.equals(sentQuery)) return;
+        var combined=new ArrayList<SearchHit>();
+        if(atlasFilter==AtlasNetwork.Filter.ALL || atlasFilter==AtlasNetwork.Filter.FOUNDED)
+            combined.addAll(ClientMapState.INSTANCE.search(searchText).stream().filter(hit->atlasFilter==AtlasNetwork.Filter.ALL || hit.kind()==FocusKind.TOWN).toList());
+        for(var m:r.matches()){
+            if(combined.size()>=10) break;
+            combined.add(new SearchHit(m.town()==null?FocusKind.COORDS:FocusKind.TOWN,m.town(),m.name(),m.region()+" · "+m.status(),m.x(),m.z()));
+        }
+        searchResults=combined;
+    }
     private int highlightTicks = 0;
 
     // Right-click Town Info / OP Coordinate Teleport Popup state
@@ -107,6 +162,7 @@ public final class PoliticalMapScreen extends Screen {
     private int popupHeaderH = 18;
     private int viewTownBtnX, viewTownBtnY, viewTownBtnW, viewTownBtnH;
     private int viewMarketBtnY = -1;
+    private int viewParliamentBtnY = -1;
     private int evalCityBtnY;
     private int teleportBtnX, teleportBtnY, teleportBtnW, teleportBtnH;
 
@@ -246,7 +302,7 @@ public final class PoliticalMapScreen extends Screen {
                     centerZ = (nb.minBlockZ() + nb.maxBlockZ()) * 0.5D;
                     double spanX = Math.max(128.0D, (nb.maxBlockX() - nb.minBlockX()) * 1.45D);
                     double spanZ = Math.max(128.0D, (nb.maxBlockZ() - nb.minBlockZ()) * 1.45D);
-                    int viewH = Math.max(100, height - TOP_BAR_H - BOTTOM_BAR_H);
+                    int viewH = Math.max(100, height - toolbarHeight - BOTTOM_BAR_H);
                     pixelsPerBlock = clampZoom(Math.min(width / spanX, viewH / spanZ));
                 } else {
                     TownSummary cap = state.town(n.capitalTownId());
@@ -286,58 +342,67 @@ public final class PoliticalMapScreen extends Screen {
             centerZ = minecraft.player.getZ();
             initializedCamera = true;
         }
-        clampCamera();
+        List<Button> controls = new ArrayList<>();
 
-        int x = 6;
         int y = 4;
         int h = 18;
         int gap = 3;
 
         // 1. Political Map
-        x = addBarBtn(x, y, btnWidth(tr("mode_political"), 62), h, tr("mode_political"), mapMode == TerritoryConfig.MapMode.POLITICAL, () -> {
+        controls.add(addBarBtn(0, y, btnWidth(tr("mode_political"), 62), h, tr("mode_political"), mapMode == TerritoryConfig.MapMode.POLITICAL, () -> {
             mapMode = TerritoryConfig.MapMode.POLITICAL;
             rebuildWidgets();
-        }) + gap;
+        }));
 
         // 2. Terrain Map
-        x = addBarBtn(x, y, btnWidth(tr("mode_terrain"), 60), h, tr("mode_terrain"), mapMode == TerritoryConfig.MapMode.TERRAIN, () -> {
+        controls.add(addBarBtn(0, y, btnWidth(tr("mode_terrain"), 60), h, tr("mode_terrain"), mapMode == TerritoryConfig.MapMode.TERRAIN, () -> {
             mapMode = TerritoryConfig.MapMode.TERRAIN;
             rebuildWidgets();
-        }) + gap;
+        }));
 
         // 3. War Map Mode (v11.0.0)
-        x = addBarBtn(x, y, btnWidth(tr("mode_war"), 52), h, tr("mode_war"), mapMode == TerritoryConfig.MapMode.WAR, () -> {
+        controls.add(addBarBtn(0, y, btnWidth(tr("mode_war"), 52), h, tr("mode_war"), mapMode == TerritoryConfig.MapMode.WAR, () -> {
             mapMode = TerritoryConfig.MapMode.WAR;
             rebuildWidgets();
-        }) + gap;
+        }));
 
         // 3B. Trade & Markets Map Mode (v12.3.0)
-        x = addBarBtn(x, y, btnWidth(tr("mode_trade"), 76), h, tr("mode_trade"), mapMode == TerritoryConfig.MapMode.TRADE, () -> {
+        controls.add(addBarBtn(0, y, btnWidth(tr("mode_trade"), 76), h, tr("mode_trade"), mapMode == TerritoryConfig.MapMode.TRADE, () -> {
             mapMode = TerritoryConfig.MapMode.TRADE;
             rebuildWidgets();
-        }) + gap + 4;
+        }));
+
+        // 3C. Industry & Infrastructure Map Mode (v12.7.0)
+        if (dev.zeorez.historicalnations.compat.create.CreateCompat.isCreateLoaded()) {
+            controls.add(addBarBtn(0, y, btnWidth(tr("mode_industry"), 78), h, tr("mode_industry"), mapMode == TerritoryConfig.MapMode.INDUSTRY, () -> {
+                mapMode = TerritoryConfig.MapMode.INDUSTRY;
+                popupFactory = null;
+                rebuildWidgets();
+                requestIndustryViewport();
+            }));
+        }
 
         // 4. Nation Borders
-        x = addBarBtn(x, y, btnWidth(tr("nation_borders"), 74), h, tr("nation_borders"), showNationBorders, () -> {
+        controls.add(addBarBtn(0, y, btnWidth(tr("nation_borders"), 74), h, tr("nation_borders"), showNationBorders, () -> {
             showNationBorders = !showNationBorders;
             rebuildWidgets();
-        }) + gap;
+        }));
 
         // 4. Town Borders
-        x = addBarBtn(x, y, btnWidth(tr("town_borders"), 72), h, tr("town_borders"), showTownBorders, () -> {
+        controls.add(addBarBtn(0, y, btnWidth(tr("town_borders"), 72), h, tr("town_borders"), showTownBorders, () -> {
             showTownBorders = !showTownBorders;
             rebuildWidgets();
-        }) + gap + 4;
+        }));
 
         // 5. My Location
-        x = addBarBtn(x, y, btnWidth(tr("my_location"), 60), h, tr("my_location"), false, this::focusMyLocation) + gap;
+        controls.add(addBarBtn(0, y, btnWidth(tr("my_location"), 60), h, tr("my_location"), false, this::focusMyLocation));
 
         // 6. Search
         if (ClientMapState.INSTANCE.settings().enableSearch()) {
-            x = addBarBtn(x, y, btnWidth(tr("search_btn"), 44), h, tr("search_btn"), searchVisible, () -> {
+            controls.add(addBarBtn(0, y, btnWidth(tr("search_btn"), 44), h, tr("search_btn"), searchVisible, () -> {
                 searchVisible = !searchVisible;
                 rebuildWidgets();
-            }) + gap;
+            }));
         }
 
         // Right-aligned Zoom In (+), Zoom Out (-), and Close/Back
@@ -352,10 +417,32 @@ public final class PoliticalMapScreen extends Screen {
         right -= (20 + gap);
         addBarBtn(right, y, 20, h, Component.literal("+"), false, () -> zoomAt(width * 0.5D, height * 0.5D, 1.45D));
 
+        int fullWidth = controls.stream().mapToInt(button -> button.getWidth() + gap).sum();
+        if (6 + fullWidth > right) {
+            for (Button control : controls) {
+                control.setWidth(font.width(control.getMessage()) + 6);
+            }
+        }
+
+        int rowX = 6;
+        int rowY = y;
+        for (Button control : controls) {
+            int rowEnd = rowY == y ? right - gap : width - 6;
+            if (rowX + control.getWidth() > rowEnd) {
+                rowX = 6;
+                rowY += h + gap;
+            }
+            control.setX(rowX);
+            control.setY(rowY);
+            rowX += control.getWidth() + gap;
+        }
+        toolbarHeight = rowY + h + 4;
+        clampCamera();
+
         if (searchVisible && ClientMapState.INSTANCE.settings().enableSearch()) {
             int boxW = Math.min(240, Math.max(140, width - 32));
             int boxX = (width - boxW) / 2;
-            int boxY = TOP_BAR_H + 5;
+            int boxY = toolbarHeight + 5;
             searchBox = addRenderableWidget(new EditBox(font, boxX + 4, boxY + 3, boxW - 8, 14, tr("search_hint")));
             searchBox.setMaxLength(64);
             searchBox.setBordered(false);
@@ -376,7 +463,7 @@ public final class PoliticalMapScreen extends Screen {
         return Math.max(minWidth, font.width(label) + 12);
     }
 
-    private int addBarBtn(int x, int y, int w, int h, Component label, boolean toggled, Runnable onClick) {
+    private Button addBarBtn(int x, int y, int w, int h, Component label, boolean toggled, Runnable onClick) {
         Button btn = new Button(x, y, w, h, label, b -> onClick.run(), s -> s.get()) {
             @Override
             protected void renderWidget(GuiGraphics g, int mx, int my, float pt) {
@@ -394,7 +481,7 @@ public final class PoliticalMapScreen extends Screen {
         };
         btn.setTooltip(Tooltip.create(label));
         addRenderableWidget(btn);
-        return x + w;
+        return btn;
     }
 
     private void focusMyLocation() {
@@ -423,13 +510,13 @@ public final class PoliticalMapScreen extends Screen {
 
     private double minAllowedZoom() {
         ClientMapState state = ClientMapState.INSTANCE;
-        if (!state.settings().lockCameraToBounds() || width <= 0 || height <= TOP_BAR_H + BOTTOM_BAR_H) {
+        if (!state.settings().lockCameraToBounds() || width <= 0 || height <= toolbarHeight + BOTTOM_BAR_H) {
             return MIN_ZOOM;
         }
         MapCalibration cal = state.calibration();
         double spanX = Math.max(16.0D, (cal.eastBlockX() + 1.0D) - cal.westBlockX());
         double spanZ = Math.max(16.0D, (cal.southBlockZ() + 1.0D) - cal.northBlockZ());
-        int viewH = Math.max(1, height - TOP_BAR_H - BOTTOM_BAR_H);
+        int viewH = Math.max(1, height - toolbarHeight - BOTTOM_BAR_H);
         double coverZoom = Math.max((double) width / spanX, (double) viewH / spanZ);
         return Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, coverZoom));
     }
@@ -439,7 +526,7 @@ public final class PoliticalMapScreen extends Screen {
      * out-of-bounds void space can never enter the viewport.
      */
     private void clampCamera() {
-        if (width <= 0 || height <= TOP_BAR_H + BOTTOM_BAR_H) return;
+        if (width <= 0 || height <= toolbarHeight + BOTTOM_BAR_H) return;
         pixelsPerBlock = clampZoom(pixelsPerBlock);
         ClientMapState state = ClientMapState.INSTANCE;
         if (!state.settings().lockCameraToBounds()) return;
@@ -450,7 +537,7 @@ public final class PoliticalMapScreen extends Screen {
         double mapMinZ = cal.northBlockZ();
         double mapMaxZ = cal.southBlockZ() + 1.0D;
 
-        int viewH = Math.max(1, height - TOP_BAR_H - BOTTOM_BAR_H);
+        int viewH = Math.max(1, height - toolbarHeight - BOTTOM_BAR_H);
         double halfW = (width * 0.5D) / pixelsPerBlock;
         double halfH = (viewH * 0.5D) / pixelsPerBlock;
 
@@ -468,7 +555,7 @@ public final class PoliticalMapScreen extends Screen {
     }
 
     private double mapCenterScreenY() {
-        return TOP_BAR_H + (height - TOP_BAR_H - BOTTOM_BAR_H) * 0.5D;
+        return toolbarHeight + (height - toolbarHeight - BOTTOM_BAR_H) * 0.5D;
     }
 
     private double screenToWorldX(double sx) {
@@ -494,7 +581,7 @@ public final class PoliticalMapScreen extends Screen {
         nationLabelBoxes.clear();
         flagHitBoxes.clear();
 
-        int viewTop = TOP_BAR_H;
+        int viewTop = toolbarHeight;
         int viewBottom = height - BOTTOM_BAR_H;
 
         // Ocean backdrop
@@ -551,6 +638,7 @@ public final class PoliticalMapScreen extends Screen {
         }
 
         // LAYER 5: Settlement Label Layer (zoom-adaptive Nation & Town names + Capital stars)
+        renderAtlasTargets(g);
         renderSettlementLabelLayer(g, state, minBlockX, minBlockZ, maxBlockX, maxBlockZ);
 
         // LAYER 5B: Trade & Markets Overlay Layer (v12.3.0)
@@ -561,15 +649,27 @@ public final class PoliticalMapScreen extends Screen {
         // LAYER 6: Player Location Layer (+ coordinate search reticle if active)
         renderPlayerLocationLayer(g, state);
 
+        // LAYER 5C: Industry & Infrastructure Overlay Layer (v12.7.0)
+        if (mapMode == TerritoryConfig.MapMode.INDUSTRY) {
+            renderIndustryOverlayLayer(g);
+        }
         g.disableScissor();
 
         // Search dropdown & Right-Click Town Info / OP Teleport Card
         renderTopAndBottomChrome(g, mx, my, state);
+        if (mapMode == TerritoryConfig.MapMode.INDUSTRY) {
+            renderIndustryLegend(g);
+        }
         super.render(g, mx, my, partialTick);
         renderSearchDropdown(g, mx, my);
+        g.pose().pushPose();
+        g.pose().translate(0, 0, 100);
+        renderAtlasCard(g);
         renderTownPopup(g, mx, my, state);
         renderCoordPopup(g, mx, my, state);
         renderFlagPopup(g, mx, my, state);
+        renderFactoryPopup(g, mx, my);
+        g.pose().popPose();
     }
 
     private void renderTerrainLayer(GuiGraphics g, ClientMapState state, int minBx, int minBz, int maxBx, int maxBz) {
@@ -593,7 +693,7 @@ public final class PoliticalMapScreen extends Screen {
         int bx1 = Math.round(worldToScreenX(cal.maxBlockX() + 1));
         int bz1 = Math.round(worldToScreenY(cal.maxBlockZ() + 1));
         if (bx1 > bx0 && bz1 > bz0) {
-            g.fill(Math.max(0, bx0), Math.max(TOP_BAR_H, bz0), Math.min(width, bx1), Math.min(height - BOTTOM_BAR_H, bz1), 0xFF172A36);
+            g.fill(Math.max(0, bx0), Math.max(toolbarHeight, bz0), Math.min(width, bx1), Math.min(height - BOTTOM_BAR_H, bz1), 0xFF172A36);
         }
 
         // Strategic graticule grid (so unrendered ocean or non-generated areas always look clean and calibrated)
@@ -613,7 +713,7 @@ public final class PoliticalMapScreen extends Screen {
                 double wz1 = wz0 + bpt;
                 float sy0 = worldToScreenY(wz0);
                 float sy1 = worldToScreenY(wz1);
-                if (sy1 < TOP_BAR_H || sy0 > height - BOTTOM_BAR_H) continue;
+                if (sy1 < toolbarHeight || sy0 > height - BOTTOM_BAR_H) continue;
 
                 for (int tx = minTx; tx <= maxTx; tx++) {
                     double wx0 = (double) tx * bpt;
@@ -672,7 +772,7 @@ public final class PoliticalMapScreen extends Screen {
                 double cwz0 = wz0 + dz * childBpt;
                 float csy0 = worldToScreenY(cwz0);
                 float csy1 = worldToScreenY(cwz0 + childBpt);
-                if (csy1 < TOP_BAR_H || csy0 > height - BOTTOM_BAR_H) continue;
+                if (csy1 < toolbarHeight || csy0 > height - BOTTOM_BAR_H) continue;
                 for (int dx = 0; dx < grid; dx++) {
                     double cwx0 = wx0 + dx * childBpt;
                     float csx0 = worldToScreenX(cwx0);
@@ -701,13 +801,13 @@ public final class PoliticalMapScreen extends Screen {
             int sx = Math.round(worldToScreenX(wx));
             if (sx >= 0 && sx < width) {
                 int col = (wx == 0) ? 0x448A7B56 : ((wx % (stepBlocks * 4) == 0) ? GRATICULE_MAJOR : GRATICULE_MINOR);
-                g.fill(sx, TOP_BAR_H, sx + 1, height - BOTTOM_BAR_H, col);
+                g.fill(sx, toolbarHeight, sx + 1, height - BOTTOM_BAR_H, col);
             }
         }
         int startZ = Math.floorDiv(minBz, stepBlocks) * stepBlocks;
         for (int wz = startZ; wz <= maxBz; wz += stepBlocks) {
             int sy = Math.round(worldToScreenY(wz));
-            if (sy >= TOP_BAR_H && sy < height - BOTTOM_BAR_H) {
+            if (sy >= toolbarHeight && sy < height - BOTTOM_BAR_H) {
                 int col = (wz == 0) ? 0x448A7B56 : ((wz % (stepBlocks * 4) == 0) ? GRATICULE_MAJOR : GRATICULE_MINOR);
                 g.fill(0, sy, width, sy + 1, col);
             }
@@ -731,7 +831,7 @@ public final class PoliticalMapScreen extends Screen {
                 int y0 = Math.round(worldToScreenY(rect.minBlockZ()));
                 int x1 = Math.max(x0 + minPx, Math.round(worldToScreenX(rect.maxBlockX())));
                 int y1 = Math.max(y0 + minPx, Math.round(worldToScreenY(rect.maxBlockZ())));
-                if (x1 < 0 || x0 > width || y1 < TOP_BAR_H || y0 > height - BOTTOM_BAR_H) continue;
+                if (x1 < 0 || x0 > width || y1 < toolbarHeight || y0 > height - BOTTOM_BAR_H) continue;
 
                 int alpha;
                 int rgb = rect.colorRgb() & 0xFFFFFF;
@@ -770,7 +870,7 @@ public final class PoliticalMapScreen extends Screen {
 
             int sx = Math.round(worldToScreenX(t.homeBlockX()));
             int sy = Math.round(worldToScreenY(t.homeBlockZ())) - 12;
-            if (sx < 12 || sx > width - 12 || sy < TOP_BAR_H + 8 || sy > height - BOTTOM_BAR_H - 8) continue;
+            if (sx < 12 || sx > width - 12 || sy < toolbarHeight + 8 || sy > height - BOTTOM_BAR_H - 8) continue;
 
             String badge = "⚖ " + m.activeShops();
             int bw = font.width(badge) + 8;
@@ -801,7 +901,7 @@ public final class PoliticalMapScreen extends Screen {
             int y0 = Math.round(worldToScreenY(bz0));
             int x1 = Math.max(x0 + minPx, Math.round(worldToScreenX(bx0 + 16)));
             int y1 = Math.max(y0 + minPx, Math.round(worldToScreenY(bz0 + 16)));
-            if (x1 < 0 || x0 > width || y1 < TOP_BAR_H || y0 > height - BOTTOM_BAR_H) continue;
+            if (x1 < 0 || x0 > width || y1 < toolbarHeight || y0 > height - BOTTOM_BAR_H) continue;
 
             NationSummary occNat = state.nation(occ.occupyingNationId());
             int occRgb = occNat != null ? occNat.colorRgb() : 0xD4553E;
@@ -851,14 +951,14 @@ public final class PoliticalMapScreen extends Screen {
             int cy0 = Math.round(worldToScreenY(cbz));
             int cx1 = Math.max(cx0 + 2, Math.round(worldToScreenX(cbx + 16)));
             int cy1 = Math.max(cy0 + 2, Math.round(worldToScreenY(cbz + 16)));
-            if (cx1 >= 0 && cx0 <= width && cy1 >= TOP_BAR_H && cy0 <= height - BOTTOM_BAR_H) {
+            if (cx1 >= 0 && cx0 <= width && cy1 >= toolbarHeight && cy0 <= height - BOTTOM_BAR_H) {
                 g.fill(cx0, cy0, cx1, cy1, pulse ? 0x55FF3B3B : 0x33FF3B3B);
                 drawClippedRectOutline(g, cx0, cy0, cx1, cy1, 1, pulse ? 0xFFFF5E5E : 0xFFCC3333);
             }
 
             int fx = Math.round(worldToScreenX(flag.blockX() + 0.5D));
             int fy = Math.round(worldToScreenY(flag.blockZ() + 0.5D));
-            if (fx < -12 || fx > width + 12 || fy < TOP_BAR_H - 12 || fy > height - BOTTOM_BAR_H + 12) continue;
+            if (fx < -12 || fx > width + 12 || fy < toolbarHeight - 12 || fy > height - BOTTOM_BAR_H + 12) continue;
 
             int half = 6;
             g.fill(fx - half, fy - half, fx + half + 1, fy + half + 1, 0xF01C1414);
@@ -905,12 +1005,12 @@ public final class PoliticalMapScreen extends Screen {
                 if (seg.z1() == seg.z2()) {
                     int minX = Math.min(x0, x1);
                     int maxX = Math.max(minX + 1, Math.max(x0, x1));
-                    if (maxX < 0 || minX > width || y0 < TOP_BAR_H - 2 || y0 > height - BOTTOM_BAR_H + 2) continue;
+                    if (maxX < 0 || minX > width || y0 < toolbarHeight - 2 || y0 > height - BOTTOM_BAR_H + 2) continue;
                     g.fill(minX, y0 - thickness / 2, maxX, y0 - thickness / 2 + thickness, stroke);
                 } else {
                     int minY = Math.min(y0, y1);
                     int maxY = Math.max(minY + 1, Math.max(y0, y1));
-                    if (x0 < -2 || x0 > width + 2 || maxY < TOP_BAR_H || minY > height - BOTTOM_BAR_H) continue;
+                    if (x0 < -2 || x0 > width + 2 || maxY < toolbarHeight || minY > height - BOTTOM_BAR_H) continue;
                     g.fill(x0 - thickness / 2, minY, x0 - thickness / 2 + thickness, maxY, stroke);
                 }
             }
@@ -927,11 +1027,11 @@ public final class PoliticalMapScreen extends Screen {
             if ((endCx - startCx) <= 220 && (endCz - startCz) <= 160) {
                 for (int cx = startCx; cx <= endCx; cx++) {
                     int sx = Math.round(worldToScreenX(cx * 16));
-                    if (sx >= 0 && sx < width) g.fill(sx, TOP_BAR_H, sx + 1, height - BOTTOM_BAR_H, 0x1EEDE6D5);
+                    if (sx >= 0 && sx < width) g.fill(sx, toolbarHeight, sx + 1, height - BOTTOM_BAR_H, 0x1EEDE6D5);
                 }
                 for (int cz = startCz; cz <= endCz; cz++) {
                     int sy = Math.round(worldToScreenY(cz * 16));
-                    if (sy >= TOP_BAR_H && sy < height - BOTTOM_BAR_H) g.fill(0, sy, width, sy + 1, 0x1EEDE6D5);
+                    if (sy >= toolbarHeight && sy < height - BOTTOM_BAR_H) g.fill(0, sy, width, sy + 1, 0x1EEDE6D5);
                 }
             }
         }
@@ -949,12 +1049,12 @@ public final class PoliticalMapScreen extends Screen {
                 if (seg.z1() == seg.z2()) {
                     int minX = Math.min(x0, x1);
                     int maxX = Math.max(minX + 1, Math.max(x0, x1));
-                    if (maxX < 0 || minX > width || y0 < TOP_BAR_H || y0 > height - BOTTOM_BAR_H) continue;
+                    if (maxX < 0 || minX > width || y0 < toolbarHeight || y0 > height - BOTTOM_BAR_H) continue;
                     g.fill(minX, y0, maxX, y0 + 1, stroke);
                 } else {
                     int minY = Math.min(y0, y1);
                     int maxY = Math.max(minY + 1, Math.max(y0, y1));
-                    if (x0 < 0 || x0 > width || maxY < TOP_BAR_H || minY > height - BOTTOM_BAR_H) continue;
+                    if (x0 < 0 || x0 > width || maxY < toolbarHeight || minY > height - BOTTOM_BAR_H) continue;
                     g.fill(x0, minY, x0 + 1, maxY, stroke);
                 }
             }
@@ -988,7 +1088,7 @@ public final class PoliticalMapScreen extends Screen {
                 // In very far World View, hide tiny 1-chunk micro-nations only if overcrowded via collision
                 int sx = Math.round(worldToScreenX(nb.labelBlockX()));
                 int sy = Math.round(worldToScreenY(nb.labelBlockZ()));
-                if (sx < 20 || sx > width - 20 || sy < TOP_BAR_H + 10 || sy > height - BOTTOM_BAR_H - 10) continue;
+                if (sx < 20 || sx > width - 20 || sy < toolbarHeight + 10 || sy > height - BOTTOM_BAR_H - 10) continue;
 
                 String text = n.name().toUpperCase(Locale.ROOT);
                 if(showIdeologies && !n.ideology().isEmpty()) text += " / "+n.ideology().replace('_',' ')+(n.electionActive()?" [V]":"");
@@ -1013,11 +1113,22 @@ public final class PoliticalMapScreen extends Screen {
             }
         }
 
+        cityHits.clear();
         if (!s.showTownNames()) return;
         int minimum = pixelsPerBlock < 0.10 ? 5 : pixelsPerBlock < 0.75 ? 3 : 1;
         for (var label : state.labels()) {
             if (placed >= maxLabels || label.town().level() < minimum) break;
             if (label != focused && drawTownLabel(g, state, label, occupied, false)) placed++;
+        }
+        if(atlasVisible) for(var m:visibleCities){
+            if(placed>=maxLabels) break;
+            if(m.town()!=null) continue;
+            int x=Math.round(worldToScreenX(m.x())),y=Math.round(worldToScreenY(m.z()));
+            var box=new ScreenBox(x-3,y-5,x+font.width(m.name())+7,y+8);
+            if(x<0 || box.x2()>width || y<toolbarHeight+6 || y>=height-BOTTOM_BAR_H-8 || collides(box,occupied)) continue;
+            occupied.add(box);cityHits.put(box,m);placed++;
+            int color=m.status().equals("Available")?0xffb4bab8:0xffcf807a;
+            g.fill(x-1,y-1,x+2,y+2,color);g.drawString(font,m.name(),x+5,y-4,color,true);
         }
     }
 
@@ -1026,7 +1137,7 @@ public final class PoliticalMapScreen extends Screen {
                                   List<ScreenBox> occupied, boolean focused) {
         var t = label.town();
         int sx = Math.round(worldToScreenX(t.homeBlockX())), sy = Math.round(worldToScreenY(t.homeBlockZ()));
-        if (sx < 0 || sx > width || sy < TOP_BAR_H || sy >= height - BOTTOM_BAR_H - 15) return false;
+        if (sx < 0 || sx > width || sy < toolbarHeight || sy >= height - BOTTOM_BAR_H - 15) return false;
         float scale = 0.58f + t.level() * 0.13f;
         int lw = font.width(label.text()), tw = Math.round((lw+8)*scale);
         int left = Math.max(2,Math.min(width-tw-2,sx-tw/2)), top = sy+5;
@@ -1060,7 +1171,7 @@ public final class PoliticalMapScreen extends Screen {
         if (coordPopupOpen || popupTownId != null) {
             int rx = Math.round(worldToScreenX(popupCoordX + 0.5D));
             int ry = Math.round(worldToScreenY(popupCoordZ + 0.5D));
-            if (rx >= -8 && rx <= width + 8 && ry >= TOP_BAR_H - 8 && ry <= height - BOTTOM_BAR_H + 8) {
+            if (rx >= -8 && rx <= width + 8 && ry >= toolbarHeight - 8 && ry <= height - BOTTOM_BAR_H + 8) {
                 drawClippedRectOutline(g, rx - 4, ry - 4, rx + 5, ry + 5, 1, GOLD);
                 g.fill(rx - 1, ry - 6, rx + 2, ry + 7, 0xBBFFE082);
                 g.fill(rx - 6, ry - 1, rx + 7, ry + 2, 0xBBFFE082);
@@ -1072,7 +1183,7 @@ public final class PoliticalMapScreen extends Screen {
 
         int px = Math.round(worldToScreenX(minecraft.player.getX()));
         int py = Math.round(worldToScreenY(minecraft.player.getZ()));
-        if (px < -10 || px > width + 10 || py < TOP_BAR_H - 10 || py > height - BOTTOM_BAR_H + 10) return;
+        if (px < -10 || px > width + 10 || py < toolbarHeight - 10 || py > height - BOTTOM_BAR_H + 10) return;
 
         // Crisp tactical player locator emblem
         g.fill(px - 4, py - 4, px + 5, py + 5, 0xFF101619);
@@ -1082,8 +1193,8 @@ public final class PoliticalMapScreen extends Screen {
 
     private void renderTopAndBottomChrome(GuiGraphics g, int mx, int my, ClientMapState state) {
         // Top toolbar background
-        g.fill(0, 0, width, TOP_BAR_H, TOP_BAR_BG);
-        g.fill(0, TOP_BAR_H - 1, width, TOP_BAR_H, BORDER);
+        g.fill(0, 0, width, toolbarHeight, TOP_BAR_BG);
+        g.fill(0, toolbarHeight - 1, width, toolbarHeight, BORDER);
 
         // Bottom telemetry bar
         int by = height - BOTTOM_BAR_H;
@@ -1107,7 +1218,7 @@ public final class PoliticalMapScreen extends Screen {
         g.drawString(font, leftInfo, 8, by + 5, CREAM, false);
 
         // Hovered territory indicator on the right
-        if (my >= TOP_BAR_H && my < by) {
+        if (my >= toolbarHeight && my < by) {
             TownSummary hovered = state.townAtChunk(cx, cz);
             String rightInfo;
             int rightCol = MUTED;
@@ -1219,14 +1330,16 @@ public final class PoliticalMapScreen extends Screen {
         long marketTxs = marketInfo == null ? 0L : marketInfo.totalTransactions();
         int shopDistricts = marketInfo == null ? 0 : marketInfo.shoppingDistricts();
         int marketExtraH = 38;
-        int extraButtons = 1 + (town.nationId()==null?1:2) + (canEval ? 1 : 0) + (canTp ? 1 : 0) + (showPeaceBtn ? 1 : 0);
+        boolean hasParliament = nation != null && nation.totalSeats() > 0;
+        int parlExtraH = hasParliament ? 38 : 0;
+        int extraButtons = 1 + (hasParliament ? 1 : 0) + (town.nationId()==null?1:2) + (canEval ? 1 : 0) + (canTp ? 1 : 0) + (showPeaceBtn ? 1 : 0);
         int occExtraH = occ != null ? 38 : 0;
-        popupH = 148 + marketExtraH + occExtraH + extraButtons * 20;
+        popupH = 148 + marketExtraH + parlExtraH + occExtraH + extraButtons * 20;
         popupHeaderH = 18;
 
         // Clamp strictly inside viewport so the card never overflows screen edges
         int clampedX = Math.max(8, Math.min(width - popupW - 8, popupX));
-        int clampedY = Math.max(TOP_BAR_H + 6, Math.min(height - BOTTOM_BAR_H - popupH - 6, popupY));
+        int clampedY = Math.max(toolbarHeight + 6, Math.min(height - BOTTOM_BAR_H - popupH - 6, popupY));
         popupX = clampedX;
         popupY = clampedY;
 
@@ -1275,8 +1388,22 @@ public final class PoliticalMapScreen extends Screen {
         g.drawString(font, font.plainSubstrByWidth(Component.translatable("hn.map.popup_shop_districts", shopDistricts).getString(), popupW - 12),
                 clampedX + 6, myMarket + 25, GOLD, false);
 
+        int afterMarketY = myMarket + 38;
+        if (hasParliament) {
+            g.fill(clampedX + 6, afterMarketY - 2, clampedX + popupW - 6, afterMarketY - 1, 0x5571654C);
+            String govLine = (nation.governmentType().isEmpty() ? "PARLIAMENT" : nation.governmentType().replace('_', ' '))
+                    + (nation.ideology().isEmpty() ? "" : " · " + nation.ideology());
+            String pmLine = "PM: " + (nation.primeMinisterName().isEmpty() ? nation.leaderName() : nation.primeMinisterName());
+            String seatLine = "Parliament: " + nation.govSeats() + "/" + nation.totalSeats()
+                    + (nation.coalitionSummary().isEmpty() ? "" : " (" + nation.coalitionSummary() + ")");
+            g.drawString(font, font.plainSubstrByWidth(govLine, popupW - 12), clampedX + 6, afterMarketY + 1, GOLD, false);
+            g.drawString(font, font.plainSubstrByWidth(pmLine, popupW - 12), clampedX + 6, afterMarketY + 13, CREAM, false);
+            g.drawString(font, font.plainSubstrByWidth(seatLine, popupW - 12), clampedX + 6, afterMarketY + 25, 0xFF9AC5E8, false);
+            afterMarketY += 38;
+        }
+
         if (occ != null) {
-            int oy = myMarket + 38;
+            int oy = afterMarketY;
             g.fill(clampedX + 6, oy - 2, clampedX + popupW - 6, oy - 1, 0x66C44536);
             g.drawString(font, font.plainSubstrByWidth(lineOccStatus, popupW - 12), clampedX + 6, oy + 1, 0xFFFF7A6B, false);
             g.drawString(font, font.plainSubstrByWidth(lineOccNation, popupW - 12), clampedX + 6, oy + 13, GOLD, false);
@@ -1305,6 +1432,17 @@ public final class PoliticalMapScreen extends Screen {
         g.drawCenteredString(font, tr("view_market"), viewTownBtnX + viewTownBtnW / 2, viewMarketBtnY + 4, GOLD);
 
         int nextBtnY = viewMarketBtnY + 20;
+        viewParliamentBtnY = -1;
+        if (hasParliament) {
+            viewParliamentBtnY = nextBtnY;
+            boolean hovParl = mx >= viewTownBtnX && mx < viewTownBtnX + viewTownBtnW
+                    && my >= viewParliamentBtnY && my < viewParliamentBtnY + 16;
+            g.fill(viewTownBtnX, viewParliamentBtnY, viewTownBtnX + viewTownBtnW, viewParliamentBtnY + 16,
+                    hovParl ? 0xFF3A4954 : 0xFF253038);
+            g.renderOutline(viewTownBtnX, viewParliamentBtnY, viewTownBtnW, 16, hovParl ? GOLD : BORDER);
+            g.drawCenteredString(font, Component.translatable("hn.map.view_parliament"), viewTownBtnX + viewTownBtnW / 2, viewParliamentBtnY + 4, GOLD);
+            nextBtnY += 20;
+        }
         travelY=nextBtnY;
         boolean ready=travelStatus!=null && town.id().equals(travelStatus.town());
         for(int i=0;i<(town.nationId()==null?1:2);i++) {
@@ -1356,6 +1494,62 @@ public final class PoliticalMapScreen extends Screen {
         }
     }
 
+    private void renderAtlasTargets(GuiGraphics g){
+        if(zone!=null){
+            int cx=Math.round(worldToScreenX(zone.x())),cy=Math.round(worldToScreenY(zone.z()));
+            int r=Math.max(1,(int)Math.ceil(zone.radius()*pixelsPerBlock));
+            if(!zone.boundary().isEmpty()) renderZoneBoundary(g,zone.boundary(),cy-r,cy+r);
+            else for(int dy=-r;dy<=r;dy++){
+                int dx=(int)Math.sqrt(r*r-dy*dy);g.fill(cx-dx,cy+dy,cx+dx+1,cy+dy+1,0x5537ae72);
+                if((dy&3)<2){
+                    g.fill(cx-dx,cy+dy,cx-dx+1,cy+dy+1,0xff64c98e);
+                    g.fill(cx+dx,cy+dy,cx+dx+1,cy+dy+1,0xff64c98e);
+                }
+            }
+            g.renderOutline(cx-2,cy-2,5,5,GOLD);
+        }
+        if(waypoint!=null && minecraft.player!=null){
+            int x=Math.round(worldToScreenX(waypoint.x())),y=Math.round(worldToScreenY(waypoint.z()));
+            g.renderOutline(x-4,y-4,9,9,GOLD);
+            double dx=waypoint.x()-minecraft.player.getX(),dz=waypoint.z()-minecraft.player.getZ();
+            String direction=(dz<0?"N":"S")+(dx<0?"W":"E");
+            g.drawString(font,waypoint.name()+"  "+(int)Math.hypot(dx,dz)+" blocks "+direction,6,height-BOTTOM_BAR_H-12,GOLD,true);
+        }
+    }
+    private void renderZoneBoundary(GuiGraphics g,List<dev.zeorez.historicalnations.geography.SettlementAtlas.Vertex> vertices,int top,int bottom){
+        int n=vertices.size();
+        float[] xs=new float[n],ys=new float[n],crossings=new float[n];
+        for(int i=0;i<n;i++){
+            xs[i]=worldToScreenX(vertices.get(i).x());
+            ys[i]=worldToScreenY(vertices.get(i).z());
+        }
+        for(int y=Math.max(toolbarHeight,top);y<=Math.min(height-BOTTOM_BAR_H-1,bottom);y++){
+            int count=0;
+            for(int a=0,b=n-1;a<n;b=a++){
+                if((ys[a]>y)!=(ys[b]>y)) crossings[count++]=xs[a]+(xs[b]-xs[a])*(y-ys[a])/(ys[b]-ys[a]);
+            }
+            java.util.Arrays.sort(crossings,0,count);
+            for(int i=0;i+1<count;i+=2){
+                int x0=(int)Math.floor(crossings[i]),x1=(int)Math.ceil(crossings[i+1]);
+                g.fill(x0,y,x1,y+1,0x5537ae72);
+                if((y&3)<2){g.fill(x0,y,x0+1,y+1,0xff64c98e);g.fill(x1,y,x1+1,y+1,0xff64c98e);}
+            }
+        }
+    }
+    private int atlasCardY(){return Math.max(toolbarHeight,height-BOTTOM_BAR_H-100);}
+    private void renderAtlasCard(GuiGraphics g){
+        g.drawString(font,(atlasVisible?"[✓] ":"[ ] ")+"Real world settlements",6,toolbarHeight+3,MUTED,true);
+        if(searchVisible) g.drawString(font,"Filter: "+atlasFilter.name(),6,toolbarHeight+17,GOLD,true);
+        if(atlasPopup==null) return;
+        int y=atlasCardY();
+        g.fill(4,y,Math.min(width-4,245),y+98,CARD_BG);
+        g.drawString(font,"REAL WORLD SETTLEMENT",10,y+5,GOLD,false);
+        g.drawString(font,atlasPopup.name()+" · "+atlasPopup.region(),10,y+18,CREAM,false);
+        g.drawString(font,atlasPopup.status()+" | "+geoCost+" gold ingots",10,y+31,MUTED,false);
+        g.drawString(font,"X "+atlasPopup.x()+"  Z "+atlasPopup.z()+"   r "+atlasPopup.radius(),10,y+44,MUTED,false);
+        g.drawString(font,"[Show founding zone]    [Set waypoint]",10,y+60,GOLD,false);
+        if(isOpPlayer()) g.drawString(font,"[Edit settlement]",10,y+78,GOLD,false);
+    }
     private void renderCoordPopup(GuiGraphics g, int mx, int my, ClientMapState state) {
         if (!coordPopupOpen || popupTownId != null) return;
         if (!isOpPlayer()) {
@@ -1379,7 +1573,7 @@ public final class PoliticalMapScreen extends Screen {
         popupHeaderH = 18;
 
         int clampedX = Math.max(8, Math.min(width - popupW - 8, popupX));
-        int clampedY = Math.max(TOP_BAR_H + 6, Math.min(height - BOTTOM_BAR_H - popupH - 6, popupY));
+        int clampedY = Math.max(toolbarHeight + 6, Math.min(height - BOTTOM_BAR_H - popupH - 6, popupY));
         popupX = clampedX;
         popupY = clampedY;
 
@@ -1439,7 +1633,7 @@ public final class PoliticalMapScreen extends Screen {
         flagPopupH = 102;
 
         int cx = Math.max(8, Math.min(width - flagPopupW - 8, flagPopupX));
-        int cy = Math.max(TOP_BAR_H + 6, Math.min(height - BOTTOM_BAR_H - flagPopupH - 6, flagPopupY));
+        int cy = Math.max(toolbarHeight + 6, Math.min(height - BOTTOM_BAR_H - flagPopupH - 6, flagPopupY));
         flagPopupX = cx;
         flagPopupY = cy;
 
@@ -1459,6 +1653,153 @@ public final class PoliticalMapScreen extends Screen {
         g.drawString(font, font.plainSubstrByWidth(lineRem, flagPopupW - 12), cx + 6, ty + 60, 0xFF8FF0CA, false);
     }
 
+    private void renderIndustryOverlayLayer(GuiGraphics g) {
+        // 1. Industrial Plot semi-transparent amber/steel overlay (does not alter normal political fills outside Industry mode)
+        for (long packed : industryPlotChunks) {
+            int cx = net.minecraft.world.level.ChunkPos.getX(packed);
+            int cz = net.minecraft.world.level.ChunkPos.getZ(packed);
+            int sx0 = Math.round(worldToScreenX(cx * 16));
+            int sz0 = Math.round(worldToScreenY(cz * 16));
+            int sx1 = Math.round(worldToScreenX(cx * 16 + 16));
+            int sz1 = Math.round(worldToScreenY(cz * 16 + 16));
+            if (sx1 < 0 || sx0 > width || sz1 < toolbarHeight || sz0 > height - BOTTOM_BAR_H) continue;
+            g.fill(sx0, sz0, Math.max(sx0 + 1, sx1), Math.max(sz0 + 1, sz1), 0x55D99B38);
+            if (sx1 - sx0 >= 4 && sz1 - sz0 >= 4) {
+                g.renderOutline(sx0, sz0, sx1 - sx0, sz1 - sz0, 0xAAE5C579);
+            }
+        }
+
+        // 2. Factory & Cluster Markers (3-tier LOD: nation cluster -> town cluster -> individual factory)
+        for (var m : industryMarkers) {
+            int sx = Math.round(worldToScreenX(m.x()));
+            int sy = Math.round(worldToScreenY(m.z()));
+            if (sx < -16 || sx > width + 16 || sy < toolbarHeight - 16 || sy > height - BOTTOM_BAR_H + 16) continue;
+            int color = industryStatusColor(m.status());
+            if (m.count() > 1 || m.id() == null) {
+                // Cluster badge
+                String badge = String.valueOf(m.count());
+                int bw = Math.max(14, font.width(badge) + 6);
+                g.fill(sx - bw / 2, sy - 7, sx + bw / 2, sy + 7, 0xE6222B2E);
+                g.renderOutline(sx - bw / 2, sy - 7, bw, 14, GOLD);
+                g.drawCenteredString(font, badge, sx, sy - 4, GOLD);
+                if (!m.name().isEmpty()) {
+                    g.drawCenteredString(font, m.name(), sx, sy + 9, CREAM);
+                }
+            } else {
+                // Individual factory icon (factory chimney + silhouette + 2-char sector tag)
+                g.fill(sx - 6, sy - 3, sx + 6, sy + 5, 0xDD1A2124);
+                g.fill(sx - 5, sy - 2, sx + 5, sy + 4, color);
+                g.fill(sx - 4, sy - 7, sx - 2, sy - 1, color);
+                g.fill(sx + 1, sy - 5, sx + 3, sy - 1, color);
+                g.renderOutline(sx - 6, sy - 3, 12, 8, 0xFF14181A);
+                String tag = sectorShortTag(m.sector());
+                if (pixelsPerBlock >= 0.35D) {
+                    g.drawCenteredString(font, tag, sx, sy + 6, CREAM);
+                }
+            }
+        }
+    }
+
+    private void renderIndustryLegend(GuiGraphics g) {
+        int lw = 148;
+        int lh = 90;
+        int lx = 6;
+        int ly = height - BOTTOM_BAR_H - lh - (waypoint != null ? 18 : 6);
+        g.fill(lx, ly, lx + lw, ly + lh, 0xE6181F22);
+        g.renderOutline(lx, ly, lw, lh, BORDER);
+        g.drawString(font, Component.translatable("hn.map.industry_legend"), lx + 6, ly + 5, GOLD, false);
+        int ry = ly + 17;
+        legendRow(g, lx + 6, ry, 0xFF7BC896, "ACTIVE"); ry += 11;
+        legendRow(g, lx + 6, ry, 0xFFE5B869, "IDLE"); ry += 11;
+        legendRow(g, lx + 6, ry, 0xFFB09A8C, "INACTIVE"); ry += 11;
+        legendRow(g, lx + 6, ry, 0xFFE07A68, "SUSPENDED"); ry += 11;
+        legendRow(g, lx + 6, ry, 0xFF96A4AA, "UNKNOWN"); ry += 12;
+        legendRow(g, lx + 6, ry, 0xFFD99B38, Component.translatable("hn.map.industry_plot_swatch").getString());
+    }
+
+    private void legendRow(GuiGraphics g, int x, int y, int color, String label) {
+        g.fill(x, y + 1, x + 8, y + 8, color);
+        g.renderOutline(x, y + 1, 8, 7, 0xFF101416);
+        g.drawString(font, label, x + 12, y, CREAM, false);
+    }
+
+    private void renderFactoryPopup(GuiGraphics g, int mx, int my) {
+        if (popupFactory == null) return;
+        IndustryMap.Marker m = popupFactory;
+        factoryPopupW = 200;
+        boolean hasCounts = m.employees() >= 0 && m.machines() >= 0;
+        factoryPopupH = hasCounts ? 148 : 134;
+
+        int cx = Math.max(8, Math.min(width - factoryPopupW - 8, factoryPopupX));
+        int cy = Math.max(toolbarHeight + 6, Math.min(height - BOTTOM_BAR_H - factoryPopupH - 6, factoryPopupY));
+        factoryPopupX = cx;
+        factoryPopupY = cy;
+
+        g.fill(cx + 3, cy + 3, cx + factoryPopupW + 3, cy + factoryPopupH + 3, 0x88000000);
+        g.fill(cx, cy, cx + factoryPopupW, cy + factoryPopupH, CARD_BG);
+        g.fill(cx + 1, cy + 1, cx + factoryPopupW - 1, cy + 18, 0xFF2B3538);
+        g.fill(cx + 1, cy + 18, cx + factoryPopupW - 1, cy + 19, GOLD);
+        g.renderOutline(cx, cy, factoryPopupW, factoryPopupH, BORDER);
+
+        g.drawString(font, font.plainSubstrByWidth(m.name(), factoryPopupW - 12), cx + 6, cy + 5, GOLD, true);
+        int ty = cy + 23;
+        g.drawString(font, font.plainSubstrByWidth("Town: " + m.townName() + " (" + m.nationName() + ")", factoryPopupW - 12), cx + 6, ty, CREAM, false);
+        ty += 12;
+        g.drawString(font, font.plainSubstrByWidth("Sector: " + m.sector(), factoryPopupW - 12), cx + 6, ty, MUTED, false);
+        ty += 12;
+        g.drawString(font, font.plainSubstrByWidth("Owner: " + m.ownership() + " · " + m.ownerName(), factoryPopupW - 12), cx + 6, ty, CREAM, false);
+        ty += 12;
+        g.drawString(font, "Status: " + (m.status().isEmpty() ? "UNKNOWN" : m.status()), cx + 6, ty, industryStatusColor(m.status()), false);
+        ty += 12;
+        if (hasCounts) {
+            g.drawString(font, "Staff: " + m.employees() + "  ·  Machines: " + m.machines(), cx + 6, ty, MUTED, false);
+            ty += 14;
+        }
+
+        int btnX = cx + 8;
+        int btnW = factoryPopupW - 16;
+        factoryViewBtnY = ty + 2;
+        boolean hovView = mx >= btnX && mx < btnX + btnW && my >= factoryViewBtnY && my < factoryViewBtnY + 16;
+        g.fill(btnX, factoryViewBtnY, btnX + btnW, factoryViewBtnY + 16, hovView ? 0xFF47544D : 0xFF313C3D);
+        g.renderOutline(btnX, factoryViewBtnY, btnW, 16, GOLD);
+        g.drawCenteredString(font, Component.translatable("hn.map.view_factory"), btnX + btnW / 2, factoryViewBtnY + 4, GOLD);
+
+        factoryWaypointBtnY = factoryViewBtnY + 20;
+        boolean hovWp = mx >= btnX && mx < btnX + btnW && my >= factoryWaypointBtnY && my < factoryWaypointBtnY + 16;
+        g.fill(btnX, factoryWaypointBtnY, btnX + btnW, factoryWaypointBtnY + 16, hovWp ? 0xFF47544D : 0xFF2B3537);
+        g.renderOutline(btnX, factoryWaypointBtnY, btnW, 16, BORDER);
+        g.drawCenteredString(font, Component.translatable("hn.map.set_waypoint"), btnX + btnW / 2, factoryWaypointBtnY + 4, CREAM);
+    }
+
+    private static int industryStatusColor(String status) {
+        if (status == null) return 0xFF96A4AA;
+        return switch (status) {
+            case "ACTIVE", "@industry_active" -> 0xFF7BC896;
+            case "IDLE", "@industry_idle" -> 0xFFE5B869;
+            case "INACTIVE", "@industry_inactive" -> 0xFFB09A8C;
+            case "SUSPENDED", "@industry_suspended" -> 0xFFE07A68;
+            default -> 0xFF96A4AA;
+        };
+    }
+
+    private static String sectorShortTag(String sector) {
+        if (sector == null || sector.isEmpty()) return "IN";
+        return switch (sector) {
+            case "HEAVY_INDUSTRY" -> "HV";
+            case "METALLURGY" -> "MT";
+            case "MINING_PROCESSING" -> "MN";
+            case "FOOD_PROCESSING" -> "FD";
+            case "TEXTILES" -> "TX";
+            case "LUMBER_WOODWORK" -> "LM";
+            case "CONSTRUCTION_MATERIALS" -> "CN";
+            case "ENGINEERING_MACHINERY" -> "EN";
+            case "CHEMICALS" -> "CH";
+            case "RAIL_INFRASTRUCTURE" -> "RL";
+            case "LOGISTICS_PACKAGING" -> "LG";
+            default -> "GN";
+        };
+    }
+
     private boolean isOpPlayer() {
         return minecraft != null && minecraft.player != null && minecraft.player.hasPermissions(2);
     }
@@ -1473,6 +1814,40 @@ public final class PoliticalMapScreen extends Screen {
 
     @Override
     public boolean mouseClicked(double mx, double my, int button) {
+        // 0. Check Factory Info Popup clicks first
+        if (popupFactory != null && button == 0
+                && mx >= factoryPopupX && mx < factoryPopupX + factoryPopupW
+                && my >= factoryPopupY && my < factoryPopupY + factoryPopupH) {
+            int btnX = factoryPopupX + 8;
+            int btnW = factoryPopupW - 16;
+            if (mx >= btnX && mx < btnX + btnW && my >= factoryViewBtnY && my < factoryViewBtnY + 16 && popupFactory.id() != null) {
+                dev.zeorez.historicalnations.industry.FactoryNetwork.CHANNEL.sendToServer(
+                        new dev.zeorez.historicalnations.industry.FactoryNetwork.ActionPacket(
+                                popupFactory.id(),
+                                dev.zeorez.historicalnations.industry.FactoryNetwork.Action.REFRESH,
+                                "", "", 0
+                        ));
+                return true;
+            }
+            if (mx >= btnX && mx < btnX + btnW && my >= factoryWaypointBtnY && my < factoryWaypointBtnY + 16) {
+                waypoint = new Marker(0, popupFactory.name(), popupFactory.townName(), popupFactory.x(), popupFactory.z(), 0, popupFactory.status(), null, List.of());
+                return true;
+            }
+            return true;
+        }
+        if (mapMode == TerritoryConfig.MapMode.INDUSTRY && button == 0) {
+            for (var m : industryMarkers) {
+                if (m.id() != null && Math.abs(mx - worldToScreenX(m.x())) <= 8 && Math.abs(my - worldToScreenY(m.z())) <= 8) {
+                    popupFactory = m;
+                    popupTownId = null;
+                    coordPopupOpen = false;
+                    atlasPopup = null;
+                    factoryPopupX = (int) mx + 10;
+                    factoryPopupY = (int) my - 10;
+                    return true;
+                }
+            }
+        }
         // 1a. Check Unclaimed Coordinate OP Teleport Popup clicks
         if (coordPopupOpen && popupTownId == null && button == 0
                 && mx >= popupX && mx < popupX + popupW
@@ -1508,6 +1883,13 @@ public final class PoliticalMapScreen extends Screen {
                     PoliticalScreen.openDossier(View.TOWN_MARKET, town.id(), this);
                     return true;
                 }
+                if (viewParliamentBtnY > 0 && town.nationId() != null
+                        && mx >= viewTownBtnX && mx < viewTownBtnX + viewTownBtnW
+                        && my >= viewParliamentBtnY && my < viewParliamentBtnY + 16) {
+                    dev.zeorez.historicalnations.parliament.ParliamentNetwork.sendToServer(
+                            new dev.zeorez.historicalnations.parliament.ParliamentNetwork.RequestOpenPacket(town.nationId(), 0, null));
+                    return true;
+                }
                 if (peaceBtnY > 0 && popupWarId != null
                         && mx >= viewTownBtnX && mx < viewTownBtnX + viewTownBtnW
                         && my >= peaceBtnY && my < peaceBtnY + 16) {
@@ -1540,6 +1922,20 @@ public final class PoliticalMapScreen extends Screen {
             return true;
         }
 
+        if(button==0 && searchVisible && mx<126 && my>=toolbarHeight+15 && my<toolbarHeight+28) {
+            var options=AtlasNetwork.Filter.values();
+            atlasFilter=options[(atlasFilter.ordinal()+1)%options.length];return true;
+        }
+        if(button==0 && my>=toolbarHeight && my<toolbarHeight+14 && mx<130){
+            atlasVisible=!atlasVisible;return true;
+        }
+        if(button==0 && atlasPopup!=null && mx>=4 && mx<245 && my>=atlasCardY() && my<atlasCardY()+98){
+            int row=(int)my-atlasCardY();
+            if(row>=56 && row<75){if(mx<118) zone=zone==atlasPopup?null:atlasPopup;else waypoint=atlasPopup;}
+            if(row>=75 && isOpPlayer()) minecraft.player.connection.sendCommand("hnc admin geography "+atlasPopup.id());
+            return true;
+        }
+
         // 2. Check Search Dropdown clicks
         if (button == 0 && searchBox != null && !searchText.isBlank() && !searchResults.isEmpty()) {
             int bx = searchBox.getX() - 4;
@@ -1560,12 +1956,26 @@ public final class PoliticalMapScreen extends Screen {
             return true;
         }
 
-        if (my < TOP_BAR_H || my >= height - BOTTOM_BAR_H) {
+        if (my < toolbarHeight || my >= height - BOTTOM_BAR_H) {
             return false;
         }
 
-        // 4. Right-click: open Town Info Popup on claimed chunk, or OP Coordinate Teleport Popup on any coordinate
+        // 4. Right-click: check Factory marker in Industry mode first, then Town Info / OP Teleport Popup
         if (button == 1) {
+            if (mapMode == TerritoryConfig.MapMode.INDUSTRY) {
+                for (var m : industryMarkers) {
+                    if (m.id() != null && Math.abs(mx - worldToScreenX(m.x())) <= 9 && Math.abs(my - worldToScreenY(m.z())) <= 9) {
+                        popupFactory = m;
+                        popupTownId = null;
+                        coordPopupOpen = false;
+                        atlasPopup = null;
+                        factoryPopupX = (int) mx + 10;
+                        factoryPopupY = (int) my - 10;
+                        return true;
+                    }
+                }
+            }
+            popupFactory = null;
             int wx = (int) Math.floor(screenToWorldX(mx));
             int wz = (int) Math.floor(screenToWorldZ(my));
             MapCalibration cal = ClientMapState.INSTANCE.calibration();
@@ -1576,6 +1986,13 @@ public final class PoliticalMapScreen extends Screen {
             popupCoordX = wx;
             popupCoordZ = wz;
             TownSummary clicked = ClientMapState.INSTANCE.townAtBlock(wx, wz);
+            atlasPopup=null;
+            if(clicked==null && atlasVisible) for(var e:cityHits.entrySet()){
+                var b=e.getKey();
+                if(mx>=b.x1() && mx<=b.x2() && my>=b.y1() && my<=b.y2()){
+                    atlasPopup=e.getValue();popupTownId=null;coordPopupOpen=false;return true;
+                }
+            }
             if (clicked != null && ClientMapState.INSTANCE.settings().enableTownInfoPopup()) {
                 popupTownId = clicked.id();
                 travelStatus=null;
@@ -1708,8 +2125,15 @@ public final class PoliticalMapScreen extends Screen {
         };
     }
     private void activateSearchHit(SearchHit hit) {
+        String name=hit.primary();
+        atlasPopup=null;
         searchVisible = false;
         rebuildWidgets();
+        if(hit.kind()==FocusKind.COORDS && !name.isEmpty()){
+            atlasPopup=lastAtlasSearch.stream().filter(m->m.x()==hit.blockX() && m.z()==hit.blockZ() && m.name().equals(name))
+                    .findFirst().orElse(null);
+            if(atlasPopup!=null){coordPopupOpen=false;popupTownId=null;}
+        }
         pendingFocus = hit.kind();
         pendingTargetId = hit.id();
         pendingBlockX = hit.blockX();
@@ -1719,6 +2143,14 @@ public final class PoliticalMapScreen extends Screen {
 
     @Override
     public void tick() {
+        if(geographyTicks++%30==0 && ClientMapState.INSTANCE.mapId()!=null){
+            sentQuery=searchVisible?searchText:"";
+            MapNetwork.CHANNEL.sendToServer(new AtlasNetwork.Query(++geoSerial,(int)Math.floor(screenToWorldX(0)),
+                    (int)Math.floor(screenToWorldZ(toolbarHeight)),(int)Math.ceil(screenToWorldX(width)),(int)Math.ceil(screenToWorldZ(height-BOTTOM_BAR_H)),sentQuery,-1,atlasFilter));
+            if (mapMode == TerritoryConfig.MapMode.INDUSTRY) {
+                MapNetwork.CHANNEL.sendToServer(new IndustryMap.Query(geoSerial, (int) Math.floor(screenToWorldX(0)), (int) Math.floor(screenToWorldZ(toolbarHeight)), (int) Math.ceil(screenToWorldX(width)), (int) Math.ceil(screenToWorldZ(height - BOTTOM_BAR_H))));
+            }
+        }
         if (searchBox != null) searchBox.tick();
         if (highlightTicks > 0) {
             highlightTicks--;

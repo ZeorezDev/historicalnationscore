@@ -82,20 +82,23 @@ final class ShopIntegrationTest {
         level.setBlock(pos, st, 3);
     }
 
-    private static void placeDoubleChest(ServerLevel level, BlockPos leftPos, BlockPos rightPos, Direction facing) {
-        level.setBlock(leftPos.below(), Blocks.STONE.defaultBlockState(), 3);
-        level.setBlock(rightPos.below(), Blocks.STONE.defaultBlockState(), 3);
-        level.setBlock(leftPos.above(), Blocks.AIR.defaultBlockState(), 3);
-        level.setBlock(rightPos.above(), Blocks.AIR.defaultBlockState(), 3);
-        level.setBlock(leftPos.relative(facing), Blocks.AIR.defaultBlockState(), 3);
-        level.setBlock(rightPos.relative(facing), Blocks.AIR.defaultBlockState(), 3);
-        // For FACING = SOUTH, ChestBlock.getConnectedDirection: LEFT connects EAST, RIGHT connects WEST
-        level.setBlock(leftPos, Blocks.CHEST.defaultBlockState()
+    private static void placeDoubleChest(ServerLevel level, BlockPos posA, BlockPos posB, Direction facing) {
+        level.setBlock(posA.below(), Blocks.STONE.defaultBlockState(), 3);
+        level.setBlock(posB.below(), Blocks.STONE.defaultBlockState(), 3);
+        level.setBlock(posA.above(), Blocks.AIR.defaultBlockState(), 3);
+        level.setBlock(posB.above(), Blocks.AIR.defaultBlockState(), 3);
+        level.setBlock(posA.relative(facing), Blocks.AIR.defaultBlockState(), 3);
+        level.setBlock(posB.relative(facing), Blocks.AIR.defaultBlockState(), 3);
+        Direction dirAtoB = Direction.fromDelta(
+                posB.getX() - posA.getX(), posB.getY() - posA.getY(), posB.getZ() - posA.getZ());
+        ChestType typeA = (facing.getClockWise() == dirAtoB) ? ChestType.LEFT : ChestType.RIGHT;
+        ChestType typeB = (typeA == ChestType.LEFT) ? ChestType.RIGHT : ChestType.LEFT;
+        level.setBlock(posA, Blocks.CHEST.defaultBlockState()
                 .setValue(ChestBlock.FACING, facing)
-                .setValue(ChestBlock.TYPE, ChestType.LEFT), 3);
-        level.setBlock(rightPos, Blocks.CHEST.defaultBlockState()
+                .setValue(ChestBlock.TYPE, typeA), 2);
+        level.setBlock(posB, Blocks.CHEST.defaultBlockState()
                 .setValue(ChestBlock.FACING, facing)
-                .setValue(ChestBlock.TYPE, ChestType.RIGHT), 3);
+                .setValue(ChestBlock.TYPE, typeB), 2);
     }
 
     private static void lookAt(ServerPlayer player, BlockPos target) {
@@ -142,7 +145,7 @@ final class ShopIntegrationTest {
         // Citizen s.c in Kumanovo; Citizen s.d in Berlin
         GoldCosts.giveGold(s.a, 250);
         s.a.setPos(10 * 16 + 8, 80, 8);
-        s.command(s.a, "town create Kumanovo", "town_created");
+        s.found(s.a,"Kumanovo");
         s.a.setPos(11 * 16 + 8, 80, 8);
         s.command(s.a, "town claim", "land_claimed");
         s.a.setPos(12 * 16 + 8, 80, 8);
@@ -155,7 +158,7 @@ final class ShopIntegrationTest {
 
         GoldCosts.giveGold(s.b, 250);
         s.b.setPos(16 * 16 + 8, 80, 8);
-        s.command(s.b, "town create Berlin", "town_created");
+        s.found(s.b,"Berlin");
         s.command(s.b, "nation create Germany", "nation_created");
 
         s.command(s.a, "town invite HnCem", "invited");
@@ -418,7 +421,6 @@ final class ShopIntegrationTest {
         UUID yugoId = data.namedNation("Yugoslavia").id();
         UUID germanyId = data.namedNation("Germany").id();
 
-        var supplyBefore = data.save(new net.minecraft.nbt.CompoundTag()).toString().length(); // sanity
         long saBalBefore = bank.getBalance(s.a.getUUID(), "YUD");
         long sbBalBefore = bank.getBalance(s.b.getUUID(), "YUD");
         long townBankBefore = bank.getTownBalance(kumanovoId, "YUD");
@@ -518,7 +520,7 @@ final class ShopIntegrationTest {
         // Staff opens ShopChestMenu: cannot withdraw existing Bread from slot 0, CAN deposit Bread!
         ShopChestMenu staffMenu = new ShopChestMenu(1, s.c.getInventory(), breadChestBe, 3, level, breadShop, true, false);
         int chestBreadBefore = breadChestBe.getItem(0).getCount();
-        ItemStack quickOut = staffMenu.quickMoveStack(s.c, 0);
+        ItemStack quickOut = ((net.minecraft.world.inventory.AbstractContainerMenu) staffMenu).quickMoveStack(s.c, 0);
         check(quickOut.isEmpty() && breadChestBe.getItem(0).getCount() == chestBreadBefore,
                 "Test 18: Default staff blocked from quick-moving/stealing stock out of chest");
 
@@ -544,7 +546,7 @@ final class ShopIntegrationTest {
         check(offlineRep != null && offlineRep.itemsSold == 32 && offlineRep.transactions == 1
                 && offlineRep.netRevenueByCurrency.getOrDefault("YUD", 0L) == 36L,
                 "Test 19a: Offline sales report accumulated 32 items & 36 YUD net");
-        MinecraftForge.EVENT_BUS.post(new PlayerEvent.PlayerLoggedInEvent(s.a));
+        ShopProtection.onPlayerLogin(new PlayerEvent.PlayerLoggedInEvent(s.a));
         check(data.shops.peekOfflineReport(s.a.getUUID()) == null, "Test 19b: Login delivered & cleared offline report");
 
         // --- TEST 21: Simultaneous Last-Item Race Condition ---

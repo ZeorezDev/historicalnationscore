@@ -160,7 +160,9 @@ public final class WarService {
         if (!isWarSystemEnabled(data)) throw new RuleViolation("war_disabled");
 
         Nation attacker = data.country(actor.getUUID());
-        if (!data.isNationLeader(actor.getUUID())) throw new RuleViolation("leader_only");
+        if (!dev.zeorez.historicalnations.parliament.GovernmentAuthority.canInitiateWar(data, attacker, actor.getUUID())) {
+            throw new RuleViolation("leader_only");
+        }
 
         long nowMs = System.currentTimeMillis();
         refreshOnlineHeartbeats(server, data, nowMs);
@@ -181,6 +183,11 @@ public final class WarService {
             if (truce.isPresent()) throw new RuleViolation("war_truce_active");
             if (data.wars.findOngoingWarBetween(attacker.id(), defender.id(), false).isPresent()) {
                 throw new RuleViolation("war_already_active");
+            }
+            String constErr = dev.zeorez.historicalnations.parliament.GovernmentAuthority
+                    .checkConstitutionalWarAuthority(data, attacker.id(), defender.id(), nowMs);
+            if (constErr != null) {
+                throw new RuleViolation("war_parliament_required");
             }
             defenderId = defender.id();
             defenderDisplayName = defender.name();

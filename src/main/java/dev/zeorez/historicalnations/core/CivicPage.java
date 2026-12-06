@@ -73,6 +73,12 @@ final class CivicPage {
                 list.add(row("Head of government",name(p,w.leader(w.nations.get(id)))));
                 list.add(row("Head of state",name(p,s.hasUUID("monarch")?s.getUUID("monarch"):w.leader(w.nations.get(id)))));
                 list.add(row("Ruling party",s.getCompound("parties").getCompound(s.getString("ruling")).getString("name")));
+                var parl = w.parliaments.getByNation(id);
+                if (parl != null) {
+                    list.add(row("Parliament", parl.name + " (" + parl.filledSeatCount() + "/" + parl.totalSeats + " seats)"));
+                    list.add(row("Cabinet", parl.cabinet.status.name() + (parl.cabinet.primeMinisterId != null ? " · PM: " + name(p, parl.cabinet.primeMinisterId) : "")));
+                    list.add(row("Active Laws", "" + parl.laws.stream().filter(l -> !l.repealed).count()));
+                }
                 list.add(row("Next election",date(s.getLong("next"))));
                 list.add(row("Nation ID",id.toString()));
                 link(list,"Political parties",View.PARTIES,id); link(list,"Election ballot",View.BALLOT,id);
@@ -87,7 +93,14 @@ final class CivicPage {
                 if(member && mine==null) action(list,"Create a party","Free","politics party create","Party name");
                 for(String key:parties.getAllKeys().stream().sorted().toList()) {
                     var party=parties.getCompound(key);
-                    String label=party.getString("name")+" ("+party.getString("abbreviation")+")";
+                    var parl = w.parliaments.getByNation(id);
+                    String parlBadge = "";
+                    if (parl != null) {
+                        int seats = parl.partySeats(key);
+                        String st = parl.partyStatus(key).name().replace('_', ' ');
+                        parlBadge = " [" + st + " · " + seats + "/" + parl.totalSeats + " seats]";
+                    }
+                    String label=party.getString("name")+" ("+party.getString("abbreviation")+")"+parlBadge;
                     var details=row(label,party.getString("ideology")+" / "+name(p,party.getUUID("leader"))+" / "+party.getCompound("members").size()+" members");
                     details.putString("partyColor",party.getString("color")); list.add(details);
                     list.add(row("Emblem",party.getString("symbol"))); list.add(row("Party ID",key)); list.add(row("Founded",date(party.getLong("founded"))));

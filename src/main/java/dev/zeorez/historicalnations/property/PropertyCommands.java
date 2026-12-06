@@ -63,7 +63,11 @@ public final class PropertyCommands {
             return data.getPlayerTown(playerId).map(t -> t.id().equals(link.town()) || kind == Parcel.Kind.EMBASSY).orElse(false);
         }
         String word(String key) { return StringArgumentType.getString(cmd, key); }
-        Component changed() { data.setDirty(); return msg("updated"); }
+        Component changed() {
+            dev.zeorez.historicalnations.industry.IndustryBridge.onChunkPropertyChanged(player.serverLevel(), data, loc);
+            data.setDirty();
+            return msg("updated");
+        }
     }
     static Command<CommandSourceStack> run(boolean quarter, Operation operation) {
         return cmd -> {
@@ -170,6 +174,15 @@ public final class PropertyCommands {
         };
         set.then(literal("shop").executes(run(q, setShopShortcut)));
         set.then(literal("commercial").executes(run(q, setShopShortcut)));
+        Operation setIndustrialShortcut = c -> {
+            c.manage();
+            var p = c.parcel();
+            require(p.owner == null || c.eligible(p.owner, Parcel.Kind.INDUSTRIAL), "parcel_membership");
+            p.kind = Parcel.Kind.INDUSTRIAL;
+            dev.zeorez.historicalnations.shop.ShopService.revalidateChunkShops(c.player.serverLevel(), c.data, c.loc);
+            return c.changed();
+        };
+        set.then(literal("industrial").executes(run(q, setIndustrialShortcut)));
         set.then(player(q, "owner", c -> {
             c.manage();
             var p = c.parcel();

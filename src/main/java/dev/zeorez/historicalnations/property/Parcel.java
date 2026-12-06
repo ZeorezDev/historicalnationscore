@@ -10,7 +10,7 @@ final class Parcel {
     enum Action { BUILD, DESTROY, INTERACT, ITEM_USE }
     enum Group { TRUSTED, CITIZEN, OUTSIDER }
     enum Kind { RESIDENTIAL, SHOP, FARM, INDUSTRIAL, EMBASSY, INN, PUBLIC, ARENA, WILDS, BANK, JAIL, APARTMENT, STATION }
-    static final Set<Kind> QUARTER_TYPES = EnumSet.of(Kind.APARTMENT, Kind.SHOP, Kind.INN, Kind.STATION, Kind.EMBASSY);
+    static final Set<Kind> QUARTER_TYPES = EnumSet.of(Kind.APARTMENT, Kind.SHOP, Kind.INN, Kind.STATION, Kind.EMBASSY, Kind.INDUSTRIAL, Kind.FARM);
     final UUID id;
     final Set<UUID> trusted = new HashSet<>();
     final Map<String, Boolean> permissions = new HashMap<>();

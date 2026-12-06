@@ -39,6 +39,14 @@ public final class PrototypeServerTest {
     private final java.util.Set<UUID> mapAcks = new java.util.HashSet<>();
     private int shopNetStage;
     private final java.util.Map<String, java.util.Set<UUID>> shopAcks = new java.util.HashMap<>();
+    private int indNetStage;
+    private final java.util.Map<String, java.util.Set<UUID>> indAcks = new java.util.HashMap<>();
+    private UUID indNetFactoryId;
+    private UUID indNetTownId;
+    private int parlNetStage;
+    private final java.util.Map<String, java.util.Set<UUID>> parlAcks = new java.util.HashMap<>();
+    private UUID parlNetNationId;
+    private UUID parlNetBillId;
     private net.minecraft.core.BlockPos shopNetChestPos;
     private UUID shopNetShopId;
     private UUID shopNetRaceShopId;
@@ -54,6 +62,30 @@ public final class PrototypeServerTest {
             MinecraftForge.EVENT_BUS.addListener(this::registerMapAck);
         if ("shopNetwork".equals(System.getProperty("hn.test.phase")))
             MinecraftForge.EVENT_BUS.addListener(this::registerShopAck);
+        if ("industryNetwork".equals(System.getProperty("hn.test.phase")))
+            MinecraftForge.EVENT_BUS.addListener(this::registerIndustryAck);
+        if ("parliamentNetwork".equals(System.getProperty("hn.test.phase")))
+            MinecraftForge.EVENT_BUS.addListener(this::registerParliamentAck);
+    }
+    private void registerParliamentAck(net.minecraftforge.event.RegisterCommandsEvent event) {
+        event.getDispatcher().register(net.minecraft.commands.Commands.literal("hnparlack")
+                .then(net.minecraft.commands.Commands.argument("step", com.mojang.brigadier.arguments.StringArgumentType.word())
+                        .executes(c -> {
+                            String step = com.mojang.brigadier.arguments.StringArgumentType.getString(c, "step");
+                            parlAcks.computeIfAbsent(step, k -> new java.util.HashSet<>())
+                                    .add(c.getSource().getPlayerOrException().getUUID());
+                            return 1;
+                        })));
+    }
+    private void registerIndustryAck(net.minecraftforge.event.RegisterCommandsEvent event) {
+        event.getDispatcher().register(net.minecraft.commands.Commands.literal("hnindustryack")
+                .then(net.minecraft.commands.Commands.argument("step", com.mojang.brigadier.arguments.StringArgumentType.word())
+                        .executes(c -> {
+                            String step = com.mojang.brigadier.arguments.StringArgumentType.getString(c, "step");
+                            indAcks.computeIfAbsent(step, k -> new java.util.HashSet<>())
+                                    .add(c.getSource().getPlayerOrException().getUUID());
+                            return 1;
+                        })));
     }
     private void registerShopAck(net.minecraftforge.event.RegisterCommandsEvent event) {
         event.getDispatcher().register(net.minecraft.commands.Commands.literal("hnshopack")
@@ -81,6 +113,129 @@ public final class PrototypeServerTest {
         String phase = System.getProperty("hn.test.phase", "");
         MinecraftServer server = event.getServer();
         if (ran || phase.isEmpty() || event.phase != TickEvent.Phase.END || server.getTickCount() < 40) return;
+        if(phase.equals("warSetup") && server.getTickCount()%20!=0) return;
+        if((phase.startsWith("geo") || java.util.Set.of("shopSetup","travelSetup","warSetup","industrySetup","industryRestart","industryAbsent","industryNetwork","parliamentSetup","parliamentRestart","parliamentNetwork").contains(phase))
+                && server.getTickCount()<1200) {
+            try { dev.zeorez.historicalnations.geography.Geography.get(server).atlas(); }
+            catch(CommandSyntaxException loading){return;}
+        }
+        if (phase.equals("industryNetwork")) {
+            try {
+                if (server.getTickCount() > 9600) throw new AssertionError("industryNetwork timeout at stage " + indNetStage);
+                var a = server.getPlayerList().getPlayerByName("HnNetA");
+                var b = server.getPlayerList().getPlayerByName("HnNetB");
+                if (a == null || b == null) return;
+                var suite = new Suite(server);
+                var level = server.overworld();
+                var data = WorldRegistry.get(server);
+                var book = dev.zeorez.historicalnations.industry.FactoryRegistry.get(server);
+
+                if (indNetStage == 0) {
+                    var city = dev.zeorez.historicalnations.geography.Geography.get(server).atlas().byId(788886);
+                    int gy = 80;
+                    a.teleportTo(level, city.x() + 0.5, gy, city.z() + 0.5, 0f, 0f);
+                    b.teleportTo(level, city.x() + 1.5, gy, city.z() + 0.5, 0f, 0f);
+                    dev.zeorez.historicalnations.core.GoldCosts.giveGold(a, 200);
+                    suite.found(a, city.name());
+                    var t = suite.api.getPlayerTown(a.getUUID()).orElseThrow();
+                    suite.command(a, "nation create Yugoslavia", "nation_created");
+                    suite.command(a, "town invite HnNetB", "invited");
+                    suite.command(b, "town accept " + city.name(), "town_joined");
+                    var disp = server.getCommands().getDispatcher();
+                    var srcA = a.createCommandSourceStack().withPermission(0).withSuppressedOutput();
+                    check(disp.execute("plot set industrial", srcA) == 1, "Net plot set industrial");
+                    check(disp.execute("factory create municipal Belgrade Works", srcA) == 1, "Net factory created");
+                    var fac = book.factories.values().iterator().next();
+                    indNetFactoryId = fac.id;
+                    indNetTownId = t.id();
+                    a.sendSystemMessage(Component.literal("HN_IND_A_START " + indNetFactoryId + " " + indNetTownId));
+                    indNetStage = 1;
+                    return;
+                }
+                if (indNetStage == 1) {
+                    if (!indAcks.getOrDefault("a_gui_done", java.util.Set.of()).contains(a.getUUID())) return;
+                    var fac = book.factories.get(indNetFactoryId);
+                    check(fac != null && fac.name.equals("Belgrade Heavy Works"), "Client A GUI rename applied on server");
+                    b.sendSystemMessage(Component.literal("HN_IND_B_ACCEPT " + indNetFactoryId + " " + indNetTownId));
+                    indNetStage = 2;
+                    return;
+                }
+                if (indNetStage == 2) {
+                    if (!indAcks.getOrDefault("a_map_done", java.util.Set.of()).contains(a.getUUID())
+                            || !indAcks.getOrDefault("b_done", java.util.Set.of()).contains(b.getUUID())) return;
+                    var fac = book.factories.get(indNetFactoryId);
+                    check(fac != null && fac.staff.containsKey(b.getUUID()), "Client B accepted factory staff invite");
+                    LogUtils.getLogger().info("HN INTEGRATION PASS industryNetwork");
+                }
+            } catch (Throwable error) {
+                LogUtils.getLogger().error("HN INTEGRATION FAIL industryNetwork", error);
+            }
+            ran = true;
+            server.halt(false);
+            return;
+        }
+        if (phase.equals("parliamentNetwork")) {
+            try {
+                if (server.getTickCount() > 9600) throw new AssertionError("parliamentNetwork timeout at stage " + parlNetStage);
+                var a = server.getPlayerList().getPlayerByName("HnNetA");
+                var b = server.getPlayerList().getPlayerByName("HnNetB");
+                if (a == null || b == null) return;
+                var suite = new Suite(server);
+                var level = server.overworld();
+                var data = WorldRegistry.get(server);
+
+                if (parlNetStage == 0) {
+                    var city = dev.zeorez.historicalnations.geography.Geography.get(server).atlas().byId(788886);
+                    int gy = 80;
+                    a.teleportTo(level, city.x() + 0.5, gy, city.z() + 0.5, 0f, 0f);
+                    b.teleportTo(level, city.x() + 1.5, gy, city.z() + 0.5, 0f, 0f);
+                    dev.zeorez.historicalnations.core.GoldCosts.giveGold(a, 200);
+                    suite.found(a, city.name());
+                    suite.command(a, "nation create Yugoslavia", "nation_created");
+                    suite.command(a, "town invite HnNetB", "invited");
+                    suite.command(b, "town accept " + city.name(), "town_joined");
+                    var nat = suite.api.getPlayerNation(a.getUUID()).orElseThrow();
+                    var disp = server.getCommands().getDispatcher();
+                    var srcA = a.createCommandSourceStack().withPermission(0).withSuppressedOutput();
+                    check(disp.execute("parliament establish PARLIAMENTARY_REPUBLIC 5 National Assembly", srcA) == 1, "Net parliament established");
+                    var parl = data.parliaments.getByNation(nat.id());
+                    parl.seats.get(0).holderId = a.getUUID();
+                    parl.seats.get(0).holderNameSnapshot = "HnNetA";
+                    parl.seats.get(1).holderId = b.getUUID();
+                    parl.seats.get(1).holderNameSnapshot = "HnNetB";
+                    data.parliaments.markLeadershipChanged();
+                    check(disp.execute("bill submit tax 1400 Belgrade Customs Tariff", srcA) == 1, "Net bill submitted");
+                    check(disp.execute("bill open 1", srcA) == 1, "Net bill vote opened");
+                    parlNetNationId = nat.id();
+                    parlNetBillId = parl.findBillByNumber(1).id;
+                    a.sendSystemMessage(Component.literal("HN_PARL_A_START " + parlNetNationId + " " + parlNetBillId));
+                    parlNetStage = 1;
+                    return;
+                }
+                if (parlNetStage == 1) {
+                    if (!parlAcks.getOrDefault("a_voted", java.util.Set.of()).contains(a.getUUID())) return;
+                    b.sendSystemMessage(Component.literal("HN_PARL_B_VOTE " + parlNetNationId + " " + parlNetBillId));
+                    parlNetStage = 2;
+                    return;
+                }
+                if (parlNetStage == 2) {
+                    if (!parlAcks.getOrDefault("a_map_done", java.util.Set.of()).contains(a.getUUID())
+                            || !parlAcks.getOrDefault("b_voted", java.util.Set.of()).contains(b.getUUID())) return;
+                    var parl = data.parliaments.getByNation(parlNetNationId);
+                    var bill = parl.findBillByNumber(1);
+                    check(bill.status == dev.zeorez.historicalnations.parliament.ParliamentModels.BillStatus.ENACTED,
+                            "2-client live legislative vote ENACTED Bill #1 (got " + bill.status + ")");
+                    check(data.getNationTariffBps(parlNetNationId) == 1400,
+                            "Live enacted Taxation Law set TradeBook tariff to 1400 bps!");
+                    LogUtils.getLogger().info("HN INTEGRATION PASS parliamentNetwork");
+                }
+            } catch (Throwable error) {
+                LogUtils.getLogger().error("HN INTEGRATION FAIL parliamentNetwork", error);
+            }
+            ran = true;
+            server.halt(false);
+            return;
+        }
         if (phase.equals("shopNetwork")) {
             try {
                 if (server.getTickCount() > 9600) throw new AssertionError("shopNetwork timeout at stage " + shopNetStage);
@@ -217,7 +372,7 @@ public final class PrototypeServerTest {
                     check(raceShop.goldReserve == 4L, "Race shop recorded exactly 4 Gold reserve");
                     LogUtils.getLogger().info("HN INTEGRATION PASS shopNetwork");
                 }
-            } catch (Exception | AssertionError error) {
+            } catch (Throwable error) {
                 LogUtils.getLogger().error("HN INTEGRATION FAIL shopNetwork", error);
             }
             ran = true;
@@ -391,6 +546,7 @@ public final class PrototypeServerTest {
         try {
             var suite = new Suite(server);
             switch (phase) {
+                case "industrySetup","industryRestart","industryAbsent" -> IndustryTest.run(suite,phase);
                 case "setup" -> suite.setup();
                 case "verify" -> suite.verify();
                 case "territorySetup" -> suite.territorySetup();
@@ -408,6 +564,7 @@ public final class PrototypeServerTest {
                 case "goldSetup" -> new GoldSettlementTest(suite).setup();
                 case "goldVerify" -> new GoldSettlementTest(suite).verify();
                 case "goldUpgrade" -> new GoldSettlementTest(suite).upgradeFromV6();
+                case "geoSetup","geoRestart","geoEarthSetup","geoEarthRestart" -> GeographyFoundingTest.verify(suite,phase.endsWith("Restart"));
                 case "travelSetup","travelVerify" -> TravelTest.verify(suite,phase.equals("travelVerify"));
                 case "physicalSetup","physicalDeposit","physicalVerify" -> PhysicalElectionTest.run(suite,phase);
                 case "electionSetup" -> ElectionTest.setup(suite);
@@ -423,10 +580,11 @@ public final class PrototypeServerTest {
                 case "shopVerify" -> new ShopIntegrationTest(suite).verifyRestart();
                 case "shopCrash" -> new ShopIntegrationTest(suite).crashBeforeFlush();
                 case "shopCrashVerify" -> new ShopIntegrationTest(suite).verifyCrashRecovery();
+                case "parliamentSetup", "parliamentRestart" -> ParliamentTest.run(suite, phase);
                 default -> throw new IllegalArgumentException("Unknown test phase " + phase);
             }
             LogUtils.getLogger().info("HN INTEGRATION PASS {}", phase);
-        } catch (Exception | AssertionError error) {
+        } catch (Throwable error) {
             LogUtils.getLogger().error("HN INTEGRATION FAIL " + phase, error);
         } finally {
             server.halt(false);
@@ -459,6 +617,13 @@ public final class PrototypeServerTest {
             var profile = new GameProfile(id, name);
             server.getProfileCache().add(profile);
             return new FakePlayer(server.overworld(), profile);
+        }
+
+        void found(ServerPlayer player,String expected) throws CommandSyntaxException {
+            var source=player.createCommandSourceStack().withSuppressedOutput().withPermission(0);
+            check(server.getCommands().getDispatcher().execute("town create",source)==1,"Founding preview");
+            command(player,"town create confirm","town_created");
+            check(api.getPlayerTown(player.getUUID()).orElseThrow().name().equals(expected),"Expected settlement "+expected);
         }
 
         TranslatableContents command(ServerPlayer player, String command, String resultKey) throws CommandSyntaxException {

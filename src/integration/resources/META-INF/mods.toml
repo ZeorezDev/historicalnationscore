@@ -3,11 +3,11 @@ loaderVersion="[47,48)"
 license="GPL-3.0-only"
 [[mods]]
 modId="hn_integration_tests"
-version="12.3.0"
+version="13.0.0"
 displayName="Historical Nations Dedicated Server Tests"
 [[dependencies.hn_integration_tests]]
 modId="historical_nations"
 mandatory=true
-versionRange="[12.3.0]"
+versionRange="[13.0.0]"
 ordering="AFTER"
-side="SERVER"
+side="BOTH"

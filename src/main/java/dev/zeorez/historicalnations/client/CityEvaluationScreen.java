@@ -139,9 +139,14 @@ public final class CityEvaluationScreen extends Screen {
     }
     private static String identity(CompoundTag row) {
         String affiliation=row.getString("nation");
-        return (affiliation.isEmpty()?tr("independent").getString():affiliation)+"   ·   "+
+        String base = (affiliation.isEmpty()?tr("independent").getString():affiliation)+"   ·   "+
                 tr("mayor").getString()+" "+row.getString("mayor")+"   ·   "+
                 tr("people").getString()+" "+row.getInt("population")+"   ·   "+tr("land").getString()+" "+row.getInt("claims");
+        if (row.contains("registeredFactories")) {
+            base += "   ·   Ind: " + row.getInt("industrialPlots") + "p / " + row.getInt("registeredFactories")
+                    + "f (" + row.getInt("activeFactories") + " act)";
+        }
+        return base;
     }
     private static String status(CompoundTag row) {
         return level(row.getInt("level")).getString()+"   ·   "+(row.getInt("score")<0?tr("unevaluated").getString():

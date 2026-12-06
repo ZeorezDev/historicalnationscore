@@ -6,6 +6,7 @@ import dev.zeorez.historicalnations.shop.ShopModels.PlayerShop;
 import dev.zeorez.historicalnations.shop.ShopModels.ShopStatus;
 import dev.zeorez.historicalnations.shop.ShopSignManager;
 import dev.zeorez.historicalnations.shop.ShopStockHelper;
+import java.util.UUID;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.ItemStack;
@@ -43,12 +44,14 @@ abstract class ShopChestCapabilityMixin {
         PlayerShop shop = data.shops.atChest(sl.dimension().location(), self.getBlockPos());
         if (shop == null) return;
 
-        if (!TerritoryConfig.SHOPS_ALLOW_UNVERIFIED_AUTOMATION.get() || shop.status != ShopStatus.ACTIVE) {
+        UUID verifiedActor = dev.zeorez.historicalnations.industry.IndustryBridge.currentAutomationActor();
+        if (!dev.zeorez.historicalnations.industry.IndustryBridge.canAutomationRestockShop(sl, data, shop, verifiedActor)) {
             cir.setReturnValue(LazyOptional.empty());
             return;
         }
 
-        // Safe insert-only capability wrapper when server admin explicitly enables allowUnverifiedAutomation
+        // Safe insert-only capability wrapper for verified owner/staff/linked-factory restocking (or explicit allowUnverifiedAutomation)
+        
         ShopStockHelper.ResolvedShopChest resolved = ShopStockHelper.resolveLoadedChest(sl, shop);
         if (resolved == null) {
             cir.setReturnValue(LazyOptional.empty());
@@ -63,12 +66,17 @@ abstract class ShopChestCapabilityMixin {
             @Override
             public ItemStack getStackInSlot(int slot) {
                 if (slot < 0 || slot >= getSlots()) return ItemStack.EMPTY;
-                return resolved.container().getItem(slot);
+                return resolved.container().getItem(slot).copy();
             }
 
             @Override
             public ItemStack insertItem(int slot, ItemStack stack, boolean simulate) {
                 if (stack.isEmpty() || slot < 0 || slot >= getSlots()) return stack;
+                UUID activeActor = dev.zeorez.historicalnations.industry.IndustryBridge.currentAutomationActor();
+                if (!sl.getServer().isSameThread() || data.shops.atChest(sl.dimension().location(), self.getBlockPos()) != shop) return stack;
+                if (!dev.zeorez.historicalnations.industry.IndustryBridge.canAutomationRestockShop(sl, data, shop, activeActor)) {
+                    return stack;
+                }
                 if (!ShopStockHelper.matchesProduct(shop.productRef(), stack)) return stack;
                 ItemStack existing = resolved.container().getItem(slot);
                 int limit = Math.min(resolved.container().getMaxStackSize(), stack.getMaxStackSize());

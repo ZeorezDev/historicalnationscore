@@ -1,0 +1,9 @@
+GeoNames geographical data, https://www.geonames.org/
+Archive: https://download.geonames.org/export/dump/cities500.zip
+License: Creative Commons Attribution 4.0 International
+https://creativecommons.org/licenses/by/4.0/
+Snapshot: 2026-12-04. Distributed ZIP unmodified.
+SHA-256: 0a17ee5b1871e115ea18b50e20eb7c75f0180947c5a80a8b1dcb1d9f142bd07a
+237596 input places. Runtime excludes 10860 PPLX, 40 PPLQ, 22 PPLH, 9 PPLW.
+226665 eligible before world-specific bounds and administrator overrides.
+HNC derives search keys, projected centres and founding zones. GeoNames does not endorse this mod.

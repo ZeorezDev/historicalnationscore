@@ -11,7 +11,7 @@ public final class TerritoryConfig {
     public static final ForgeConfigSpec.IntValue PARTS = BUILDER.defineInRange("maxCuboidsPerQuarter", 16, 1, 128);
     public static final ForgeConfigSpec.BooleanValue ENTRY = BUILDER.define("quarterEntryMessages", true);
     public enum Liquidation { REQUIRE_EMPTY, PAY_LEADER }
-    public enum MapMode { POLITICAL, TERRAIN, WAR, TRADE }
+    public enum MapMode { POLITICAL, TERRAIN, WAR, TRADE, INDUSTRY }
     public static final ForgeConfigSpec.ConfigValue<String> CURRENCY = BUILDER.define("currencyName", "Lira");
     public static final ForgeConfigSpec.ConfigValue<String> SYMBOL = BUILDER.define("currencySymbol", "₺");
     public static final ForgeConfigSpec.LongValue STARTING = BUILDER.defineInRange("startingBalance", 0L, 0L, Long.MAX_VALUE);
@@ -131,6 +131,64 @@ public final class TerritoryConfig {
     public static final ForgeConfigSpec.BooleanValue SHOPS_ALLOW_UNVERIFIED_AUTOMATION;
     public static final ForgeConfigSpec.BooleanValue SHOPS_REQUIRE_NEARBY_CUSTOMER;
     public static final ForgeConfigSpec.DoubleValue SHOPS_MAX_CUSTOMER_DISTANCE;
+
+    // v12.5.0 Create Industrial Integration configuration
+    public static final ForgeConfigSpec.BooleanValue CREATE_INTEGRATION_ENABLED;
+    public static final ForgeConfigSpec.BooleanValue CREATE_REQUIRE_INDUSTRIAL_PLOT_FOR_HEAVY_MACHINES;
+    public static final ForgeConfigSpec.BooleanValue CREATE_ALLOW_AGRICULTURAL_ON_FARM_PLOTS;
+    public static final ForgeConfigSpec.BooleanValue CREATE_ALLOW_DOMESTIC_MECHANISMS;
+    public static final ForgeConfigSpec.BooleanValue CREATE_PROTECT_MOVING_CONTRAPTIONS;
+    public static final ForgeConfigSpec.BooleanValue CREATE_PROTECT_DEPLOYERS;
+    public static final ForgeConfigSpec.BooleanValue CREATE_PROTECT_MECHANICAL_DRILLS;
+    public static final ForgeConfigSpec.BooleanValue CREATE_PROTECT_MECHANICAL_SAWS;
+    public static final ForgeConfigSpec.BooleanValue CREATE_PROTECT_HARVESTERS;
+    public static final ForgeConfigSpec.BooleanValue CREATE_PROTECT_SCHEMATICANNON;
+    public static final ForgeConfigSpec.BooleanValue CREATE_PROTECT_ITEM_TRANSFERS;
+    public static final ForgeConfigSpec.BooleanValue CREATE_PROTECT_FLUID_TRANSFERS;
+    public static final ForgeConfigSpec.ConfigValue<java.util.List<? extends String>> CREATE_HEAVY_INDUSTRIAL_MACHINES;
+    public static final ForgeConfigSpec.ConfigValue<java.util.List<? extends String>> CREATE_AGRICULTURAL_MACHINES;
+    public static final ForgeConfigSpec.ConfigValue<java.util.List<? extends String>> CREATE_DOMESTIC_MECHANISMS;
+
+    // v12.6.0 Factory Ownership & Employment configuration
+    public static final ForgeConfigSpec.BooleanValue INDUSTRY_FACTORIES_ENABLED;
+    public static final ForgeConfigSpec.BooleanValue INDUSTRY_ALLOW_PRIVATE_FACTORIES;
+    public static final ForgeConfigSpec.BooleanValue INDUSTRY_ALLOW_MUNICIPAL_FACTORIES;
+    public static final ForgeConfigSpec.BooleanValue INDUSTRY_ALLOW_STATE_FACTORIES;
+    public static final ForgeConfigSpec.BooleanValue INDUSTRY_REQUIRE_INDUSTRIAL_PLOT;
+    public static final ForgeConfigSpec.IntValue INDUSTRY_MAX_FACTORIES_SERVER;
+    public static final ForgeConfigSpec.IntValue INDUSTRY_MAX_FACTORIES_PER_TOWN;
+
+    public static final ForgeConfigSpec.BooleanValue INDUSTRY_EMPLOYMENT_ENABLED;
+    public static final ForgeConfigSpec.BooleanValue INDUSTRY_ENABLE_AUTOMATIC_SALARIES;
+    public static final ForgeConfigSpec.IntValue INDUSTRY_MAX_EMPLOYEES_PER_FACTORY;
+    public static final ForgeConfigSpec.IntValue INDUSTRY_INVITE_TIMEOUT_SECONDS;
+
+    // v12.7.0 National Industry Statistics, Map & Performance configuration
+    public static final ForgeConfigSpec.BooleanValue INDUSTRY_ENABLE_MACHINE_TRACKING;
+    public static final ForgeConfigSpec.BooleanValue INDUSTRY_ENABLE_PRODUCTION_TRACKING;
+    public static final ForgeConfigSpec.IntValue INDUSTRY_ACTIVE_FACTORY_WINDOW_HOURS;
+    public static final ForgeConfigSpec.IntValue INDUSTRY_PRODUCTION_HISTORY_DAYS;
+    public static final ForgeConfigSpec.BooleanValue INDUSTRY_ENABLE_RANKINGS;
+    public static final ForgeConfigSpec.IntValue INDUSTRY_DAILY_RECIPE_DIMINISHING_THRESHOLD;
+
+    public static final ForgeConfigSpec.BooleanValue INDUSTRY_MAP_ENABLED;
+    public static final ForgeConfigSpec.BooleanValue INDUSTRY_MAP_SHOW_PLOTS;
+    public static final ForgeConfigSpec.BooleanValue INDUSTRY_MAP_SHOW_FACTORIES;
+    public static final ForgeConfigSpec.BooleanValue INDUSTRY_MAP_SHOW_STATUS;
+    public static final ForgeConfigSpec.BooleanValue INDUSTRY_MAP_SHOW_PRIVATE_PRODUCTION_DETAILS;
+
+    public static final ForgeConfigSpec.BooleanValue INDUSTRY_WAR_PROTECT_DURING_OCCUPATION;
+    public static final ForgeConfigSpec.BooleanValue INDUSTRY_WAR_SUSPEND_OCCUPIED_FACTORIES;
+    public static final ForgeConfigSpec.BooleanValue INDUSTRY_WAR_RESTRICT_ENEMY_INFO;
+
+    public static final ForgeConfigSpec.BooleanValue INDUSTRY_PERF_ENABLE_MACHINE_LIMITS;
+    public static final ForgeConfigSpec.IntValue INDUSTRY_PERF_MAX_MACHINES_PER_PLAYER;
+    public static final ForgeConfigSpec.IntValue INDUSTRY_PERF_MAX_MACHINES_PER_PLOT;
+    public static final ForgeConfigSpec.IntValue INDUSTRY_PERF_MAX_MACHINES_PER_FACTORY;
+    public static final ForgeConfigSpec.BooleanValue INDUSTRY_PERF_ENABLE_CONTRAPTION_LIMITS;
+    public static final ForgeConfigSpec.IntValue INDUSTRY_PERF_MAX_CONTRAPTIONS_PER_TOWN;
+    public static final ForgeConfigSpec.IntValue INDUSTRY_PERF_PERMISSION_CACHE_TICKS;
+    public static final ForgeConfigSpec.IntValue INDUSTRY_PERF_CHUNK_SCAN_BATCH_PER_TICK;
 
     static {
         BUILDER.push("economy");
@@ -365,8 +423,145 @@ public final class TerritoryConfig {
         BUILDER.pop();
 
         BUILDER.pop();
+
+        BUILDER.push("createIntegration");
+        CREATE_INTEGRATION_ENABLED = BUILDER.comment("Master switch for Create 6.0.8 industrial integration & protections.")
+                .define("enabled", true);
+        CREATE_REQUIRE_INDUSTRIAL_PLOT_FOR_HEAVY_MACHINES = BUILDER
+                .comment("Require heavy Create production machines to be placed and operated inside INDUSTRIAL plots or quarters.")
+                .define("requireIndustrialPlotForHeavyMachines", true);
+        CREATE_ALLOW_AGRICULTURAL_ON_FARM_PLOTS = BUILDER
+                .comment("Allow agricultural Create machines (Harvester, Plough, agricultural Deployer) on FARM plots/quarters in addition to INDUSTRIAL areas.")
+                .define("allowAgriculturalMachinesOnFarmPlots", true);
+        CREATE_ALLOW_DOMESTIC_MECHANISMS = BUILDER
+                .comment("Allow domestic mechanisms (shafts, cogwheels, belts, elevators, doors, railways) outside industrial plots subject to parcel permissions.")
+                .define("allowDomesticMechanisms", true);
+        CREATE_PROTECT_MOVING_CONTRAPTIONS = BUILDER.define("protectMovingContraptions", true);
+        CREATE_PROTECT_DEPLOYERS = BUILDER.define("protectDeployers", true);
+        CREATE_PROTECT_MECHANICAL_DRILLS = BUILDER.define("protectMechanicalDrills", true);
+        CREATE_PROTECT_MECHANICAL_SAWS = BUILDER.define("protectMechanicalSaws", true);
+        CREATE_PROTECT_HARVESTERS = BUILDER.define("protectHarvesters", true);
+        CREATE_PROTECT_SCHEMATICANNON = BUILDER.define("protectSchematicannon", true);
+        CREATE_PROTECT_ITEM_TRANSFERS = BUILDER.define("protectItemTransfers", true);
+        CREATE_PROTECT_FLUID_TRANSFERS = BUILDER.define("protectFluidTransfers", true);
+        CREATE_HEAVY_INDUSTRIAL_MACHINES = BUILDER
+                .comment("Block registry IDs requiring INDUSTRIAL plot/quarter placement and operation.")
+                .defineListAllowEmpty("heavyIndustrialMachines", java.util.List.of(
+                        "create:mechanical_press",
+                        "create:mechanical_mixer",
+                        "create:crushing_wheel",
+                        "create:crushing_wheel_controller",
+                        "create:mechanical_crafter",
+                        "create:mechanical_saw",
+                        "create:steam_engine",
+                        "create:powered_shaft",
+                        "create:millstone",
+                        "create:basin",
+                        "create:blaze_burner",
+                        "create:lit_blaze_burner",
+                        "create:spout",
+                        "create:item_drain",
+                        "create:encased_fan",
+                        "create:mechanical_drill",
+                        "create:mechanical_arm",
+                        "create:hose_pulley"
+                ), v -> v instanceof String s && s.contains(":"));
+        CREATE_AGRICULTURAL_MACHINES = BUILDER
+                .comment("Block registry IDs allowed in both INDUSTRIAL and FARM plots/quarters.")
+                .defineListAllowEmpty("agriculturalMachines", java.util.List.of(
+                        "create:mechanical_harvester",
+                        "create:mechanical_plough",
+                        "create:deployer"
+                ), v -> v instanceof String s && s.contains(":"));
+        CREATE_DOMESTIC_MECHANISMS = BUILDER
+                .comment("Explicitly whitelisted domestic mechanisms (all other non-heavy Create blocks also follow domestic rules when allowDomesticMechanisms = true).")
+                .defineListAllowEmpty("domesticMechanisms", java.util.List.of(
+                        "create:shaft",
+                        "create:cogwheel",
+                        "create:large_cogwheel",
+                        "create:gearbox",
+                        "create:belt",
+                        "create:hand_crank",
+                        "create:elevator_pulley",
+                        "create:track",
+                        "create:track_station",
+                        "create:track_signal",
+                        "create:track_observer"
+                ), v -> v instanceof String s && s.contains(":"));
+        BUILDER.pop();
+
+        BUILDER.push("industry");
+
+        BUILDER.push("factories");
+        INDUSTRY_FACTORIES_ENABLED = BUILDER.define("enabled", true);
+        INDUSTRY_ALLOW_PRIVATE_FACTORIES = BUILDER.define("allowPrivateFactories", true);
+        INDUSTRY_ALLOW_MUNICIPAL_FACTORIES = BUILDER.define("allowMunicipalFactories", true);
+        INDUSTRY_ALLOW_STATE_FACTORIES = BUILDER.define("allowStateFactories", true);
+        INDUSTRY_REQUIRE_INDUSTRIAL_PLOT = BUILDER.define("requireIndustrialPlot", true);
+        INDUSTRY_MAX_FACTORIES_SERVER = BUILDER.comment("0 disables global cap.")
+                .defineInRange("maxFactoriesServer", 0, 0, 100000);
+        INDUSTRY_MAX_FACTORIES_PER_TOWN = BUILDER.comment("0 disables per-town cap.")
+                .defineInRange("maxFactoriesPerTown", 64, 0, 10000);
+        BUILDER.pop();
+
+        BUILDER.push("employment");
+        INDUSTRY_EMPLOYMENT_ENABLED = BUILDER.define("enabled", true);
+        INDUSTRY_ENABLE_AUTOMATIC_SALARIES = BUILDER
+                .comment("Enable scheduled automatic worker salary payouts from authorized accounts/reserves (disabled by default).")
+                .define("enableAutomaticSalaries", false);
+        INDUSTRY_MAX_EMPLOYEES_PER_FACTORY = BUILDER.comment("0 disables employee cap per factory.")
+                .defineInRange("maxEmployeesPerFactory", 32, 0, 1000);
+        INDUSTRY_INVITE_TIMEOUT_SECONDS = BUILDER.defineInRange("inviteTimeoutSeconds", 300, 30, 86400);
+        BUILDER.pop();
+
+        BUILDER.push("statistics");
+        INDUSTRY_ENABLE_MACHINE_TRACKING = BUILDER.define("enableMachineTracking", true);
+        INDUSTRY_ENABLE_PRODUCTION_TRACKING = BUILDER.define("enableProductionTracking", true);
+        INDUSTRY_ACTIVE_FACTORY_WINDOW_HOURS = BUILDER
+                .comment("Hours within which verified recipe completion classifies a factory as Active.")
+                .defineInRange("activeFactoryWindowHours", 24, 1, 720);
+        INDUSTRY_PRODUCTION_HISTORY_DAYS = BUILDER
+                .comment("Days to retain aggregated production buckets before automatic pruning.")
+                .defineInRange("productionHistoryDays", 30, 1, 365);
+        INDUSTRY_ENABLE_RANKINGS = BUILDER.define("enableIndustrialRankings", true);
+        INDUSTRY_DAILY_RECIPE_DIMINISHING_THRESHOLD = BUILDER
+                .comment("Daily output threshold per single recipe ID before logarithmic diminishing returns apply to Industrial Power.")
+                .defineInRange("dailyRecipeDiminishingThreshold", 512, 16, 1000000);
+        BUILDER.pop();
+
+        BUILDER.push("map");
+        INDUSTRY_MAP_ENABLED = BUILDER.define("enableIndustrialLayer", true);
+        INDUSTRY_MAP_SHOW_PLOTS = BUILDER.define("showIndustrialPlots", true);
+        INDUSTRY_MAP_SHOW_FACTORIES = BUILDER.define("showFactories", true);
+        INDUSTRY_MAP_SHOW_STATUS = BUILDER.define("showFactoryStatus", true);
+        INDUSTRY_MAP_SHOW_PRIVATE_PRODUCTION_DETAILS = BUILDER.define("showPrivateProductionDetails", false);
+        BUILDER.pop();
+
+        BUILDER.push("war");
+        INDUSTRY_WAR_PROTECT_DURING_OCCUPATION = BUILDER.define("protectFactoriesDuringOccupation", true);
+        INDUSTRY_WAR_SUSPEND_OCCUPIED_FACTORIES = BUILDER.define("suspendOccupiedFactories", false);
+        INDUSTRY_WAR_RESTRICT_ENEMY_INFO = BUILDER.define("restrictEnemyIndustrialInformation", true);
+        BUILDER.pop();
+
+        BUILDER.push("performance");
+        INDUSTRY_PERF_ENABLE_MACHINE_LIMITS = BUILDER.define("enableMachineLimits", false);
+        INDUSTRY_PERF_MAX_MACHINES_PER_PLAYER = BUILDER.defineInRange("maxMachinesPerPlayer", 512, 1, 100000);
+        INDUSTRY_PERF_MAX_MACHINES_PER_PLOT = BUILDER.defineInRange("maxMachinesPerPlot", 256, 1, 100000);
+        INDUSTRY_PERF_MAX_MACHINES_PER_FACTORY = BUILDER.defineInRange("maxMachinesPerFactory", 1024, 1, 100000);
+        INDUSTRY_PERF_ENABLE_CONTRAPTION_LIMITS = BUILDER.define("enableContraptionLimits", false);
+        INDUSTRY_PERF_MAX_CONTRAPTIONS_PER_TOWN = BUILDER.defineInRange("maxActiveContraptionsPerTown", 32, 1, 10000);
+        INDUSTRY_PERF_PERMISSION_CACHE_TICKS = BUILDER.defineInRange("permissionCacheTicks", 40, 1, 600);
+        INDUSTRY_PERF_CHUNK_SCAN_BATCH_PER_TICK = BUILDER.defineInRange("chunkScanBatchPerTick", 4, 1, 64);
+        BUILDER.pop();
+
+        BUILDER.pop();
     }
 
+    public enum GeoNaming { MODERN, HISTORICAL }
+    public static final ForgeConfigSpec.ConfigValue<String> GEO_DATA = BUILDER.define("geography.datasetPath","config/geography/cities500.zip");
+    public static final ForgeConfigSpec.EnumValue<GeoNaming> GEO_NAMING = BUILDER.defineEnum("geography.namingMode",GeoNaming.MODERN);
+    public static final ForgeConfigSpec.IntValue GEO_YEAR = BUILDER.defineInRange("geography.referenceYear",1936,1,9999);
+    public static final ForgeConfigSpec.IntValue GEO_LABELS = BUILDER.defineInRange("geography.maxLabels",100,1,150);
     public static final ForgeConfigSpec SPEC = BUILDER.build();
 
     private TerritoryConfig() {}

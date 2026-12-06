@@ -70,7 +70,7 @@ public final class NationCommands {
         dispatcher.register(mapCmd);
 
         var town = literal("town");
-        town.then(named("create", (c, name) -> msg("town_created", c.land().createTown(c.player, name).name())));
+        GeographyCommands.register(dispatcher,town);
         town.then(literal("invite").then(argument("player", GameProfileArgument.gameProfile()).executes(run(c -> {
             GameProfile target = c.target();
             Town home = c.data.invitePlayer(c.id(), target.getId());

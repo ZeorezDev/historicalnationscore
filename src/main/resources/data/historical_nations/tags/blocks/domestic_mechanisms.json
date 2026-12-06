@@ -1,0 +1,30 @@
+{
+  "replace": false,
+  "values": [
+    { "id": "create:shaft", "required": false },
+    { "id": "create:cogwheel", "required": false },
+    { "id": "create:large_cogwheel", "required": false },
+    { "id": "create:andesite_encased_shaft", "required": false },
+    { "id": "create:brass_encased_shaft", "required": false },
+    { "id": "create:andesite_encased_cogwheel", "required": false },
+    { "id": "create:brass_encased_cogwheel", "required": false },
+    { "id": "create:andesite_encased_large_cogwheel", "required": false },
+    { "id": "create:brass_encased_large_cogwheel", "required": false },
+    { "id": "create:gearbox", "required": false },
+    { "id": "create:clutch", "required": false },
+    { "id": "create:gearshift", "required": false },
+    { "id": "create:encased_chain_drive", "required": false },
+    { "id": "create:adjustable_chain_gearshift", "required": false },
+    { "id": "create:belt", "required": false },
+    { "id": "create:hand_crank", "required": false },
+    { "id": "create:copper_valve_handle", "required": false },
+    { "id": "create:elevator_pulley", "required": false },
+    { "id": "create:elevator_contact", "required": false },
+    { "id": "create:contraption_controls", "required": false },
+    { "id": "create:track", "required": false },
+    { "id": "create:track_station", "required": false },
+    { "id": "create:track_signal", "required": false },
+    { "id": "create:track_observer", "required": false },
+    { "id": "create:controls", "required": false }
+  ]
+}

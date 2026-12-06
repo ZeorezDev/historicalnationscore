@@ -65,6 +65,13 @@ public final class CityPanel {
         r.putInt("rating",review==null?0:review.draft().rating());
         r.putInt("score",review==null?-1:review.draft().total());
         if (review!=null) r.putLong("date",review.date());
+        // Read-only informational industrial telemetry (never alters city tier/stars)
+        if (dev.zeorez.historicalnations.industry.FactoryCommands.enabled()) {
+            var ind = dev.zeorez.historicalnations.industry.IndustryStats.town(data, town.id());
+            r.putInt("industrialPlots", ind.industrialPlots() + ind.industrialQuarters());
+            r.putInt("registeredFactories", ind.registeredFactories());
+            r.putInt("activeFactories", ind.activeFactories());
+        }
         return r;
     }
 }

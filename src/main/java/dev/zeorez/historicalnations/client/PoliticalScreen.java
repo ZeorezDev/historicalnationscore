@@ -89,7 +89,7 @@ public final class PoliticalScreen extends Screen {
         if (minecraft != null) minecraft.setScreen(returnScreen);
     }
     private boolean directory() { return query.view()==View.TOWNS || query.view()==View.NATIONS || query.view()==View.MEMBER_TOWNS; }
-    private boolean national() { return switch(query.view()) { case NATION,NATIONS,NATION_OFFICE,MEMBER_TOWNS -> true; default -> false; }; }
+    private boolean national() { return switch(query.view()) { case NATION,NATIONS,NATION_OFFICE,MEMBER_TOWNS,NATION_INDUSTRY -> true; default -> false; }; }
     private void turnPage(int delta) {
         int p=data.getInt("page")+delta;
         if(p>=0 && p<data.getInt("pages")) send(request(query.view(),query.target(),query.sort(),query.descending(),search,p));
@@ -174,11 +174,14 @@ public final class PoliticalScreen extends Screen {
         int y=top+50;
         if(editing!=null) { form(x,y,w); return; }
         UUID id=data.hasUUID("subject")?data.getUUID("subject"):null;
-        if(id!=null && (query.view()!=View.MEMBER && query.view()!=View.PLAYER && query.view()!=View.WAR_DIPLOMACY)) {
+        if(id!=null && (query.view()!=View.MEMBER && query.view()!=View.PLAYER && query.view()!=View.WAR_DIPLOMACY && query.view()!=View.FACTORY && query.view()!=View.INDUSTRY_ADMIN)) {
             boolean nation=national();
             List<View> views=nation
                     ? new ArrayList<>(List.of(View.NATION,View.MEMBER_TOWNS))
                     : new ArrayList<>(List.of(View.TOWN,View.RESIDENTS,View.TOWN_MARKET));
+            if(dev.zeorez.historicalnations.compat.create.CreateCompat.isCreateLoaded()) {
+                views.add(nation ? View.NATION_INDUSTRY : View.TOWN_INDUSTRY);
+            }
             if(data.getBoolean("office")) views.add(nation?View.NATION_OFFICE:View.TOWN_OFFICE);
             for(int i=0;i<views.size();i++) {
                 View v=views.get(i);
@@ -187,6 +190,7 @@ public final class PoliticalScreen extends Screen {
                     case RESIDENTS -> "residents";
                     case TOWN_MARKET -> "market";
                     case MEMBER_TOWNS -> "member_towns";
+                    case TOWN_INDUSTRY, NATION_INDUSTRY -> "industry";
                     default -> "management";
                 };
                 tab(x+w*i/views.size(),y,w/views.size()-1,tr(key),query.view()==v,()->navigate(v,id));
@@ -203,7 +207,23 @@ public final class PoliticalScreen extends Screen {
             editor.setResponder(s->{search=s; debounce=5;});
             y+=20;
         }
+        if((query.view()==View.TOWNS || query.view()==View.NATIONS) && dev.zeorez.historicalnations.compat.create.CreateCompat.isCreateLoaded()) {
+            Sort[] indSorts = {Sort.FACTORIES, Sort.ACTIVE_FACTORIES, Sort.INDUSTRIAL_LAND, Sort.WORKFORCE, Sort.MACHINES, Sort.PRODUCTION, Sort.INDUSTRIAL_POWER};
+            String[] indKeys = {"sort_factories", "sort_active_factories", "sort_ind_land", "sort_workforce", "sort_machines", "sort_production", "sort_ind_power"};
+            for (int i = 0; i < indSorts.length; i++) {
+                final Sort s = indSorts[i];
+                int sx = x + w * i / indSorts.length;
+                int sw = x + w * (i + 1) / indSorts.length - sx - 1;
+                boolean sel = query.sort() == s;
+                Component lbl = sel ? Component.literal(query.descending() ? "▼ " : "▲ ").append(tr(indKeys[i])) : tr(indKeys[i]);
+                tab(sx, y, sw, lbl, sel, () -> order(s));
+            }
+            y += 18;
+        }
         if(directory() || query.view()==View.RESIDENTS || query.view()==View.TOWN_MARKET) { headers(x,y,w); y+=18; }
+        if((query.view()==View.TOWN_INDUSTRY || query.view()==View.NATION_INDUSTRY) && data.contains("charts", Tag.TAG_COMPOUND)) {
+            y += 86;
+        }
         body=y+2; visible=Math.max(1,(bottom-(feedback.getString().isEmpty()?27:42)-body)/STEP);
         int page=data.getInt("page"), pages=data.getInt("pages");
         if(pages>1) {
@@ -298,7 +318,12 @@ public final class PoliticalScreen extends Screen {
             g.drawString(font,tr("act_"+editing.name().toLowerCase(Locale.ROOT)),left+9,top+52,GOLD,false);
             if(!editing.input.isEmpty()) g.drawString(font,tr(editing.input),left+9,top+66,MUTED,false);
         } else {
-            if(query.view()!=View.HOME) drawRows(g,mx,my);
+            if(query.view()!=View.HOME) {
+                if((query.view()==View.TOWN_INDUSTRY || query.view()==View.NATION_INDUSTRY) && data.contains("charts", Tag.TAG_COMPOUND)) {
+                    drawIndustryCharts(g, left + 7, body - 86, panelWidth - 14, 82, data.getCompound("charts"));
+                }
+                drawRows(g,mx,my);
+            }
             int pages=data.getInt("pages");
             if(pages>1) g.drawCenteredString(font,(data.getInt("page")+1)+" / "+pages,width/2,bottom-16,MUTED);
         }
@@ -363,6 +388,14 @@ public final class PoliticalScreen extends Screen {
             minecraft.setScreen(new CivicConfirmation(this,cells.getString(0),cells.getString(1),r.getString("civic"),r.getString("prompt")));
             return true;
         }
+        if(r.hasUUID("openFactoryGui")) {
+            dev.zeorez.historicalnations.industry.FactoryNetwork.CHANNEL.sendToServer(
+                    new dev.zeorez.historicalnations.industry.FactoryNetwork.ActionPacket(
+                            r.getUUID("openFactoryGui"),
+                            dev.zeorez.historicalnations.industry.FactoryNetwork.Action.REFRESH,
+                            "", "", 0));
+            return true;
+        }
         if(r.hasUUID("warId")) {
             PeaceTreatyScreen.requestOpen(r.getUUID("warId"), this);
             return true;
@@ -396,6 +429,65 @@ public final class PoliticalScreen extends Screen {
     @Override public void tick() {
         if(editor!=null) editor.tick();
         if(debounce>0 && --debounce==0) send(request(query.view(),query.target(),query.sort(),query.descending(),search,0));
+    }
+    private void drawIndustryCharts(GuiGraphics g, int x, int y, int w, int h, CompoundTag charts) {
+        int half = (w - 6) / 2;
+        // Left: 7-Day Verified Production Bar Chart
+        g.fill(x, y, x + half, y + h, 0xFF232C2E);
+        g.renderOutline(x, y, half, h, BORDER);
+        g.drawString(font, Component.translatable("hn.industry.gui.chart_7d_title"), x + 5, y + 4, GOLD, false);
+        long[] daily = charts.getLongArray("daily7d");
+        long max = 0L;
+        for (long v : daily) max = Math.max(max, v);
+        if (daily.length < 7 || max <= 0L) {
+            g.drawCenteredString(font, Component.translatable("hn.industry.gui.no_data"), x + half / 2, y + h / 2, MUTED);
+        } else {
+            int pl = x + 8, pr = x + half - 8, pb = y + h - 14, pt = y + 18;
+            int ph = Math.max(8, pb - pt);
+            g.fill(pl, pb, pr, pb + 1, BORDER);
+            int sw = (pr - pl) / 7;
+            int bw = Math.max(8, sw - 8);
+            for (int i = 0; i < 7; i++) {
+                int bh = (int) Math.round((daily[i] / (double) max) * ph);
+                int bx = pl + i * sw + (sw - bw) / 2;
+                g.fill(bx, pb - bh, bx + bw, pb, i == 6 ? GOLD : 0xFF7BC896);
+                String lbl = i == 6 ? "0d" : ("-" + (6 - i));
+                g.drawCenteredString(font, lbl, bx + bw / 2, pb + 3, MUTED);
+            }
+        }
+
+        // Right: Sector / Town Distribution Horizontal Bars
+        int rx = x + half + 6;
+        g.fill(rx, y, rx + half, y + h, 0xFF232C2E);
+        g.renderOutline(rx, y, half, h, BORDER);
+        CompoundTag towns = charts.getCompound("towns");
+        CompoundTag sectors = charts.getCompound("sectors");
+        boolean useTowns = !towns.isEmpty();
+        CompoundTag dist = useTowns ? towns : sectors;
+        g.drawString(font, Component.translatable(useTowns ? "hn.industry.gui.chart_towns" : "hn.industry.gui.chart_sectors"), rx + 5, y + 4, GOLD, false);
+        if (dist.isEmpty()) {
+            g.drawCenteredString(font, Component.translatable("hn.industry.gui.no_data"), rx + half / 2, y + h / 2, MUTED);
+        } else {
+            long maxV = 1L;
+            List<Map.Entry<String, Long>> items = new ArrayList<>();
+            for (String k : dist.getAllKeys()) {
+                long v = useTowns ? dist.getLong(k) : dist.getInt(k);
+                maxV = Math.max(maxV, v);
+                items.add(Map.entry(k, v));
+            }
+            items.sort((a, b) -> Long.compare(b.getValue(), a.getValue()));
+            int rowY = y + 16;
+            int barLeft = rx + half / 2;
+            int barMaxW = Math.max(20, half / 2 - 28);
+            for (int i = 0; i < Math.min(5, items.size()); i++) {
+                var e = items.get(i);
+                int bw = Math.max(2, (int) Math.round((e.getValue() / (double) maxV) * barMaxW));
+                g.drawString(font, trim(e.getKey(), half / 2 - 8), rx + 5, rowY, CREAM, false);
+                g.fill(barLeft, rowY + 1, barLeft + bw, rowY + 8, i == 0 ? GOLD : 0xFF7CA7C9);
+                g.drawString(font, String.valueOf(e.getValue()), barLeft + bw + 3, rowY, MUTED, false);
+                rowY += 12;
+            }
+        }
     }
     @Override public boolean isPauseScreen() { return false; }
 }

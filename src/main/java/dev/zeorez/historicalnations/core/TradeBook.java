@@ -80,10 +80,15 @@ final class TradeBook {
     private int dutyRate(UUID origin, UUID destination) { return origin.equals(destination) ? 0 : tariff(destination); }
     void tariff(UUID actor,int bps) {
         available();
-        UUID nation = data.ledNation(actor).id();
+        var nation = data.country(actor);
+        require(dev.zeorez.historicalnations.parliament.GovernmentAuthority.canManageTrade(data, nation, actor), "leader_only");
+        setTariffByLaw(nation.id(), bps);
+    }
+    void setTariffByLaw(UUID nation, int bps) {
+        available();
         require(bps >= 0 && bps <= 5000, "trade_rate");
         if (bps == 0) tariffs.remove(nation);
-        else tariffs.put(nation,bps);
+        else tariffs.put(nation, bps);
         data.setDirty();
     }
     Set<UUID> bans(UUID nation) { available(); return bans.getOrDefault(nation,Set.of()); }
@@ -93,9 +98,14 @@ final class TradeBook {
     }
     void embargo(UUID actor, UUID target, boolean add) {
         available();
-        UUID nation = data.ledNation(actor).id();
+        var nation = data.country(actor);
+        require(dev.zeorez.historicalnations.parliament.GovernmentAuthority.canManageTrade(data, nation, actor), "leader_only");
+        setEmbargoByLaw(nation.id(), target, add);
+    }
+    void setEmbargoByLaw(UUID nation, UUID target, boolean add) {
+        available();
         require(!nation.equals(target), "trade_self_ban");
-        if (add) bans.computeIfAbsent(nation,k -> new HashSet<>()).add(target);
+        if (add) bans.computeIfAbsent(nation, k -> new HashSet<>()).add(target);
         else if (bans.containsKey(nation)) bans.get(nation).remove(target);
         data.setDirty();
     }

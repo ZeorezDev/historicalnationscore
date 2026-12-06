@@ -59,14 +59,18 @@ public final class TerritoryHooks implements IClaimsManagerListenerAPI, IChunkAc
 
     @Override public String getName() { return "Historical Nations town territories"; }
 
+    private static final UUID CREATE_FALLBACK_FAKE_PLAYER = UUID.fromString("9e2faded-cafe-4ec2-c314-dad129ae971d");
+
     @Override
     public ChunkAccessOverride overrideChunkAccess(ResourceLocation dim, int x, int z, IPlayerConfigAPI config,
             Entity entity, UUID accessor, MinecraftServer server, ChunkAccessOverride current) {
-        if (dim == null || config.getSubId() == null || !config.getSubId().startsWith("hn_")
-                || !(entity instanceof ServerPlayer player) || !accessor.equals(player.getUUID())
+        if (dim == null || accessor == null || CREATE_FALLBACK_FAKE_PLAYER.equals(accessor)
+                || config.getSubId() == null || !config.getSubId().startsWith("hn_")
                 || !server.isSameThread() || current.getType() != ChunkAccessOverrideType.PASS) return current;
+        if (entity instanceof ServerPlayer ep && !accessor.equals(ep.getUUID())) return current;
         var data = WorldRegistry.get(server);
-        var link = data.territory(new Location(dim, x, z));
+        var loc = new Location(dim, x, z);
+        var link = data.territory(loc);
         if (link == null || !link.owner().equals(config.getPlayerId()) || link.subIndex() != config.getSubIndex()
                 || !TownTerritories.profileName(link.town()).equals(config.getSubId())
                 || config.isBeingDeleted()) return current;
@@ -78,12 +82,16 @@ public final class TerritoryHooks implements IClaimsManagerListenerAPI, IChunkAc
             }
         }
 
-        if (link.owner().equals(accessor)
-                || !data.getPlayerTown(accessor).map(t -> t.id().equals(link.town())).orElse(false)) return current;
+        if (link.owner().equals(accessor)) return current;
+        boolean citizen = data.getPlayerTown(accessor).map(t -> t.id().equals(link.town())).orElse(false);
+        boolean factoryEmployee = !citizen && dev.zeorez.historicalnations.industry.IndustryBridge.delegate()
+                .hasAnyChunkFactoryEmployment(server, data, loc, accessor);
+        if (!citizen && !factoryEmployee) return current;
 
         var opac = ServerData.from(server);
-        if (!TownTerritories.matches(link, opac.getServerClaimsManager().get(dim, x, z))
-                || ServerPlayerDataAPI.from(player).isClaimsNonallyMode()) return current;
+        if (!TownTerritories.matches(link, opac.getServerClaimsManager().get(dim, x, z))) return current;
+        if (entity instanceof ServerPlayer player && !(player instanceof net.minecraftforge.common.util.FakePlayer)
+                && ServerPlayerDataAPI.from(player).isClaimsNonallyMode()) return current;
         // ALLOW skips OPAC's usual full-access checks. Under quota pressure leave the
         // decision (including admin exceptions and cooldowns) entirely to OPAC.
         var configs = opac.getPlayerConfigManager();

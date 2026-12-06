@@ -39,6 +39,8 @@ import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 
 import java.util.Optional;
+import java.util.Queue;
+import java.util.concurrent.ConcurrentLinkedQueue;
 
 /**
  * Server-side Forge & Mixin protection layer for Player Chest Shops (Stages 4, 10, 11, 19, 20).
@@ -51,6 +53,8 @@ import java.util.Optional;
  *   and cross-plot / unauthorized double-chest merges.
  */
 public final class ShopProtection {
+    private static final Queue<Location> PENDING_CHUNK_RECONCILE = new ConcurrentLinkedQueue<>();
+
     private ShopProtection() {}
 
     /**
@@ -346,11 +350,25 @@ public final class ShopProtection {
     public static void onChunkLoad(ChunkEvent.Load e) {
         if (!(e.getLevel() instanceof ServerLevel level)) return;
         var cpos = e.getChunk().getPos();
-        level.getServer().execute(() -> {
-            if (level.getServer().overworld() == null) return;
-            Location loc = new Location(level.dimension().location(), cpos.x, cpos.z);
-            ShopRecoveryJournal.get(level.getServer()).reconcileChunk(level, loc);
-        });
+        PENDING_CHUNK_RECONCILE.add(new Location(level.dimension().location(), cpos.x, cpos.z));
+    }
+
+    @SubscribeEvent
+    public static void onServerTick(TickEvent.ServerTickEvent e) {
+        if (e.phase != TickEvent.Phase.END || PENDING_CHUNK_RECONCILE.isEmpty()) return;
+        var server = e.getServer();
+        if (server == null || server.overworld() == null) return;
+        ShopRecoveryJournal journal = ShopRecoveryJournal.get(server);
+        int processed = 0;
+        Location loc;
+        while (processed++ < 64 && (loc = PENDING_CHUNK_RECONCILE.poll()) != null) {
+            for (ServerLevel level : server.getAllLevels()) {
+                if (level.dimension().location().equals(loc.dimension())) {
+                    journal.reconcileChunk(level, loc);
+                    break;
+                }
+            }
+        }
     }
 
     @SubscribeEvent
@@ -365,6 +383,7 @@ public final class ShopProtection {
 
     @SubscribeEvent
     public static void onServerStopped(ServerStoppedEvent e) {
+        PENDING_CHUNK_RECONCILE.clear();
         ShopRecoveryJournal.clearServer(e.getServer());
         ShopService.clearRuntimeState();
     }
