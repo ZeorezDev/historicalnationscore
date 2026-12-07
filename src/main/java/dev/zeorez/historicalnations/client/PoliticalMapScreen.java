@@ -195,6 +195,79 @@ public final class PoliticalMapScreen extends Screen {
         openWithFocus(focus, targetId, blockX, blockZ, null);
     }
 
+    // Historical Map Mode state (v13.1.0)
+    private long historicalTargetSec = Long.MIN_VALUE;
+    private String histHoverTitle = null;
+    private String histHoverSub = null;
+    private int histHoverX, histHoverY;
+    private final int[][] histCtrlRects = new int[9][4];
+
+    public static void openHistoricalAt(long epochSeconds, Screen returnTo) {
+        openWithFocus(FocusKind.PLAYER, null, 0, 0, returnTo);
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.screen instanceof PoliticalMapScreen s) {
+            s.mapMode = TerritoryConfig.MapMode.HISTORICAL;
+            s.settingsApplied = true;
+            s.historicalTargetSec = epochSeconds;
+            s.popupTownId = null;
+            s.coordPopupOpen = false;
+            s.selectedFlagId = null;
+            s.popupFactory = null;
+            s.atlasPopup = null;
+            s.histHoverTitle = null;
+            s.rebuildWidgets();
+            s.requestHistoricalMap(epochSeconds);
+        }
+    }
+
+    public void onHistoricalMapUpdated() {
+        if (ClientCalendarState.INSTANCE.historicalMapRequestedSec() != Long.MIN_VALUE) {
+            this.historicalTargetSec = ClientCalendarState.INSTANCE.historicalMapRequestedSec();
+        }
+    }
+
+    private void requestHistoricalMap(long epochSeconds) {
+        this.historicalTargetSec = epochSeconds;
+        dev.zeorez.historicalnations.chronicle.ChronicleNetwork.sendToServer(
+                new dev.zeorez.historicalnations.chronicle.ChronicleNetwork.HistoricalMapQueryPacket(epochSeconds));
+    }
+
+    private void shiftHistoricalDate(int dYears, int dMonths, int dDays) {
+        long base = historicalTargetSec == Long.MIN_VALUE
+                ? ClientCalendarState.INSTANCE.currentInterpolatedEpochSeconds()
+                : historicalTargetSec;
+        var dt = dev.zeorez.historicalnations.chronicle.HistoricalCalendar.fromEpochSeconds(base)
+                .plusYears(dYears).plusMonths(dMonths).plusDays(dDays);
+        long maxSec = ClientCalendarState.INSTANCE.currentInterpolatedEpochSeconds();
+        long nextSec = Math.min(maxSec, dev.zeorez.historicalnations.chronicle.HistoricalCalendar.toEpochSeconds(dt));
+        requestHistoricalMap(nextSec);
+    }
+
+    private void stepHistoricalMilestone(int dir) {
+        long[] ms = ClientCalendarState.INSTANCE.historicalMapMilestones();
+        if (ms == null || ms.length == 0) return;
+        long cur = historicalTargetSec == Long.MIN_VALUE
+                ? ClientCalendarState.INSTANCE.currentInterpolatedEpochSeconds()
+                : historicalTargetSec;
+        if (dir < 0) {
+            for (int i = ms.length - 1; i >= 0; i--) {
+                if (ms[i] < cur - 60L) {
+                    requestHistoricalMap(ms[i]);
+                    return;
+                }
+            }
+            requestHistoricalMap(ms[0]);
+        } else {
+            for (long m : ms) {
+                if (m > cur + 60L) {
+                    requestHistoricalMap(m);
+                    return;
+                }
+            }
+            requestHistoricalMap(ms[ms.length - 1]);
+        }
+    }
+
     public static void openInMode(TerritoryConfig.MapMode mode, Screen returnTo) {
         openWithFocus(FocusKind.WAR_MODE, null, 0, 0, returnTo);
         Minecraft mc = Minecraft.getInstance();
@@ -381,6 +454,22 @@ public final class PoliticalMapScreen extends Screen {
                 requestIndustryViewport();
             }));
         }
+
+        // 3D. Historical Political Map Mode (v13.1.0)
+        controls.add(addBarBtn(0, y, btnWidth(tr("mode_historical"), 64), h, tr("mode_historical"), mapMode == TerritoryConfig.MapMode.HISTORICAL, () -> {
+            mapMode = TerritoryConfig.MapMode.HISTORICAL;
+            popupTownId = null;
+            coordPopupOpen = false;
+            selectedFlagId = null;
+            popupFactory = null;
+            atlasPopup = null;
+            histHoverTitle = null;
+            long target = historicalTargetSec == Long.MIN_VALUE
+                    ? ClientCalendarState.INSTANCE.currentInterpolatedEpochSeconds()
+                    : historicalTargetSec;
+            rebuildWidgets();
+            requestHistoricalMap(target);
+        }));
 
         // 4. Nation Borders
         controls.add(addBarBtn(0, y, btnWidth(tr("nation_borders"), 74), h, tr("nation_borders"), showNationBorders, () -> {
@@ -619,56 +708,66 @@ public final class PoliticalMapScreen extends Screen {
         // LAYER 1: Terrain Layer (streamed multi-LOD tiles + nautical strategic graticule)
         renderTerrainLayer(g, state, minBlockX, minBlockZ, maxBlockX, maxBlockZ);
 
-        List<RegionMesh> visibleMeshes = state.visibleRegions(minBlockX, minBlockZ, maxBlockX, maxBlockZ);
+        if (mapMode == TerritoryConfig.MapMode.HISTORICAL) {
+            renderHistoricalPoliticalLayer(g, minBlockX, minBlockZ, maxBlockX, maxBlockZ);
+        } else {
+            List<RegionMesh> visibleMeshes = state.visibleRegions(minBlockX, minBlockZ, maxBlockX, maxBlockZ);
 
-        // LAYER 2: Political Layer (sovereign & independent territory fills)
-        renderPoliticalLayer(g, state, visibleMeshes);
+            // LAYER 2: Political Layer (sovereign & independent territory fills)
+            renderPoliticalLayer(g, state, visibleMeshes);
 
-        // LAYER 2B: War Occupation & Active Capture Flag Layer (v11.0.0)
-        renderWarOverlayLayer(g, state, minBlockX, minBlockZ, maxBlockX, maxBlockZ);
+            // LAYER 2B: War Occupation & Active Capture Flag Layer (v11.0.0)
+            renderWarOverlayLayer(g, state, minBlockX, minBlockZ, maxBlockX, maxBlockZ);
 
-        // LAYER 3: Nation Border Layer (thick sovereign borders)
-        if (showNationBorders) {
-            renderNationBorderLayer(g, visibleMeshes);
-        }
+            // LAYER 3: Nation Border Layer (thick sovereign borders)
+            if (showNationBorders) {
+                renderNationBorderLayer(g, visibleMeshes);
+            }
 
-        // LAYER 4: Town Border Layer (thin municipal borders + close-zoom 16x16 chunk grid)
-        if (showTownBorders) {
-            renderTownBorderLayer(g, visibleMeshes, minBlockX, minBlockZ, maxBlockX, maxBlockZ);
-        }
+            // LAYER 4: Town Border Layer (thin municipal borders + close-zoom 16x16 chunk grid)
+            if (showTownBorders) {
+                renderTownBorderLayer(g, visibleMeshes, minBlockX, minBlockZ, maxBlockX, maxBlockZ);
+            }
 
-        // LAYER 5: Settlement Label Layer (zoom-adaptive Nation & Town names + Capital stars)
-        renderAtlasTargets(g);
-        renderSettlementLabelLayer(g, state, minBlockX, minBlockZ, maxBlockX, maxBlockZ);
+            // LAYER 5: Settlement Label Layer (zoom-adaptive Nation & Town names + Capital stars)
+            renderAtlasTargets(g);
+            renderSettlementLabelLayer(g, state, minBlockX, minBlockZ, maxBlockX, maxBlockZ);
 
-        // LAYER 5B: Trade & Markets Overlay Layer (v12.3.0)
-        if (mapMode == TerritoryConfig.MapMode.TRADE) {
-            renderTradeOverlayLayer(g, state);
-        }
+            // LAYER 5B: Trade & Markets Overlay Layer (v12.3.0)
+            if (mapMode == TerritoryConfig.MapMode.TRADE) {
+                renderTradeOverlayLayer(g, state);
+            }
 
-        // LAYER 6: Player Location Layer (+ coordinate search reticle if active)
-        renderPlayerLocationLayer(g, state);
+            // LAYER 6: Player Location Layer (+ coordinate search reticle if active)
+            renderPlayerLocationLayer(g, state);
 
-        // LAYER 5C: Industry & Infrastructure Overlay Layer (v12.7.0)
-        if (mapMode == TerritoryConfig.MapMode.INDUSTRY) {
-            renderIndustryOverlayLayer(g);
+            // LAYER 5C: Industry & Infrastructure Overlay Layer (v12.7.0)
+            if (mapMode == TerritoryConfig.MapMode.INDUSTRY) {
+                renderIndustryOverlayLayer(g);
+            }
         }
         g.disableScissor();
 
         // Search dropdown & Right-Click Town Info / OP Teleport Card
         renderTopAndBottomChrome(g, mx, my, state);
-        if (mapMode == TerritoryConfig.MapMode.INDUSTRY) {
+        if (mapMode == TerritoryConfig.MapMode.HISTORICAL) {
+            renderHistoricalTimelineBar(g, mx, my);
+        } else if (mapMode == TerritoryConfig.MapMode.INDUSTRY) {
             renderIndustryLegend(g);
         }
         super.render(g, mx, my, partialTick);
         renderSearchDropdown(g, mx, my);
         g.pose().pushPose();
         g.pose().translate(0, 0, 100);
-        renderAtlasCard(g);
-        renderTownPopup(g, mx, my, state);
-        renderCoordPopup(g, mx, my, state);
-        renderFlagPopup(g, mx, my, state);
-        renderFactoryPopup(g, mx, my);
+        if (mapMode == TerritoryConfig.MapMode.HISTORICAL) {
+            renderHistoricalPopup(g);
+        } else {
+            renderAtlasCard(g);
+            renderTownPopup(g, mx, my, state);
+            renderCoordPopup(g, mx, my, state);
+            renderFlagPopup(g, mx, my, state);
+            renderFactoryPopup(g, mx, my);
+        }
         g.pose().popPose();
     }
 
@@ -1804,6 +1903,226 @@ public final class PoliticalMapScreen extends Screen {
         return minecraft != null && minecraft.player != null && minecraft.player.hasPermissions(2);
     }
 
+    private void renderHistoricalPoliticalLayer(GuiGraphics g, int minBx, int minBz, int maxBx, int maxBz) {
+        ClientCalendarState cal = ClientCalendarState.INSTANCE;
+        var snap = cal.historicalMapSnapshot();
+        if (!cal.historicalMapHasData() || snap == null) {
+            return;
+        }
+        String dim = ClientMapState.INSTANCE.calibration().dimension().toString();
+        int minCx = minBx >> 4;
+        int maxCx = maxBx >> 4;
+        int minCz = minBz >> 4;
+        int maxCz = maxBz >> 4;
+
+        // Track historical nation & town centroids for readable labels
+        Map<UUID, double[]> nationCentroids = new java.util.HashMap<>();
+        Map<UUID, double[]> townCentroids = new java.util.HashMap<>();
+
+        for (var e : snap.claims.entrySet()) {
+            var ck = e.getKey();
+            if (!ck.dimension().equals(dim)) continue;
+            if (ck.x() < minCx - 1 || ck.x() > maxCx + 1 || ck.z() < minCz - 1 || ck.z() > maxCz + 1) continue;
+            UUID townId = e.getValue();
+            var town = snap.towns.get(townId);
+            UUID nationId = town != null ? town.nationId : null;
+            var nation = nationId != null ? snap.nations.get(nationId) : null;
+            int rgb = nation != null ? (nation.colorRgb & 0xFFFFFF) : dev.zeorez.historicalnations.map.NationPalette.INDEPENDENT_COLOR;
+
+            int x0 = Math.round(worldToScreenX(ck.x() * 16.0D));
+            int z0 = Math.round(worldToScreenY(ck.z() * 16.0D));
+            int x1 = Math.max(x0 + 1, Math.round(worldToScreenX((ck.x() + 1) * 16.0D)));
+            int z1 = Math.max(z0 + 1, Math.round(worldToScreenY((ck.z() + 1) * 16.0D)));
+
+            g.fill(x0, z0, x1, z1, 0x8A000000 | rgb);
+
+            // Historical occupation tint if chunk was occupied on that date
+            UUID occNat = snap.occupations.get(ck);
+            if (occNat != null) {
+                var occN = snap.nations.get(occNat);
+                int occRgb = occN != null ? (occN.colorRgb & 0xFFFFFF) : 0xCC3333;
+                g.fill(x0, z0, x1, z1, 0x66000000 | occRgb);
+                if (x1 - x0 >= 4 && z1 - z0 >= 4) {
+                    g.renderOutline(x0, z0, x1 - x0, z1 - z0, 0xDDFF5555);
+                }
+            }
+
+            if (showNationBorders) {
+                int borderCol = 0xEE000000 | ((Math.max(0, ((rgb >> 16) & 255) - 45) << 16)
+                        | (Math.max(0, ((rgb >> 8) & 255) - 45) << 8)
+                        | Math.max(0, (rgb & 255) - 45));
+                if (!Objects.equals(nationId, historicalNationAt(snap, dim, ck.x(), ck.z() - 1))) g.fill(x0, z0, x1, z0 + 2, borderCol);
+                if (!Objects.equals(nationId, historicalNationAt(snap, dim, ck.x(), ck.z() + 1))) g.fill(x0, z1 - 2, x1, z1, borderCol);
+                if (!Objects.equals(nationId, historicalNationAt(snap, dim, ck.x() - 1, ck.z()))) g.fill(x0, z0, x0 + 2, z1, borderCol);
+                if (!Objects.equals(nationId, historicalNationAt(snap, dim, ck.x() + 1, ck.z()))) g.fill(x1 - 2, z0, x1, z1, borderCol);
+            }
+
+            if (showTownBorders && x1 - x0 >= 3) {
+                int tbCol = 0x77EDE6D5;
+                if (!Objects.equals(townId, snap.claims.get(new dev.zeorez.historicalnations.chronicle.ChronicleModels.ChunkKey(dim, ck.x(), ck.z() - 1)))) g.fill(x0, z0, x1, z0 + 1, tbCol);
+                if (!Objects.equals(townId, snap.claims.get(new dev.zeorez.historicalnations.chronicle.ChronicleModels.ChunkKey(dim, ck.x() - 1, ck.z())))) g.fill(x0, z0, x0 + 1, z1, tbCol);
+            }
+
+            double bx = ck.x() * 16.0D + 8.0D;
+            double bz = ck.z() * 16.0D + 8.0D;
+            if (nationId != null) {
+                double[] acc = nationCentroids.computeIfAbsent(nationId, k -> new double[3]);
+                acc[0] += bx; acc[1] += bz; acc[2] += 1.0D;
+            }
+            if (townId != null) {
+                double[] acc = townCentroids.computeIfAbsent(townId, k -> new double[3]);
+                acc[0] += bx; acc[1] += bz; acc[2] += 1.0D;
+            }
+        }
+
+        // Draw historical nation labels
+        for (var e : nationCentroids.entrySet()) {
+            var n = snap.nations.get(e.getKey());
+            if (n == null || e.getValue()[2] <= 0) continue;
+            int sx = Math.round(worldToScreenX(e.getValue()[0] / e.getValue()[2]));
+            int sy = Math.round(worldToScreenY(e.getValue()[1] / e.getValue()[2]));
+            g.drawCenteredString(font, n.name.toUpperCase(Locale.ROOT), sx, sy - 6, 0xFFFFE7A8);
+        }
+        // Draw historical town labels when zoomed in reasonably
+        if (pixelsPerBlock >= 0.12D) {
+            for (var e : townCentroids.entrySet()) {
+                var t = snap.towns.get(e.getKey());
+                if (t == null || e.getValue()[2] <= 0) continue;
+                var n = t.nationId != null ? snap.nations.get(t.nationId) : null;
+                boolean isCap = n != null && t.id.equals(n.capitalTownId);
+                int sx = Math.round(worldToScreenX(e.getValue()[0] / e.getValue()[2]));
+                int sy = Math.round(worldToScreenY(e.getValue()[1] / e.getValue()[2]));
+                g.drawCenteredString(font, (isCap ? "★ " : "") + t.name, sx, sy + 4, 0xFFEFE6D5);
+            }
+        }
+    }
+
+    private static UUID historicalNationAt(dev.zeorez.historicalnations.chronicle.ChronicleModels.MapStateSnapshot snap, String dim, int cx, int cz) {
+        UUID tid = snap.claims.get(new dev.zeorez.historicalnations.chronicle.ChronicleModels.ChunkKey(dim, cx, cz));
+        if (tid == null) return null;
+        var t = snap.towns.get(tid);
+        return t != null ? t.nationId : null;
+    }
+
+    private void renderHistoricalTimelineBar(GuiGraphics g, int mx, int my) {
+        ClientCalendarState cal = ClientCalendarState.INSTANCE;
+        long targetSec = historicalTargetSec == Long.MIN_VALUE ? cal.currentInterpolatedEpochSeconds() : historicalTargetSec;
+        String dateLabel = dev.zeorez.historicalnations.chronicle.HistoricalCalendar.formatFullDate(targetSec);
+
+        // Top HISTORICAL VIEW badge right beneath toolbar
+        String banner = "HISTORICAL VIEW — " + dateLabel + " (READ-ONLY)";
+        int bw = Math.min(width - 16, font.width(banner) + 22);
+        int bx = (width - bw) / 2;
+        int by = toolbarHeight + 4;
+        g.fill(bx, by, bx + bw, by + 16, 0xE6231F18);
+        g.renderOutline(bx, by, bw, 16, GOLD);
+        g.drawCenteredString(font, banner, width / 2, by + 4, GOLD);
+
+        if (!cal.historicalMapHasData()) {
+            String noData = "NO HISTORICAL DATA";
+            String sub = "Earliest recorded archive baseline: "
+                    + dev.zeorez.historicalnations.chronicle.HistoricalCalendar.formatFullDate(cal.baselineEpochSeconds());
+            int ndW = Math.min(width - 24, Math.max(font.width(noData), font.width(sub)) + 28);
+            int ndX = (width - ndW) / 2;
+            int ndY = height / 2 - 22;
+            Hoi4Assets.drawTiledPanel(g, ndX, ndY, ndW, 44);
+            g.drawCenteredString(font, noData, width / 2, ndY + 11, 0xFFF2ACA2);
+            g.drawCenteredString(font, sub, width / 2, ndY + 24, 0xFFDAD4C4);
+        }
+
+        // Bottom HOI4-framed Timeline Bar right above BOTTOM_BAR_H
+        int barH = 28;
+        int barW = Math.min(width - 12, 460);
+        int barX = (width - barW) / 2;
+        int barY = height - BOTTOM_BAR_H - barH - 4;
+        Hoi4Assets.drawHeaderBar(g, barX, barY, barW, barH);
+
+        String[] labels = {"-1Y", "-1M", "-1D", "<Prev", "Next>", "+1D", "+1M", "+1Y", "Present"};
+        int pad = 4;
+        int gap = 2;
+        int btnW = Math.max(28, (barW - pad * 2 - gap * (labels.length - 1)) / labels.length);
+        int btnH = 18;
+        int btnY = barY + 5;
+        for (int i = 0; i < labels.length; i++) {
+            int cx = barX + pad + i * (btnW + gap);
+            histCtrlRects[i][0] = cx;
+            histCtrlRects[i][1] = btnY;
+            histCtrlRects[i][2] = btnW;
+            histCtrlRects[i][3] = btnH;
+            boolean hov = mx >= cx && mx <= cx + btnW && my >= btnY && my <= btnY + btnH;
+            Hoi4Assets.drawButton(g, cx, btnY, btnW, btnH, hov, false);
+            g.drawCenteredString(font, font.plainSubstrByWidth(labels[i], btnW - 2), cx + btnW / 2, btnY + 5,
+                    i == 8 ? 0xFFFFE599 : 0xFFEFE6D0);
+        }
+    }
+
+    private boolean handleHistoricalBarClick(double mx, double my) {
+        for (int i = 0; i < histCtrlRects.length; i++) {
+            int x = histCtrlRects[i][0], y = histCtrlRects[i][1], w = histCtrlRects[i][2], h = histCtrlRects[i][3];
+            if (mx >= x && mx <= x + w && my >= y && my <= y + h) {
+                histHoverTitle = null;
+                switch (i) {
+                    case 0 -> shiftHistoricalDate(-1, 0, 0);
+                    case 1 -> shiftHistoricalDate(0, -1, 0);
+                    case 2 -> shiftHistoricalDate(0, 0, -1);
+                    case 3 -> stepHistoricalMilestone(-1);
+                    case 4 -> stepHistoricalMilestone(1);
+                    case 5 -> shiftHistoricalDate(0, 0, 1);
+                    case 6 -> shiftHistoricalDate(0, 1, 0);
+                    case 7 -> shiftHistoricalDate(1, 0, 0);
+                    case 8 -> {
+                        mapMode = TerritoryConfig.MapMode.POLITICAL;
+                        histHoverTitle = null;
+                        rebuildWidgets();
+                    }
+                }
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void inspectHistoricalAt(double mx, double my) {
+        var snap = ClientCalendarState.INSTANCE.historicalMapSnapshot();
+        if (!ClientCalendarState.INSTANCE.historicalMapHasData() || snap == null) {
+            histHoverTitle = null;
+            return;
+        }
+        int wx = (int) Math.floor(screenToWorldX(mx));
+        int wz = (int) Math.floor(screenToWorldZ(my));
+        String dim = ClientMapState.INSTANCE.calibration().dimension().toString();
+        var ck = new dev.zeorez.historicalnations.chronicle.ChronicleModels.ChunkKey(dim, wx >> 4, wz >> 4);
+        UUID tid = snap.claims.get(ck);
+        if (tid == null) {
+            histHoverTitle = "Unclaimed Wilderness";
+            histHoverSub = "Chunk " + (wx >> 4) + ", " + (wz >> 4) + " (Read-Only Historical View)";
+        } else {
+            var town = snap.towns.get(tid);
+            var nation = (town != null && town.nationId != null) ? snap.nations.get(town.nationId) : null;
+            UUID occ = snap.occupations.get(ck);
+            var occN = occ != null ? snap.nations.get(occ) : null;
+            histHoverTitle = (town != null ? town.name : "Unknown Town")
+                    + (nation != null ? (" — " + nation.name) : " (Independent)");
+            histHoverSub = occN != null
+                    ? ("Occupied by " + occN.name + " on " + dev.zeorez.historicalnations.chronicle.HistoricalCalendar.formatShortDate(snap.historicalEpochSeconds))
+                    : ("Historical Territory · " + dev.zeorez.historicalnations.chronicle.HistoricalCalendar.formatShortDate(snap.historicalEpochSeconds));
+        }
+        histHoverX = (int) mx + 10;
+        histHoverY = (int) my - 10;
+    }
+
+    private void renderHistoricalPopup(GuiGraphics g) {
+        if (histHoverTitle == null) return;
+        int pw = Math.max(font.width(histHoverTitle), font.width(histHoverSub == null ? "" : histHoverSub)) + 16;
+        int ph = 32;
+        int px = Math.max(6, Math.min(width - pw - 6, histHoverX));
+        int py = Math.max(toolbarHeight + 24, Math.min(height - BOTTOM_BAR_H - 38 - ph, histHoverY));
+        g.fill(px, py, px + pw, py + ph, 0xEB1A1F1D);
+        g.renderOutline(px, py, pw, ph, GOLD);
+        g.drawString(font, histHoverTitle, px + 8, py + 6, GOLD, true);
+        if (histHoverSub != null) g.drawString(font, histHoverSub, px + 8, py + 18, CREAM, false);
+    }
+
     private void triggerOpTeleport(int targetX, int targetZ) {
         if (!isOpPlayer()) return;
         MapNetwork.CHANNEL.sendToServer(new MapNetwork.MapTeleportPacket(targetX, targetZ));
@@ -1814,6 +2133,11 @@ public final class PoliticalMapScreen extends Screen {
 
     @Override
     public boolean mouseClicked(double mx, double my, int button) {
+        // 0. Check Historical Timeline Bar clicks first in HISTORICAL mode
+        if (mapMode == TerritoryConfig.MapMode.HISTORICAL && button == 0) {
+            if (handleHistoricalBarClick(mx, my)) return true;
+        }
+
         // 0. Check Factory Info Popup clicks first
         if (popupFactory != null && button == 0
                 && mx >= factoryPopupX && mx < factoryPopupX + factoryPopupW
@@ -1960,8 +2284,12 @@ public final class PoliticalMapScreen extends Screen {
             return false;
         }
 
-        // 4. Right-click: check Factory marker in Industry mode first, then Town Info / OP Teleport Popup
+        // 4. Right-click: read-only inspect in HISTORICAL mode; normal popups in present modes
         if (button == 1) {
+            if (mapMode == TerritoryConfig.MapMode.HISTORICAL) {
+                inspectHistoricalAt(mx, my);
+                return true;
+            }
             if (mapMode == TerritoryConfig.MapMode.INDUSTRY) {
                 for (var m : industryMarkers) {
                     if (m.id() != null && Math.abs(mx - worldToScreenX(m.x())) <= 9 && Math.abs(my - worldToScreenY(m.z())) <= 9) {

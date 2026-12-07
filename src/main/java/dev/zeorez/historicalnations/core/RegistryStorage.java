@@ -71,6 +71,7 @@ final class RegistryStorage {
         registry.shops.save(root);
         root.put("Politics",registry.politics.root.copy());
         registry.parliaments.save(root);
+        registry.chronicle.save(root);
         CompoundTag notifPrefs = new CompoundTag();
         registry.notificationPrefs.forEach((uid, pref) -> {
             CompoundTag row = new CompoundTag();
@@ -233,6 +234,7 @@ final class RegistryStorage {
         registry.shops.load(root);
         registry.politics.root=root.getCompound("Politics");
         registry.parliaments.load(root);
+        registry.chronicle.load(root);
         CompoundTag notifPrefs = root.getCompound("NotificationPrefs");
         for (String key : notifPrefs.getAllKeys()) {
             try {

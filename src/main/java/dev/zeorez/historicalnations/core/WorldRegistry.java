@@ -38,6 +38,12 @@ public final class WorldRegistry extends SavedData implements HistoricalNationsA
         if (revision != history.size()) throw new RuleViolation("city_conflict");
         history.add(new CityEvaluation(player.getUUID(), System.currentTimeMillis(), draft));
         super.setDirty();
+        Town evalTown = towns.get(town);
+        if (evalTown != null) {
+            var eval = history.get(history.size() - 1);
+            dev.zeorez.historicalnations.chronicle.ChronicleService.onCityEvaluated(
+                    this, evalTown, "Level " + eval.draft().level(), eval.draft().total(), player.getUUID());
+        }
         dev.zeorez.historicalnations.map.PoliticalMapServer.get(player.server).evaluationChanged(town, draft);
         dev.zeorez.historicalnations.gui.PanelNetwork.refreshTown(player.server, town);
     }
@@ -54,6 +60,7 @@ public final class WorldRegistry extends SavedData implements HistoricalNationsA
     public final dev.zeorez.historicalnations.industry.FactoryRegistry industry = new dev.zeorez.historicalnations.industry.FactoryRegistry(this);
     public void industryChanged() { super.setDirty(); }
     public final dev.zeorez.historicalnations.parliament.ParliamentBook parliaments = new dev.zeorez.historicalnations.parliament.ParliamentBook(this);
+    public final dev.zeorez.historicalnations.chronicle.ChronicleBook chronicle = new dev.zeorez.historicalnations.chronicle.ChronicleBook(this);
     public void politicalDataChanged() { super.setDirty(); }
     public int getNationTariffBps(UUID nationId) { return trade.tariff(nationId); }
     public void setNationTariffByLaw(UUID nationId, int bps) { trade.setTariffByLaw(nationId, bps); }
@@ -143,12 +150,15 @@ public final class WorldRegistry extends SavedData implements HistoricalNationsA
     public void link(Territory.Location location, Territory territory) {
         require(territories.putIfAbsent(location, territory) == null, "land_occupied");
         properties.add(location);
+        dev.zeorez.historicalnations.chronicle.ChronicleService.onTerritoryLinked(this, location, territory, false);
         setDirty();
     }
 
     public void unlink(Territory.Location location) {
-        if (territories.remove(location) != null) {
+        Territory removed = territories.remove(location);
+        if (removed != null) {
             properties.remove(location);
+            dev.zeorez.historicalnations.chronicle.ChronicleService.onTerritoryUnlinked(this, location, removed);
             for (var shop : shops.inChunk(location)) {
                 if (shop.status == dev.zeorez.historicalnations.shop.ShopModels.ShopStatus.ACTIVE) {
                     shop.status = dev.zeorez.historicalnations.shop.ShopModels.ShopStatus.EVACUATING;
@@ -184,6 +194,7 @@ public final class WorldRegistry extends SavedData implements HistoricalNationsA
             }
             dev.zeorez.historicalnations.industry.IndustryBridge.onChunkPropertyChanged(null, this, location);
         }
+        dev.zeorez.historicalnations.chronicle.ChronicleService.onTerritoryLinked(this, location, newTerritory, true);
         setDirty();
     }
 
@@ -324,6 +335,7 @@ public final class WorldRegistry extends SavedData implements HistoricalNationsA
         territories.put(location, territory);
         properties.add(location);
         settlementTowns.put(founding.id(),townId);
+        dev.zeorez.historicalnations.chronicle.ChronicleService.onTownFounded(this, town, actor, location);
         setDirty();
         return town;
     }
@@ -409,7 +421,9 @@ public final class WorldRegistry extends SavedData implements HistoricalNationsA
         require(!actor.equals(successor) && town.id().equals(playerTowns.get(successor)), "invalid_successor");
         require(territoryLocations(town.id()).isEmpty(), "land_transfer");
         deputies.remove(town.id(), successor);
-        towns.put(town.id(), new Town(town.id(), town.name(), successor));
+        Town updated = new Town(town.id(), town.name(), successor);
+        towns.put(town.id(), updated);
+        dev.zeorez.historicalnations.chronicle.ChronicleService.onMayorChanged(this, updated, actor, successor);
         setDirty();
     }
     public void leaveTown(UUID actor) {
@@ -439,6 +453,7 @@ public final class WorldRegistry extends SavedData implements HistoricalNationsA
     public void disbandTown(UUID actor) {
         Town town = checkDisband(actor);
         require(territoryLocations(town.id()).isEmpty(), "land_remaining");
+        Nation formerNation = getTownNation(town.id()).orElse(null);
         ledger.close(Ledger.Account.town(town.id()), actor);
         deputies.remove(town.id());
         descriptions.remove(town.id());
@@ -458,6 +473,8 @@ public final class WorldRegistry extends SavedData implements HistoricalNationsA
         townNations.remove(town.id());
         townInvites.removeIf(i -> i.issuer().equals(town.id()));
         nationInvites.removeIf(i -> i.recipient().equals(town.id()));
+        dev.zeorez.historicalnations.chronicle.ChronicleService.onTownDisbanded(
+                this, town, actor, formerNation != null ? formerNation.id() : null, formerNation != null ? formerNation.name() : "");
         setDirty();
     }
 
@@ -481,6 +498,7 @@ public final class WorldRegistry extends SavedData implements HistoricalNationsA
         nationColors.put(nation.id(), NationPalette.pickDistinct(nationColors.values(), nation.id()));
         ledger.market.bank(nation.id());
         joinNation(town, nation);
+        dev.zeorez.historicalnations.chronicle.ChronicleService.onNationFounded(this, nation, town, actor);
         return nation;
     }
 
@@ -492,6 +510,7 @@ public final class WorldRegistry extends SavedData implements HistoricalNationsA
     public void setNationColor(UUID actor, int rgb) {
         Nation nation = ledNation(actor);
         nationColors.put(nation.id(), rgb & 0xFFFFFF);
+        dev.zeorez.historicalnations.chronicle.ChronicleService.onNationColorChanged(this, nation, rgb & 0xFFFFFF);
         setDirty();
     }
 
@@ -505,6 +524,7 @@ public final class WorldRegistry extends SavedData implements HistoricalNationsA
         require(findNation(clean).map(n -> n.id().equals(nation.id())).orElse(true), "name_taken");
         Nation updated = new Nation(nation.id(), clean, nation.capitalTown());
         nations.put(nation.id(), updated);
+        dev.zeorez.historicalnations.chronicle.ChronicleService.onNationRenamed(this, updated, nation.name(), clean, actor);
         setDirty();
         return updated;
     }
@@ -513,9 +533,11 @@ public final class WorldRegistry extends SavedData implements HistoricalNationsA
         Nation nation = ledNation(actor);
         Town target = namedTown(townName);
         require(nation.id().equals(townNations.get(target.id())), "not_member_town");
+        Town oldCap = towns.get(nation.capitalTown());
         Nation updated = new Nation(nation.id(), nation.name(), target.id());
         nations.put(nation.id(), updated);
         wars.ongoingWarsOfNation(nation.id()).forEach(w -> w.peaceDraft.resetApprovals());
+        dev.zeorez.historicalnations.chronicle.ChronicleService.onCapitalChanged(this, updated, oldCap, target, actor);
         setDirty();
         return updated;
     }
@@ -543,7 +565,10 @@ public final class WorldRegistry extends SavedData implements HistoricalNationsA
             require(!wars.isTownInOngoingWar(town.id()), "in_active_war");
         }
         require(nationInvites.remove(new Invitation(nation.id(), town.id())), "no_invitation");
-        if (accept) joinNation(town, nation);
+        if (accept) {
+            joinNation(town, nation);
+            dev.zeorez.historicalnations.chronicle.ChronicleService.onTownJoinedNation(this, town, nation);
+        }
         setDirty();
     }
     private void requireNonCapital(Town town) {
@@ -557,6 +582,7 @@ public final class WorldRegistry extends SavedData implements HistoricalNationsA
         members(town.id()).forEach(p -> politics.departed(p,nation.id()));
         townNations.remove(town.id());
         dev.zeorez.historicalnations.industry.IndustryBridge.onTownNationChanged(null, this, town.id(), nation.id(), null);
+        dev.zeorez.historicalnations.chronicle.ChronicleService.onTownLeftNation(this, town, nation);
         setDirty();
     }
     public void disbandNation(UUID actor) {
@@ -581,6 +607,7 @@ public final class WorldRegistry extends SavedData implements HistoricalNationsA
             dev.zeorez.historicalnations.industry.IndustryBridge.onTownNationChanged(null, this, tid, nation.id(), null);
         }
         nationInvites.removeIf(i -> i.issuer().equals(nation.id()));
+        dev.zeorez.historicalnations.chronicle.ChronicleService.onNationDisbanded(this, nation, actor);
         setDirty();
     }
 
@@ -590,7 +617,11 @@ public final class WorldRegistry extends SavedData implements HistoricalNationsA
         require(dev.zeorez.historicalnations.parliament.GovernmentAuthority.canManageDiplomacy(this, own, actor), "leader_only");
         require(!own.id().equals(target.id()), "same_nation");
         require(wars.findOngoingWarBetween(own.id(), target.id(), false).isEmpty(), "at_war");
-        return wars.proposeOrAcceptAlliance(own.id(), target.id());
+        boolean formed = wars.proposeOrAcceptAlliance(own.id(), target.id());
+        if (formed) {
+            dev.zeorez.historicalnations.chronicle.ChronicleService.onAllianceChanged(this, own, target, true, actor);
+        }
+        return formed;
     }
 
     /** Dissolves an alliance or pending alliance offer between actor's nation and target nation. */
@@ -598,7 +629,11 @@ public final class WorldRegistry extends SavedData implements HistoricalNationsA
         Nation own = country(actor);
         require(dev.zeorez.historicalnations.parliament.GovernmentAuthority.canManageDiplomacy(this, own, actor), "leader_only");
         require(!own.id().equals(target.id()), "same_nation");
+        boolean wasAllied = wars.areAllied(own.id(), target.id());
         require(wars.removeAlliance(own.id(), target.id()), "not_allied");
+        if (wasAllied) {
+            dev.zeorez.historicalnations.chronicle.ChronicleService.onAllianceChanged(this, own, target, false, actor);
+        }
     }
 
     // --- Shop Economy, Currency, Embargo & Tariff Bridges ---

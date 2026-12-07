@@ -98,7 +98,7 @@ public final class PoliticalPanel {
             return;
         }
         if (q.view()==View.NATIONS || q.view()==View.TOWNS) { directory(null); return; }
-        boolean national=switch(q.view()) { case NATION, MEMBER_TOWNS, NATION_OFFICE -> true; default -> false; };
+        boolean national=switch(q.view()) { case NATION, MEMBER_TOWNS, NATION_OFFICE, NATION_HISTORY -> true; default -> false; };
         UUID id=q.target();
         if (q.view()==View.MEMBER) {
             Town t=data.getPlayerTown(id).orElse(null);
@@ -115,6 +115,10 @@ public final class PoliticalPanel {
             return;
         }
         if (id==null) id=national ? country==null?null:country.id() : home==null?null:home.id();
+        if (q.view() == View.TOWN_HISTORY || q.view() == View.NATION_HISTORY) {
+            buildEntityHistoryView(id, national);
+            return;
+        }
         Town t=data.towns.get(id); Nation n=data.nations.get(id);
         if (national ? n==null : t==null) { title(national?"@no_nation":"@no_town"); return; }
         out.putUUID("subject",id); title(national?n.name():t.name());
@@ -178,6 +182,7 @@ public final class PoliticalPanel {
             case MEMBER_TOWNS -> directory(n);
             case TOWN -> {
                 if (dev.zeorez.historicalnations.industry.FactoryCommands.enabled()) rows.add(link(row("@industry", ">"),View.TOWN_INDUSTRY,id));
+                rows.add(link(row("@history", ">"), View.TOWN_HISTORY, id));
                 var parent=data.getTownNation(id).orElse(null);
                 field("mayor",name(t.mayor()));
                 field("deputy",data.deputy(id)==null?"@none":name(data.deputy(id)));
@@ -213,6 +218,7 @@ public final class PoliticalPanel {
             }
             case NATION -> {
                 if (dev.zeorez.historicalnations.industry.FactoryCommands.enabled()) rows.add(link(row("@industry", ">"),View.NATION_INDUSTRY,id));
+                rows.add(link(row("@history", ">"), View.NATION_HISTORY, id));
                 counts(); var capital=data.towns.get(n.capitalTown()); var towns=data.getNationTowns(id);
                 rows.add(link(row("Politics & Government",data.politics.office(id).getString("government")),View.GOVERNMENT,id));
                 var parl = data.parliaments.getByNation(id);
@@ -243,6 +249,70 @@ public final class PoliticalPanel {
                 field("active_wars",activeWars.isEmpty()?"@none":""+activeWars.size());
             }
             default -> {}
+        }
+    }
+
+    private void buildEntityHistoryView(UUID id, boolean national) {
+        if (id == null) {
+            title(national ? "@no_nation" : "@no_town");
+            return;
+        }
+        var meta = national ? data.chronicle.nationMeta(id) : data.chronicle.townMeta(id);
+        if (meta == null) {
+            if (national) {
+                Nation n = data.nations.get(id);
+                if (n != null) meta = data.chronicle.ensureNationMeta(n, false);
+            } else {
+                Town t = data.towns.get(id);
+                if (t != null) meta = data.chronicle.ensureTownMeta(t, false);
+            }
+        }
+        if (meta == null) {
+            title(national ? "@no_nation" : "@no_town");
+            return;
+        }
+        out.putUUID("subject", id);
+        title(meta.currentName + " — History");
+        long nowSec = data.chronicle.calendar().currentEpochSeconds();
+        String foundedText = meta.preCalendarLegacy
+                ? "Established before 1 January 1936"
+                : dev.zeorez.historicalnations.chronicle.HistoricalCalendar.formatFullDate(meta.foundedEpochSeconds);
+        field("founded", foundedText);
+        if (meta.dissolved) {
+            field("status", "Dissolved (" + dev.zeorez.historicalnations.chronicle.HistoricalCalendar.formatFullDate(meta.dissolvedEpochSeconds) + ")");
+            field("age", dev.zeorez.historicalnations.chronicle.HistoricalCalendar.formatAge(meta.foundedEpochSeconds, meta.dissolvedEpochSeconds));
+        } else {
+            field("status", "Active");
+            field("age", dev.zeorez.historicalnations.chronicle.HistoricalCalendar.formatAge(meta.foundedEpochSeconds, nowSec));
+        }
+        if (!meta.nameHistory.isEmpty()) {
+            StringBuilder names = new StringBuilder();
+            for (var line : meta.nameHistory) {
+                if (!names.isEmpty()) names.append("; ");
+                names.append(dev.zeorez.historicalnations.chronicle.HistoricalCalendar.formatShortDate(line.historicalEpochSeconds()))
+                        .append(": ").append(line.summary());
+            }
+            field("previous_names", names.toString());
+        }
+        if (!meta.leadershipHistory.isEmpty()) {
+            int start = Math.max(0, meta.leadershipHistory.size() - 5);
+            for (int i = meta.leadershipHistory.size() - 1; i >= start; i--) {
+                var line = meta.leadershipHistory.get(i);
+                rows.add(row("@@" + dev.zeorez.historicalnations.chronicle.HistoricalCalendar.formatShortDate(line.historicalEpochSeconds()),
+                        "@@" + line.summary()));
+            }
+        }
+        UUID viewerNation = data.getPlayerNation(viewer.getUUID()).map(Nation::id).orElse(null);
+        var historyEvents = data.chronicle.queryEvents(
+                null, null, null,
+                national ? id : null,
+                national ? null : id,
+                "", viewer.hasPermissions(2), viewerNation);
+        int limit = Math.min(20, historyEvents.size());
+        for (int i = 0; i < limit; i++) {
+            var ev = historyEvents.get(i);
+            rows.add(row("@@[" + dev.zeorez.historicalnations.chronicle.HistoricalCalendar.formatShortDate(ev.historicalEpochSeconds) + "] " + ev.category.name(),
+                    "@@" + ev.title));
         }
     }
 

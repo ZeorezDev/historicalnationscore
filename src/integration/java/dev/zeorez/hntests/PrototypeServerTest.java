@@ -47,6 +47,8 @@ public final class PrototypeServerTest {
     private final java.util.Map<String, java.util.Set<UUID>> parlAcks = new java.util.HashMap<>();
     private UUID parlNetNationId;
     private UUID parlNetBillId;
+    private int chronNetStage;
+    private final java.util.Map<String, java.util.Set<UUID>> chronAcks = new java.util.HashMap<>();
     private net.minecraft.core.BlockPos shopNetChestPos;
     private UUID shopNetShopId;
     private UUID shopNetRaceShopId;
@@ -66,6 +68,18 @@ public final class PrototypeServerTest {
             MinecraftForge.EVENT_BUS.addListener(this::registerIndustryAck);
         if ("parliamentNetwork".equals(System.getProperty("hn.test.phase")))
             MinecraftForge.EVENT_BUS.addListener(this::registerParliamentAck);
+        if ("chronicleNetwork".equals(System.getProperty("hn.test.phase")))
+            MinecraftForge.EVENT_BUS.addListener(this::registerChronicleAck);
+    }
+    private void registerChronicleAck(net.minecraftforge.event.RegisterCommandsEvent event) {
+        event.getDispatcher().register(net.minecraft.commands.Commands.literal("hnchronack")
+                .then(net.minecraft.commands.Commands.argument("step", com.mojang.brigadier.arguments.StringArgumentType.word())
+                        .executes(c -> {
+                            String step = com.mojang.brigadier.arguments.StringArgumentType.getString(c, "step");
+                            chronAcks.computeIfAbsent(step, k -> new java.util.HashSet<>())
+                                    .add(c.getSource().getPlayerOrException().getUUID());
+                            return 1;
+                        })));
     }
     private void registerParliamentAck(net.minecraftforge.event.RegisterCommandsEvent event) {
         event.getDispatcher().register(net.minecraft.commands.Commands.literal("hnparlack")
@@ -114,7 +128,7 @@ public final class PrototypeServerTest {
         MinecraftServer server = event.getServer();
         if (ran || phase.isEmpty() || event.phase != TickEvent.Phase.END || server.getTickCount() < 40) return;
         if(phase.equals("warSetup") && server.getTickCount()%20!=0) return;
-        if((phase.startsWith("geo") || java.util.Set.of("shopSetup","travelSetup","warSetup","industrySetup","industryRestart","industryAbsent","industryNetwork","parliamentSetup","parliamentRestart","parliamentNetwork","notifySetup","notifyRestart").contains(phase))
+        if((phase.startsWith("geo") || java.util.Set.of("shopSetup","travelSetup","warSetup","industrySetup","industryRestart","industryAbsent","industryNetwork","parliamentSetup","parliamentRestart","parliamentNetwork","notifySetup","notifyRestart","chronicleSetup","chronicleRestart","chronicleNetwork").contains(phase))
                 && server.getTickCount()<1200) {
             try { dev.zeorez.historicalnations.geography.Geography.get(server).atlas(); }
             catch(CommandSyntaxException loading){return;}
@@ -169,6 +183,58 @@ public final class PrototypeServerTest {
                 }
             } catch (Throwable error) {
                 LogUtils.getLogger().error("HN INTEGRATION FAIL industryNetwork", error);
+            }
+            ran = true;
+            server.halt(false);
+            return;
+        }
+        if (phase.equals("chronicleNetwork")) {
+            try {
+                if (server.getTickCount() > 9600) throw new AssertionError("chronicleNetwork timeout at stage " + chronNetStage);
+                var a = server.getPlayerList().getPlayerByName("HnNetA");
+                var b = server.getPlayerList().getPlayerByName("HnNetB");
+                if (a == null || b == null) return;
+                var suite = new Suite(server);
+                var level = server.overworld();
+                var data = WorldRegistry.get(server);
+
+                if (chronNetStage == 0) {
+                    var city = dev.zeorez.historicalnations.geography.Geography.get(server).atlas().byId(788886);
+                    int gy = level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, city.x(), city.z());
+                    if (gy < -60) gy = -60;
+                    a.teleportTo(level, city.x() + 0.5, gy + 1, city.z() + 0.5, 0f, 0f);
+                    b.teleportTo(level, city.x() + 2.5, gy + 1, city.z() + 0.5, 0f, 0f);
+                    dev.zeorez.historicalnations.core.GoldCosts.giveGold(a, 200);
+                    suite.found(a, city.name());
+                    suite.command(a, "nation create Yugoslavia", "nation_created");
+                    // Promote HnNetA as OP for admin calendar HUD screenshot & controls; keep HnNetB non-admin!
+                    server.getPlayerList().op(a.getGameProfile());
+                    dev.zeorez.historicalnations.chronicle.ChronicleService.syncToAll(server);
+                    a.sendSystemMessage(Component.literal("HN_CHRON_A_START"));
+                    b.sendSystemMessage(Component.literal("HN_CHRON_B_START"));
+                    chronNetStage = 1;
+                    return;
+                }
+                if (chronNetStage == 1) {
+                    if (!chronAcks.getOrDefault("a_running_shot", java.util.Set.of()).contains(a.getUUID())
+                            || !chronAcks.getOrDefault("b_done", java.util.Set.of()).contains(b.getUUID())) return;
+                    // Verify non-admin B's unauthorized PAUSE attempt was REJECTED!
+                    check(!data.chronicle.calendar().isPaused(), "Non-admin Client B PAUSE packet was rejected by server");
+                    check(data.chronicle.isHudHidden(b.getUUID()) && !data.chronicle.isHudHidden(a.getUUID()),
+                            "Client B HUD hidden independently while Client A HUD remains visible");
+                    // Now admin pauses calendar & advances to capture paused HOI4 HUD + opens Chronicle/Calendar/News/Historical Map
+                    data.chronicle.calendar().setPaused(true, "HnNetA", a.getUUID());
+                    dev.zeorez.historicalnations.chronicle.ChronicleService.syncToAll(server);
+                    a.sendSystemMessage(Component.literal("HN_CHRON_A_PAUSED_SHOT"));
+                    chronNetStage = 2;
+                    return;
+                }
+                if (chronNetStage == 2) {
+                    if (!chronAcks.getOrDefault("a_all_done", java.util.Set.of()).contains(a.getUUID())) return;
+                    LogUtils.getLogger().info("HN INTEGRATION PASS chronicleNetwork");
+                }
+            } catch (Throwable error) {
+                LogUtils.getLogger().error("HN INTEGRATION FAIL chronicleNetwork", error);
             }
             ran = true;
             server.halt(false);
@@ -547,6 +613,7 @@ public final class PrototypeServerTest {
             var suite = new Suite(server);
             switch (phase) {
                 case "industrySetup","industryRestart","industryAbsent" -> IndustryTest.run(suite,phase);
+                case "chronicleSetup","chronicleRestart" -> ChronicleTest.run(suite,phase);
                 case "setup" -> suite.setup();
                 case "verify" -> suite.verify();
                 case "territorySetup" -> suite.territorySetup();

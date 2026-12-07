@@ -46,6 +46,8 @@ final class CurrencyMarket {
                 && currencies.values().stream().noneMatch(c -> c.name.equalsIgnoreCase(clean)), "currency_invalid");
         m.code = code; m.name = clean; m.symbol = symbol;
         currencies.put(code, m);
+        registry.getNationById(nation).ifPresent(n ->
+                dev.zeorez.historicalnations.chronicle.ChronicleService.onCurrencyCreated(registry, n, code, clean, null));
         registry.setDirty();
     }
     void issue(UUID leader, long amount, long day) {

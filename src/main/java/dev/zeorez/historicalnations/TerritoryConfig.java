@@ -11,7 +11,7 @@ public final class TerritoryConfig {
     public static final ForgeConfigSpec.IntValue PARTS = BUILDER.defineInRange("maxCuboidsPerQuarter", 16, 1, 128);
     public static final ForgeConfigSpec.BooleanValue ENTRY = BUILDER.define("quarterEntryMessages", true);
     public enum Liquidation { REQUIRE_EMPTY, PAY_LEADER }
-    public enum MapMode { POLITICAL, TERRAIN, WAR, TRADE, INDUSTRY }
+    public enum MapMode { POLITICAL, TERRAIN, WAR, TRADE, INDUSTRY, HISTORICAL }
     public enum NotificationDisplayMode { ACTION_BAR, CHAT, BOSSBAR, NONE }
     public static final ForgeConfigSpec.ConfigValue<String> CURRENCY = BUILDER.define("currencyName", "Lira");
     public static final ForgeConfigSpec.ConfigValue<String> SYMBOL = BUILDER.define("currencySymbol", "₺");
@@ -234,6 +234,53 @@ public final class TerritoryConfig {
     public static final ForgeConfigSpec.ConfigValue<String> NOTIFY_FMT_PLOT_TYPE;
     public static final ForgeConfigSpec.ConfigValue<String> NOTIFY_FMT_GROUP;
     public static final ForgeConfigSpec.ConfigValue<String> NOTIFY_FMT_OCCUPIED;
+
+    // v13.1.0 Historical Calendar, World Chronicle & Historical Map configuration
+    public static final ForgeConfigSpec.BooleanValue CAL_ENABLED;
+    public static final ForgeConfigSpec.IntValue CAL_START_YEAR;
+    public static final ForgeConfigSpec.IntValue CAL_START_MONTH;
+    public static final ForgeConfigSpec.IntValue CAL_START_DAY;
+    public static final ForgeConfigSpec.IntValue CAL_START_HOUR;
+    public static final ForgeConfigSpec.IntValue CAL_START_MINUTE;
+    public static final ForgeConfigSpec.IntValue CAL_DAYS_PER_REAL_DAY;
+    public static final ForgeConfigSpec.IntValue CAL_DEFAULT_SPEED;
+    public static final ForgeConfigSpec.BooleanValue CAL_ADVANCE_WHILE_OFFLINE;
+    public static final ForgeConfigSpec.IntValue CAL_MAX_OFFLINE_ADVANCE_DAYS;
+    public static final ForgeConfigSpec.BooleanValue CAL_ALLOW_BACKWARD_TIME_CHANGES;
+
+    public static final ForgeConfigSpec.BooleanValue CAL_HUD_ENABLED;
+    public static final ForgeConfigSpec.BooleanValue CAL_HUD_ALLOW_PLAYER_TOGGLE;
+    public static final ForgeConfigSpec.DoubleValue CAL_HUD_SCALE;
+    public static final ForgeConfigSpec.IntValue CAL_HUD_OFFSET_X;
+    public static final ForgeConfigSpec.IntValue CAL_HUD_OFFSET_Y;
+
+    public static final ForgeConfigSpec.DoubleValue CAL_SPEED_1_MULT;
+    public static final ForgeConfigSpec.DoubleValue CAL_SPEED_2_MULT;
+    public static final ForgeConfigSpec.DoubleValue CAL_SPEED_3_MULT;
+    public static final ForgeConfigSpec.DoubleValue CAL_SPEED_4_MULT;
+    public static final ForgeConfigSpec.DoubleValue CAL_SPEED_5_MULT;
+
+    public static final ForgeConfigSpec.BooleanValue CHRONICLE_ENABLED;
+    public static final ForgeConfigSpec.BooleanValue CHRONICLE_RECORD_POLITICAL;
+    public static final ForgeConfigSpec.BooleanValue CHRONICLE_RECORD_WAR;
+    public static final ForgeConfigSpec.BooleanValue CHRONICLE_RECORD_DIPLOMACY;
+    public static final ForgeConfigSpec.BooleanValue CHRONICLE_RECORD_ELECTION;
+    public static final ForgeConfigSpec.BooleanValue CHRONICLE_RECORD_LEGISLATION;
+    public static final ForgeConfigSpec.BooleanValue CHRONICLE_RECORD_INDUSTRY;
+    public static final ForgeConfigSpec.BooleanValue CHRONICLE_ENABLE_MAJOR_EVENT_POPUP;
+    public static final ForgeConfigSpec.BooleanValue CHRONICLE_DEFAULT_TOAST_ONLY;
+    public static final ForgeConfigSpec.IntValue CHRONICLE_MAX_EVENTS_PER_PAGE;
+
+    public static final ForgeConfigSpec.BooleanValue HIST_MAP_ENABLED;
+    public static final ForgeConfigSpec.BooleanValue HIST_MAP_RECORD_CHANGES;
+    public static final ForgeConfigSpec.IntValue HIST_MAP_CHECKPOINT_INTERVAL_DAYS;
+    public static final ForgeConfigSpec.IntValue HIST_MAP_MAX_CHECKPOINTS;
+    public static final ForgeConfigSpec.BooleanValue HIST_MAP_ALLOW_ALL_PLAYERS;
+
+    public static final ForgeConfigSpec.BooleanValue SEC_REQUIRE_ADMIN_TIME_CONTROLS;
+    public static final ForgeConfigSpec.BooleanValue SEC_REQUIRE_ADMIN_DATE_SET;
+    public static final ForgeConfigSpec.BooleanValue SEC_REQUIRE_CONFIRM_BACKWARD_DATE;
+    public static final ForgeConfigSpec.BooleanValue SEC_AUDIT_ADMIN_TIME_CHANGES;
 
     static {
         BUILDER.push("economy");
@@ -673,6 +720,84 @@ public final class TerritoryConfig {
         NOTIFY_FMT_OCCUPIED = BUILDER.define("occupied", "&c[%s]");
         BUILDER.pop();
 
+        BUILDER.pop();
+
+        // v13.1.0 Historical Calendar, World Chronicle & Historical Map
+        BUILDER.push("historicalCalendar");
+        CAL_ENABLED = BUILDER.comment("Master switch for the server-authoritative Historical Calendar system.")
+                .define("enabled", true);
+        CAL_START_YEAR = BUILDER.comment("Initial historical year when a world initializes its calendar for the first time (default: 1936).")
+                .defineInRange("startYear", 1936, 1, 9999);
+        CAL_START_MONTH = BUILDER.defineInRange("startMonth", 1, 1, 12);
+        CAL_START_DAY = BUILDER.defineInRange("startDay", 1, 1, 31);
+        CAL_START_HOUR = BUILDER.defineInRange("startHour", 12, 0, 23);
+        CAL_START_MINUTE = BUILDER.defineInRange("startMinute", 0, 0, 59);
+        CAL_DAYS_PER_REAL_DAY = BUILDER.comment("Historical days elapsed per 1 real-world 24h day at normal speed (Speed 3 = 1.0x). Default: 7.")
+                .defineInRange("historicalDaysPerRealDay", 7, 1, 3650);
+        CAL_DEFAULT_SPEED = BUILDER.comment("Initial historical clock speed level (1=0.25x, 2=0.5x, 3=1.0x, 4=2.0x, 5=4.0x).")
+                .defineInRange("defaultSpeed", 3, 1, 5);
+        CAL_ADVANCE_WHILE_OFFLINE = BUILDER.comment("Whether historical time advances while the server is shut down (false = pauses cleanly on shutdown).")
+                .define("advanceWhileOffline", false);
+        CAL_MAX_OFFLINE_ADVANCE_DAYS = BUILDER.comment("Maximum historical days allowed to elapse during a single offline period when advanceWhileOffline = true (0 = unlimited).")
+                .defineInRange("maxOfflineAdvanceDays", 0, 0, 36500);
+        CAL_ALLOW_BACKWARD_TIME_CHANGES = BUILDER.comment("Allow administrators to set the historical calendar date backward (blocked by default to protect archive chronology).")
+                .define("allowBackwardTimeChanges", false);
+
+        BUILDER.push("hud");
+        CAL_HUD_ENABLED = BUILDER.comment("Display the persistent Hearts of Iron IV upper-right historical date HUD.")
+                .define("enabled", true);
+        CAL_HUD_ALLOW_PLAYER_TOGGLE = BUILDER.comment("Allow players to hide or show the HOI4 Date HUD via /calendar togglehud.")
+                .define("allowPlayerToggle", true);
+        CAL_HUD_SCALE = BUILDER.comment("Base render scale multiplier for the HOI4 Date HUD.")
+                .defineInRange("scale", 1.0D, 0.5D, 2.0D);
+        CAL_HUD_OFFSET_X = BUILDER.comment("Horizontal pixel offset for the HOI4 Date HUD.")
+                .defineInRange("offsetX", 0, -500, 500);
+        CAL_HUD_OFFSET_Y = BUILDER.comment("Vertical pixel offset for the HOI4 Date HUD.")
+                .defineInRange("offsetY", 0, -500, 500);
+        BUILDER.pop();
+
+        BUILDER.push("speeds");
+        CAL_SPEED_1_MULT = BUILDER.defineInRange("speed1Multiplier", 0.25D, 0.01D, 100.0D);
+        CAL_SPEED_2_MULT = BUILDER.defineInRange("speed2Multiplier", 0.50D, 0.01D, 100.0D);
+        CAL_SPEED_3_MULT = BUILDER.defineInRange("speed3Multiplier", 1.00D, 0.01D, 100.0D);
+        CAL_SPEED_4_MULT = BUILDER.defineInRange("speed4Multiplier", 2.00D, 0.01D, 100.0D);
+        CAL_SPEED_5_MULT = BUILDER.defineInRange("speed5Multiplier", 4.00D, 0.01D, 100.0D);
+        BUILDER.pop();
+
+        BUILDER.pop();
+
+        BUILDER.push("worldChronicle");
+        CHRONICLE_ENABLED = BUILDER.comment("Enable automatic World Chronicle historical event recording and archive GUI.")
+                .define("enabled", true);
+        CHRONICLE_RECORD_POLITICAL = BUILDER.define("recordPoliticalEvents", true);
+        CHRONICLE_RECORD_WAR = BUILDER.define("recordWarEvents", true);
+        CHRONICLE_RECORD_DIPLOMACY = BUILDER.define("recordDiplomacyEvents", true);
+        CHRONICLE_RECORD_ELECTION = BUILDER.define("recordElectionEvents", true);
+        CHRONICLE_RECORD_LEGISLATION = BUILDER.define("recordLegislationEvents", true);
+        CHRONICLE_RECORD_INDUSTRY = BUILDER.define("recordIndustryEvents", true);
+        CHRONICLE_ENABLE_MAJOR_EVENT_POPUP = BUILDER.comment("Enable HOI4-style World News major event notifications.")
+                .define("enableMajorEventPopup", true);
+        CHRONICLE_DEFAULT_TOAST_ONLY = BUILDER.comment("Deliver major world news as a non-blocking toast by default (click/command opens full HOI4 newspaper window).")
+                .define("defaultMajorEventToastOnly", true);
+        CHRONICLE_MAX_EVENTS_PER_PAGE = BUILDER.defineInRange("maxEventsPerPage", 25, 5, 100);
+        BUILDER.pop();
+
+        BUILDER.push("historicalMap");
+        HIST_MAP_ENABLED = BUILDER.comment("Enable the Historical Political Map timeline mode inside the Political World Map.")
+                .define("enabled", true);
+        HIST_MAP_RECORD_CHANGES = BUILDER.comment("Record incremental territorial border changes and periodic checkpoints for historical map reconstruction.")
+                .define("recordTerritorialChanges", true);
+        HIST_MAP_CHECKPOINT_INTERVAL_DAYS = BUILDER.comment("Historical days between periodic compressed territorial checkpoints.")
+                .defineInRange("checkpointIntervalHistoricalDays", 30, 1, 3650);
+        HIST_MAP_MAX_CHECKPOINTS = BUILDER.defineInRange("maxCheckpoints", 500, 10, 5000);
+        HIST_MAP_ALLOW_ALL_PLAYERS = BUILDER.define("allowHistoricalMapForAllPlayers", true);
+        BUILDER.pop();
+
+        BUILDER.push("security");
+        SEC_REQUIRE_ADMIN_TIME_CONTROLS = BUILDER.define("requireAdminForTimeControls", true);
+        SEC_REQUIRE_ADMIN_DATE_SET = BUILDER.define("requireAdminForDateSet", true);
+        SEC_REQUIRE_CONFIRM_BACKWARD_DATE = BUILDER.define("requireConfirmationForBackwardDate", true);
+        SEC_AUDIT_ADMIN_TIME_CHANGES = BUILDER.define("auditAdminTimeChanges", true);
         BUILDER.pop();
     }
 

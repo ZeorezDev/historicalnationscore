@@ -27,6 +27,7 @@ public final class HistoricalNations {
         dev.zeorez.historicalnations.shop.ShopNetwork.register();
         dev.zeorez.historicalnations.industry.FactoryNetwork.register();
         dev.zeorez.historicalnations.parliament.ParliamentNetwork.register();
+        dev.zeorez.historicalnations.chronicle.ChronicleNetwork.register();
         net.minecraftforge.fml.DistExecutor.unsafeRunWhenOn(
                 net.minecraftforge.api.distmarker.Dist.CLIENT,
                 () -> dev.zeorez.historicalnations.client.MapClientInit::initClientNetwork);
@@ -57,6 +58,9 @@ public final class HistoricalNations {
         ModLoadingContext.get().registerConfig(ModConfig.Type.SERVER, dev.zeorez.historicalnations.core.PoliticsConfig.SPEC, "historical_nations-politics.toml");
         MinecraftForge.EVENT_BUS.addListener(dev.zeorez.historicalnations.core.Politics::tick);
         MinecraftForge.EVENT_BUS.addListener(dev.zeorez.historicalnations.parliament.ParliamentService::tick);
+        MinecraftForge.EVENT_BUS.addListener(dev.zeorez.historicalnations.chronicle.ChronicleService::tick);
+        MinecraftForge.EVENT_BUS.addListener(dev.zeorez.historicalnations.chronicle.ChronicleService::onPlayerLogin);
+        MinecraftForge.EVENT_BUS.addListener(dev.zeorez.historicalnations.chronicle.ChronicleService::onServerStopped);
         MinecraftForge.EVENT_BUS.addListener(dev.zeorez.historicalnations.core.CivicCommands::logout);
         dev.zeorez.historicalnations.compat.create.CreateCompat.init();
         MinecraftForge.EVENT_BUS.addListener(this::serverStarted);
@@ -68,6 +72,7 @@ public final class HistoricalNations {
         new TownTerritories(event.getServer()).reconcile();
         dev.zeorez.historicalnations.core.Politics.recover(event.getServer());
         dev.zeorez.historicalnations.shop.ShopRecoveryJournal.get(event.getServer()).recoverSavedDataOnStartup();
+        dev.zeorez.historicalnations.chronicle.ChronicleService.onServerStarted(event.getServer());
     }
 
     private void registerCommands(RegisterCommandsEvent event) {
@@ -81,6 +86,7 @@ public final class HistoricalNations {
         dev.zeorez.historicalnations.core.EconomyCommands.register(event.getDispatcher());
         dev.zeorez.historicalnations.property.PropertyCommands.register(event.getDispatcher());
         dev.zeorez.historicalnations.property.ResidentCommands.register(event.getDispatcher());
+        dev.zeorez.historicalnations.chronicle.ChronicleCommands.register(event.getDispatcher());
         var dispatcher = event.getDispatcher();
         dispatcher.register(net.minecraft.commands.Commands.literal("t").redirect(dispatcher.getRoot().getChild("town")));
         dispatcher.register(net.minecraft.commands.Commands.literal("n").redirect(dispatcher.getRoot().getChild("nation")));

@@ -105,8 +105,16 @@ final class TradeBook {
     void setEmbargoByLaw(UUID nation, UUID target, boolean add) {
         available();
         require(!nation.equals(target), "trade_self_ban");
-        if (add) bans.computeIfAbsent(nation, k -> new HashSet<>()).add(target);
-        else if (bans.containsKey(nation)) bans.get(nation).remove(target);
+        boolean changed;
+        if (add) changed = bans.computeIfAbsent(nation, k -> new HashSet<>()).add(target);
+        else changed = bans.containsKey(nation) && bans.get(nation).remove(target);
+        if (changed) {
+            var n1 = data.getNationById(nation).orElse(null);
+            var n2 = data.getNationById(target).orElse(null);
+            if (n1 != null && n2 != null) {
+                dev.zeorez.historicalnations.chronicle.ChronicleService.onEmbargoChanged(data, n1, n2, add, null);
+            }
+        }
         data.setDirty();
     }
     private void checkBorders(UUID origin, UUID destination) {

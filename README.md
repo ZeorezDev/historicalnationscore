@@ -1,4 +1,15 @@
-# Historical Nations Core · v13.0.1
+# Historical Nations Core · v13.1.0
+
+## Tarihsel Takvim, Dünya Kroniği ve Tarihsel Siyasi Harita (v13.1.0)
+
+Historical Nations Core v13.1.0, Hearts of Steel sunucusuna Hearts of Iron IV arayüz dokularıyla birebir bütünleşen kalıcı bir tarihsel zaman çizelgesi, otomatik tarih arşivi ve tarihsel siyasi harita modu kazandırır:
+
+- **Sunucu Yetkili Tarihsel Dünya Saati (`/date`, `/calendar`):** 1 Ocak 1936 12:00 başlangıçlı, varsayılan olarak 1 gerçek gün = 7 tarihsel gün (`Hız 3 = 1.0x`) akışlı, 5 hız kademeli ve TPS'ten bağımsız saat. Minecraft gündüz/gece döngüsünden ve mevcut oyun içi seçim/savaş/ekonomi sürelerinden tamamen bağımsızdır.
+- **Orijinal Hearts of Iron IV Sağ Üst Tarih HUD'ı:** `12:00, 1 Jan, 1936` biçimi, 5 yeşil/kırmızı hız çubuğu ve duraklatma çerçevesiyle sağ üstte görünür; `/calendar togglehud` ile oyuncu bazlı gizlenip açılabilir.
+- **Dünya Kroniği (`/chronicle`, `/history`) ve Gazete Penceresi (`N`):** 9 sekmeli **WORLD CHRONICLE** arayüzü, yıl/kategori/önem/metin filtreleri, dağılmış devlet/şehir arşivleri, `/n info` & `/t info` içindeki **History** görünümü ve büyük olaylar için HOI4 Dünya Haberleri gazete ekranı.
+- **Tarihsel Siyasi Harita (`M` → `Historical`):** Mevcut 1:500 Dünya haritasında artımlı sınır değişiklikleri ve kontrol noktalarıyla geçmiş herhangi bir tarihteki salt okunur devlet sınırlarını ve işgalleri gösterir.
+- **Yönetici Komutları:** `/calendar admin pause|resume|speed <1-5>|advance <gün>|set <YYYY-AA-GG>|status|announce`, `/hnc admin calendar`, `/chronicle admin export` (JSON/CSV).
+- **Özel Varlık Uyarısı:** `assets/historical_nations/textures/gui/hoi4/` altındaki dönüştürülmüş Hearts of Iron IV görsel varlıkları yalnızca özel Hearts of Steel geliştirme ve sunucu ortamı içindir; açık kaynak GitHub deposuna yetkisiz yüklenmemelidir.
 
 ## Towny Tarzı Bölge, Sınır, Parsel ve 3B Quarter Bildirimleri (v13.0.1)
 

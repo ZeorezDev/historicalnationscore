@@ -60,6 +60,13 @@ public final class ParliamentService {
         parl.recordHistory("PARLIAMENT", "Established " + parl.name + " (" + gov.name() + ", " + seats + " seats)", actor);
         w.parliaments.put(parl);
         w.parliaments.markLeadershipChanged();
+        dev.zeorez.historicalnations.chronicle.ChronicleService.onParliamentaryMilestone(
+                w, nation,
+                dev.zeorez.historicalnations.chronicle.ChronicleModels.EventCategory.POLITICAL,
+                dev.zeorez.historicalnations.chronicle.ChronicleModels.EventImportance.NORMAL,
+                "Parliament Established: " + parl.name,
+                nation.name() + " established " + parl.name + " (" + gov.name() + ", " + seats + " seats) and ratified its Constitution.",
+                actor, "parl_est:" + nation.id(), false);
         return parl;
     }
 
@@ -484,6 +491,13 @@ public final class ParliamentService {
                 parl.cabinet.confidenceGranted = false;
                 parl.cabinet.ministers.clear();
                 parl.recordHistory("NO_CONFIDENCE", "No-Confidence motion PASSED (" + vs.summary + "). Government dismissed to caretaker.", null);
+                dev.zeorez.historicalnations.chronicle.ChronicleService.onParliamentaryMilestone(
+                        w, nation,
+                        dev.zeorez.historicalnations.chronicle.ChronicleModels.EventCategory.POLITICAL,
+                        dev.zeorez.historicalnations.chronicle.ChronicleModels.EventImportance.MAJOR,
+                        "Government Dismissed: " + nation.name(),
+                        "A parliamentary No-Confidence motion passed in " + nation.name() + " (" + vs.summary + ").",
+                        null, "noconf:" + parl.cabinet.id + ":" + now, true);
             } else {
                 parl.recordHistory("NO_CONFIDENCE", "Government survived No-Confidence vote (" + vs.summary + ")", parl.cabinet.primeMinisterId);
             }
@@ -508,6 +522,14 @@ public final class ParliamentService {
             w.politics.setExecutive(nation.id(), cab.primeMinisterId);
             w.politics.setRulingParty(nation.id(), cab.rulingPartyId);
         }
+        boolean coalition = cab.coalitionPartyIds.size() >= 2;
+        dev.zeorez.historicalnations.chronicle.ChronicleService.onParliamentaryMilestone(
+                w, nation,
+                dev.zeorez.historicalnations.chronicle.ChronicleModels.EventCategory.POLITICAL,
+                dev.zeorez.historicalnations.chronicle.ChronicleModels.EventImportance.MAJOR,
+                (coalition ? "Coalition Government Formed: " : "New Government Formed: ") + nation.name(),
+                nation.name() + " inaugurated a new " + (coalition ? ("coalition government (" + cab.coalitionPartyIds.size() + " parties)") : "government") + ".",
+                cab.primeMinisterId, "cabinet:" + cab.id, true);
     }
 
     public static void appointMinister(WorldRegistry w, Nation nation, UUID actor, Ministry ministry, UUID targetPlayer) {
@@ -859,6 +881,14 @@ public final class ParliamentService {
 
         parl.recordHistory("REFERENDUM", "Referendum '" + ref.title + "' " + ref.status
                 + " (EVET=" + ref.yesVotes + ", HAYIR=" + ref.noVotes + ")", null);
+        dev.zeorez.historicalnations.chronicle.ChronicleService.onParliamentaryMilestone(
+                w, nation,
+                dev.zeorez.historicalnations.chronicle.ChronicleModels.EventCategory.ELECTION,
+                dev.zeorez.historicalnations.chronicle.ChronicleModels.EventImportance.NORMAL,
+                "Referendum " + ref.status + ": " + ref.title,
+                nation.name() + " concluded national referendum '" + ref.title + "' — " + ref.status
+                        + " (YES=" + ref.yesVotes + ", NO=" + ref.noVotes + ").",
+                null, "ref:" + ref.id, false);
 
         if (ref.binding && ref.attachedBillId != null && !ref.effectApplied) {
             LegislativeBill bill = parl.findBill(ref.attachedBillId);

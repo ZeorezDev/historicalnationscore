@@ -395,13 +395,20 @@ public final class FactoryRegistry {
 
     public void link(Factory f, ParcelView parcel) {
         if (parcels.putIfAbsent(parcel.id(), f) != null) throw new IllegalStateException("Parcel already registered");
-        if (f.land.isEmpty()) {
+        boolean isNew = f.land.isEmpty();
+        if (isNew) {
             f.dimension = parcel.dimension().toString();
             f.anchorX = parcel.chunkX();
             f.anchorZ = parcel.chunkZ();
         }
         f.land.put(parcel.id(), parcel.owner() == null ? "municipal" : parcel.owner().toString());
         factories.put(f.id, f);
+        if (isNew) {
+            var town = world.getTownById(f.town).orElse(null);
+            var nation = world.getTownNation(f.town).orElse(null);
+            dev.zeorez.historicalnations.chronicle.ChronicleService.onFactoryMilestone(
+                    world, f.id, f.name, f.ownership.name(), town, nation, f.owner);
+        }
         changed();
     }
 

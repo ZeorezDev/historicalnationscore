@@ -33,6 +33,14 @@ public final class MapClientInit {
             "key.categories.historical_nations"
     );
 
+    public static final KeyMapping OPEN_NEWS_KEY = new KeyMapping(
+            "key.historical_nations.open_news",
+            KeyConflictContext.IN_GAME,
+            InputConstants.Type.KEYSYM,
+            GLFW.GLFW_KEY_N,
+            "key.categories.historical_nations"
+    );
+
     private MapClientInit() {}
 
     public static void initClientNetwork() {
@@ -51,6 +59,7 @@ public final class MapClientInit {
             }
         });
         dev.zeorez.historicalnations.parliament.ParliamentNetwork.setClientHandler(ParliamentScreen::handleSnapshot);
+        dev.zeorez.historicalnations.chronicle.ChronicleNetwork.setClientHandler(ClientCalendarState.INSTANCE);
     }
 
     @Mod.EventBusSubscriber(modid = HistoricalNations.ID, bus = Mod.EventBusSubscriber.Bus.MOD, value = Dist.CLIENT)
@@ -58,6 +67,7 @@ public final class MapClientInit {
         @SubscribeEvent
         public static void registerKeys(RegisterKeyMappingsEvent event) {
             event.register(OPEN_MAP_KEY);
+            event.register(OPEN_NEWS_KEY);
         }
     }
 
@@ -72,6 +82,14 @@ public final class MapClientInit {
             while (OPEN_MAP_KEY.consumeClick()) {
                 if (mc.player != null && mc.screen == null) {
                     PoliticalMapScreen.openDefault();
+                }
+            }
+            while (OPEN_NEWS_KEY.consumeClick()) {
+                if (mc.player != null && mc.screen == null) {
+                    var latest = ClientCalendarState.INSTANCE.latestMajorNews();
+                    if (latest != null) {
+                        mc.setScreen(new Hoi4EventScreen(latest));
+                    }
                 }
             }
         }
@@ -121,6 +139,7 @@ public final class MapClientInit {
         @SubscribeEvent
         public static void onLogout(ClientPlayerNetworkEvent.LoggingOut event) {
             ClientMapState.INSTANCE.onDisconnect();
+            ClientCalendarState.INSTANCE.reset();
         }
     }
 }

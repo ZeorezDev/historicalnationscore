@@ -204,6 +204,7 @@ public final class Politics {
             p.putString("symbol","STAR"); p.putString("color","D6B870"); p.putUUID("leader",actor); p.putLong("founded",System.currentTimeMillis());
             child(p,"members").putBoolean(actor.toString(),true);
             parties.put(id,p);
+            dev.zeorez.historicalnations.chronicle.ChronicleService.onPartyFounded(world, nation, name, "NON_ALIGNED", actor);
         } else if (action.equals("join")) {
             check(mine==null,"Leave your current party first.");
             var p=parties.getCompound(value);
@@ -433,6 +434,13 @@ public final class Politics {
         UUID electionId = e.getUUID("id");
         DHondtAllocator.Result res = DHondtAllocator.allocate(electionId, now, lockedSeats, lockedThreshold, entries);
         ParliamentService.applyParliamentElectionResult(server, world, nationId, electionId, now, res, lockedLists);
+        world.getNationById(nationId).ifPresent(nat -> {
+            int filled = (int) res.assignments().stream().filter(a -> a.holderId() != null).count();
+            dev.zeorez.historicalnations.chronicle.ChronicleService.onElectionConcluded(
+                    world, nat, null, "Parliamentary Election",
+                    "Parliamentary election completed for " + nat.name() + " (" + filled + "/" + lockedSeats + " seats filled).",
+                    "parl_elec:" + electionId);
+        });
         archive(s, e, "PARLIAMENT_COMPLETED", now);
         s.remove("parliamentElection");
         world.setDirty();
@@ -605,6 +613,19 @@ public final class Politics {
             }
         }
         archive(s,e,result,now); s.remove("election");
+        if (winners.size() == 1) {
+            String winLabel = e.getString("winner");
+            UUID elecId = e.hasUUID("id") ? e.getUUID("id") : UUID.randomUUID();
+            if (local) {
+                world.getTownById(subject).ifPresent(t -> dev.zeorez.historicalnations.chronicle.ChronicleService.onElectionConcluded(
+                        world, world.getTownNation(t.id()).orElse(null), t, "Municipal Election",
+                        winLabel + " won the municipal election of " + t.name() + ".", "mun_elec:" + elecId));
+            } else {
+                world.getNationById(subject).ifPresent(n -> dev.zeorez.historicalnations.chronicle.ChronicleService.onElectionConcluded(
+                        world, n, null, "Executive Election",
+                        winLabel + " won the national executive election of " + n.name() + ".", "nat_elec:" + elecId));
+            }
+        }
         s.putLong("next",now+(winners.size()==1?24L*PoliticsConfig.TERM.get():PoliticsConfig.RUNOFF.get())*HOUR);
         if(server!=null) for(ServerPlayer player:server.getPlayerList().getPlayers())
             if(eligible(player.getUUID(),subject,local)) player.sendSystemMessage(net.minecraft.network.chat.Component.literal("Election: "+result+" "+e.getString("winner")));

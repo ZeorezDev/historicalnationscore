@@ -220,6 +220,8 @@ public final class WarService {
                 initialState
         );
         data.wars.addWar(war);
+        dev.zeorez.historicalnations.chronicle.ChronicleService.onWarDeclared(
+                data, war.warId, attacker, defenderId, defenderDisplayName, "", actor.getUUID());
         PoliticalMapServer.get(server).markWarOverlayDirty();
 
         Component broadcast = prepHours > 0
@@ -797,6 +799,7 @@ public final class WarService {
         WarSide capturerSide = war.sideOfNation(removed.attackingNationId);
         if (origNationId != null && capturerSide != null && war.sideOfNation(origNationId) == capturerSide) {
             data.wars.removeOccupation(war, removed.chunk);
+            dev.zeorez.historicalnations.chronicle.ChronicleService.onOccupationChanged(data, removed.chunk, null, false);
             PoliticalMapServer.get(server).markWarOverlayDirty();
             broadcastToWarParticipants(server, data, war, Component.translatable(
                     "historical_nations.war_chunk_liberated",
@@ -816,6 +819,7 @@ public final class WarService {
                 isTownCenter
         );
         data.wars.putOccupation(war, occ);
+        dev.zeorez.historicalnations.chronicle.ChronicleService.onOccupationChanged(data, removed.chunk, removed.attackingNationId, true);
         if (capturerSide == WarSide.ATTACKER) {
             war.stats.attackerChunksOccupied++;
         } else {
@@ -988,6 +992,11 @@ public final class WarService {
         int returnedCount = Math.max(0, war.occupiedChunks.size() - annexedCount);
         war.stats.chunksAnnexed += annexedCount;
 
+        for (Location occLoc : new ArrayList<>(war.occupiedChunks.keySet())) {
+            if (!verifiedAnnexations.containsKey(occLoc)) {
+                dev.zeorez.historicalnations.chronicle.ChronicleService.onOccupationChanged(data, occLoc, null, false);
+            }
+        }
         data.wars.clearWarOccupations(war);
         war.state = WarState.CONCLUDED;
         war.concludedAtEpochMs = System.currentTimeMillis();
@@ -1014,6 +1023,12 @@ public final class WarService {
         broadcastToServer(server, Component.translatable(
                 "historical_nations.war_peace_concluded",
                 attName, defName, annexedCount, returnedCount, truceHours));
+        dev.zeorez.historicalnations.chronicle.ChronicleService.onPeaceTreatySigned(
+                data, war.warId, attName, war.primaryAttackerId,
+                defName, war.independentDefenderTown ? null : war.primaryDefenderId,
+                annexedCount,
+                attName + " and " + defName + " signed a peace treaty (" + annexedCount + " chunks annexed, "
+                        + returnedCount + " returned, " + truceHours + "h truce).");
         return true;
     }
 

@@ -265,6 +265,15 @@ public final class LawEffectEngine {
             bill.resolvedAt = now;
             parl.laws.add(law);
             parl.recordHistory("LAW_ENACTED", "Law #" + law.lawNumber + " enacted: " + law.title + " (" + ef.describe() + ")", enactedBy);
+            boolean isConst = law.type == BillType.CONSTITUTIONAL_AMENDMENT || ef.kind == EffectKind.AMEND_CONSTITUTION;
+            dev.zeorez.historicalnations.chronicle.ChronicleService.onParliamentaryMilestone(
+                    w, nation,
+                    dev.zeorez.historicalnations.chronicle.ChronicleModels.EventCategory.LEGISLATION,
+                    isConst ? dev.zeorez.historicalnations.chronicle.ChronicleModels.EventImportance.MAJOR
+                            : dev.zeorez.historicalnations.chronicle.ChronicleModels.EventImportance.NORMAL,
+                    (isConst ? "Constitutional Amendment: " : "Law Enacted: ") + law.title,
+                    nation.name() + " enacted Law #" + law.lawNumber + " — " + law.title + " (" + ef.describe() + ").",
+                    enactedBy, "law:" + law.id, isConst);
             w.parliaments.markChanged();
             return law;
         } catch (Exception ex) {
