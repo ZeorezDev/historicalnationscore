@@ -222,6 +222,23 @@ public final class PoliticalPanel {
                 counts(); var capital=data.towns.get(n.capitalTown()); var towns=data.getNationTowns(id);
                 rows.add(link(row("Politics & Government",data.politics.office(id).getString("government")),View.GOVERNMENT,id));
                 var parl = data.parliaments.getByNation(id);
+                String rulingPid = (parl != null && !parl.cabinet.rulingPartyId.isBlank())
+                        ? parl.cabinet.rulingPartyId
+                        : data.politics.rulingParty(id);
+                var rulingPartyTag = data.politics.partyTag(id, rulingPid);
+                if (!rulingPartyTag.isEmpty()) {
+                    var rpRow = row("Ruling Party", rulingPartyTag.getString("name") + " (" + rulingPartyTag.getString("abbreviation") + ")");
+                    rpRow.putUUID("partyNationId", id);
+                    rpRow.putString("openPartyProfile", rulingPid);
+                    rpRow.putString("partyId", rulingPid);
+                    rpRow.putString("partyColor", dev.zeorez.historicalnations.party.PartyColorUtil.normalizeOrDefault(rulingPartyTag.getString("color"), "#D6B870"));
+                    if (PoliticsConfig.showLogosInNationInfo()) {
+                        rpRow.putString("partyLogoHash", rulingPartyTag.getString("logoHash"));
+                    }
+                    rpRow.putString("partyAbbr", rulingPartyTag.getString("abbreviation"));
+                    rpRow.putString("partyIdeology", rulingPartyTag.getString("ideology"));
+                    rows.add(rpRow);
+                }
                 if (parl != null) {
                     field("parliament", parl.name + " (" + parl.filledSeatCount() + "/" + parl.totalSeats + ")");
                     field("prime_minister", parl.cabinet.primeMinisterId == null ? "@none" : name(parl.cabinet.primeMinisterId));

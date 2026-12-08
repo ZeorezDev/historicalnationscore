@@ -60,6 +60,7 @@ public final class MapClientInit {
         });
         dev.zeorez.historicalnations.parliament.ParliamentNetwork.setClientHandler(ParliamentScreen::handleSnapshot);
         dev.zeorez.historicalnations.chronicle.ChronicleNetwork.setClientHandler(ClientCalendarState.INSTANCE);
+        dev.zeorez.historicalnations.party.PartyBrandingNetwork.setClientHandler(ClientPartyLogoCache.INSTANCE);
     }
 
     @Mod.EventBusSubscriber(modid = HistoricalNations.ID, bus = Mod.EventBusSubscriber.Bus.MOD, value = Dist.CLIENT)
@@ -140,6 +141,7 @@ public final class MapClientInit {
         public static void onLogout(ClientPlayerNetworkEvent.LoggingOut event) {
             ClientMapState.INSTANCE.onDisconnect();
             ClientCalendarState.INSTANCE.reset();
+            ClientPartyLogoCache.INSTANCE.clearAll();
         }
     }
 }

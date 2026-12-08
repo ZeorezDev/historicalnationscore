@@ -284,6 +284,8 @@ public final class ParliamentNetwork {
             out.putString("Location", parl.location.label + " (" + parl.location.x + ", " + parl.location.y + ", " + parl.location.z + ")");
         }
         out.putBoolean("ParlElectionActive", w.politics.parliamentElectionActive(nationId));
+        out.putBoolean("ShowLogos", dev.zeorez.historicalnations.core.PoliticsConfig.showLogosInParliament()
+                && dev.zeorez.historicalnations.core.PoliticsConfig.customLogosEnabled());
 
         // Seats (for Semicircular Seat Chart & Members Tab)
         ListTag seatsTag = new ListTag();
@@ -295,9 +297,14 @@ public final class ParliamentNetwork {
                 st.putUUID("Holder", s.holderId);
                 st.putString("Name", ParliamentService.resolvePlayerName(server, s.holderId));
             }
-            st.putString("PartyId", s.partyId == null ? "" : s.partyId);
-            st.putString("PartyName", s.isVacant() ? "Vacant" : w.politics.partyName(nationId, s.partyId));
-            st.putString("Color", s.isVacant() ? "4A4F55" : w.politics.partyColor(nationId, s.partyId));
+            String pid = s.partyId == null ? "" : s.partyId;
+            CompoundTag pTag = s.isVacant() ? new CompoundTag() : w.politics.partyTag(nationId, pid);
+            st.putString("PartyId", pid);
+            st.putString("PartyName", s.isVacant() ? "Vacant" : w.politics.partyName(nationId, pid));
+            st.putString("PartyAbbr", pTag.isEmpty() ? (s.isVacant() ? "" : "IND") : pTag.getString("abbreviation"));
+            st.putString("Ideology", pTag.isEmpty() ? "" : pTag.getString("ideology"));
+            st.putString("LogoHash", pTag.isEmpty() ? "" : pTag.getString("logoHash"));
+            st.putString("Color", s.isVacant() ? "#4A4F55" : w.politics.partyColor(nationId, pid));
             st.putString("Role", s.role.name());
             st.putString("PartyStatus", s.isVacant() ? "VACANT" : parl.partyStatus(s.partyId).name());
             st.putInt("Term", s.termId);
@@ -319,7 +326,8 @@ public final class ParliamentNetwork {
             pt.putString("Name", p.getString("name"));
             pt.putString("Abbr", p.getString("abbreviation"));
             pt.putString("Ideology", p.getString("ideology"));
-            pt.putString("Color", p.getString("color"));
+            pt.putString("Color", dev.zeorez.historicalnations.party.PartyColorUtil.normalizeOrDefault(p.getString("color"), "#D6B870"));
+            pt.putString("LogoHash", p.getString("logoHash"));
             pt.putString("Leader", p.hasUUID("leader") ? ParliamentService.resolvePlayerName(server, p.getUUID("leader")) : "—");
             pt.putInt("Members", p.getCompound("members").size());
             pt.putInt("Seats", parl.partySeats(pid));
@@ -332,11 +340,34 @@ public final class ParliamentNetwork {
         CompoundTag cabTag = new CompoundTag();
         cabTag.putString("Status", parl.cabinet.status.name());
         cabTag.putString("PM", parl.cabinet.primeMinisterId == null ? "—" : ParliamentService.resolvePlayerName(server, parl.cabinet.primeMinisterId));
-        cabTag.putString("RulingParty", parl.cabinet.rulingPartyId.isBlank() ? "—" : w.politics.partyName(nationId, parl.cabinet.rulingPartyId));
+        String rPid = parl.cabinet.rulingPartyId == null ? "" : parl.cabinet.rulingPartyId;
+        CompoundTag rPartyTag = w.politics.partyTag(nationId, rPid);
+        cabTag.putString("RulingPartyId", rPid);
+        cabTag.putString("RulingParty", rPid.isBlank() ? "—" : w.politics.partyName(nationId, rPid));
+        cabTag.putString("RulingPartyAbbr", rPartyTag.isEmpty() ? "" : rPartyTag.getString("abbreviation"));
+        cabTag.putString("RulingPartyColor", rPartyTag.isEmpty() ? "#9AA0A6" : w.politics.partyColor(nationId, rPid));
+        cabTag.putString("RulingPartyLogoHash", rPartyTag.isEmpty() ? "" : rPartyTag.getString("logoHash"));
+        cabTag.putString("RulingPartyIdeology", rPartyTag.isEmpty() ? "" : rPartyTag.getString("ideology"));
         cabTag.putString("Program", parl.cabinet.program);
         ListTag coalNames = new ListTag();
-        for (String cid : parl.cabinet.coalitionPartyIds) coalNames.add(StringTag.valueOf(w.politics.partyName(nationId, cid)));
+        ListTag coalDetails = new ListTag();
+        for (String cid : parl.cabinet.coalitionPartyIds) {
+            coalNames.add(StringTag.valueOf(w.politics.partyName(nationId, cid)));
+            CompoundTag cpTag = w.politics.partyTag(nationId, cid);
+            if (!cpTag.isEmpty()) {
+                CompoundTag cd = new CompoundTag();
+                cd.putString("Id", cid);
+                cd.putString("Name", cpTag.getString("name"));
+                cd.putString("Abbr", cpTag.getString("abbreviation"));
+                cd.putString("Color", w.politics.partyColor(nationId, cid));
+                cd.putString("LogoHash", cpTag.getString("logoHash"));
+                cd.putString("Ideology", cpTag.getString("ideology"));
+                cd.putInt("Seats", parl.partySeats(cid));
+                coalDetails.add(cd);
+            }
+        }
         cabTag.put("CoalitionParties", coalNames);
+        cabTag.put("CoalitionPartyDetails", coalDetails);
         ListTag minsTag = new ListTag();
         for (Ministry m : Ministry.values()) {
             UUID holder = parl.cabinet.ministers.get(m);
@@ -360,7 +391,13 @@ public final class ParliamentNetwork {
             if (!cp.active) continue;
             CompoundTag pt = new CompoundTag();
             pt.putUUID("Id", cp.id);
+            pt.putString("ProposerPartyId", cp.proposerPartyId);
             pt.putString("ProposerParty", w.politics.partyName(nationId, cp.proposerPartyId));
+            CompoundTag propPartyTag = w.politics.partyTag(nationId, cp.proposerPartyId);
+            pt.putString("ProposerPartyAbbr", propPartyTag.isEmpty() ? "" : propPartyTag.getString("abbreviation"));
+            pt.putString("ProposerPartyColor", w.politics.partyColor(nationId, cp.proposerPartyId));
+            pt.putString("ProposerPartyLogoHash", propPartyTag.isEmpty() ? "" : propPartyTag.getString("logoHash"));
+            pt.putString("ProposerPartyIdeology", propPartyTag.isEmpty() ? "" : propPartyTag.getString("ideology"));
             pt.putString("PM", ParliamentService.resolvePlayerName(server, cp.primeMinisterId));
             pt.putString("Program", cp.program);
             var myParty = w.politics.partyOf(nationId, viewerId);
@@ -386,6 +423,16 @@ public final class ParliamentNetwork {
             bt.putString("Type", b.type.name());
             bt.putString("Status", b.status.name());
             bt.putString("Sponsor", ParliamentService.resolvePlayerName(server, b.sponsorId));
+            CompoundTag sponsorParty = w.politics.partyOf(nationId, b.sponsorId);
+            if (sponsorParty != null && !sponsorParty.isEmpty()) {
+                String spId = sponsorParty.getString("id");
+                bt.putString("SponsorPartyId", spId);
+                bt.putString("SponsorPartyName", sponsorParty.getString("name"));
+                bt.putString("SponsorPartyAbbr", sponsorParty.getString("abbreviation"));
+                bt.putString("SponsorPartyColor", w.politics.partyColor(nationId, spId));
+                bt.putString("SponsorPartyLogoHash", sponsorParty.getString("logoHash"));
+                bt.putString("SponsorPartyIdeology", sponsorParty.getString("ideology"));
+            }
             bt.putString("Effect", b.effect.describe());
             bt.putBoolean("Secret", b.secretVote);
             bt.putLong("VetoDeadline", b.vetoDeadline);
@@ -474,6 +521,32 @@ public final class ParliamentNetwork {
             histTag.add(ht);
         }
         out.put("History", histTag);
+
+        // Latest Parliamentary Election Result Breakdown (with party logos & HEX colors)
+        if (!parl.electionBreakdowns.isEmpty()) {
+            var latestBr = parl.electionBreakdowns.get(parl.electionBreakdowns.size() - 1);
+            ListTag brList = new ListTag();
+            for (var r : latestBr.rows) {
+                CompoundTag brt = new CompoundTag();
+                brt.putString("PartyId", r.independent() ? "" : r.entryId());
+                brt.putString("Label", r.label());
+                brt.putBoolean("Independent", r.independent());
+                brt.putInt("Votes", r.votes());
+                brt.putInt("Seats", r.seatsWon());
+                if (!r.independent()) {
+                    CompoundTag pTag = w.politics.partyTag(nationId, r.entryId());
+                    brt.putString("Abbr", pTag.isEmpty() ? "" : pTag.getString("abbreviation"));
+                    brt.putString("Color", w.politics.partyColor(nationId, r.entryId()));
+                    brt.putString("LogoHash", pTag.isEmpty() ? "" : pTag.getString("logoHash"));
+                    brt.putString("Ideology", pTag.isEmpty() ? "" : pTag.getString("ideology"));
+                } else {
+                    brt.putString("Color", "#8D887B");
+                }
+                brList.add(brt);
+            }
+            out.put("LatestElectionRows", brList);
+            out.putInt("LatestElectionTotalVotes", latestBr.totalVotes);
+        }
         return out;
     }
 

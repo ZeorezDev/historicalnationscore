@@ -45,9 +45,11 @@ public final class NationCommands {
         dispatcher.register(literal("hnc").executes(run(c ->
                 PanelNetwork.open(c.player, View.HOME, null) ? null : msg("panel_help"))));
 
-        dispatcher.register(literal("hnc").then(literal("admin").requires(s -> s.hasPermission(4))
-                .then(literal("cities").executes(run(c -> dev.zeorez.historicalnations.gui.CityNetwork.open(c.player)
-                        ? null : msg("panel_help"))))));
+        dispatcher.register(literal("hnc").then(literal("admin").requires(s -> s.hasPermission(2))
+                .then(literal("cities").requires(s -> s.hasPermission(4))
+                        .executes(run(c -> dev.zeorez.historicalnations.gui.CityNetwork.open(c.player)
+                                ? null : msg("panel_help"))))
+                .then(buildPartyLogoAdminBranch())));
         var mapCmd = literal("map").executes(run(c -> {
             if (!TerritoryConfig.MAP_ENABLED.get()) return msg("map_disabled");
             return MapNetwork.requestClientOpen(c.player, FocusKind.PLAYER, null, 0, 0) ? null : msg("map_client_required");
@@ -399,5 +401,157 @@ public final class NationCommands {
                     .orElseGet(() -> msg("none"));
             return msg("claimed", dimension.toString(), position.x, position.z, identity.displayName(), identity.id().toString(), affiliation);
         }
+    }
+
+    private static LiteralArgumentBuilder<CommandSourceStack> buildPartyLogoAdminBranch() {
+        var root = literal("partylogo").requires(s -> s.hasPermission(2));
+
+        root.then(literal("status").executes(ctx -> {
+            MinecraftServer server = ctx.getSource().getServer();
+            WorldRegistry w = WorldRegistry.get(server);
+            var rep = dev.zeorez.historicalnations.party.PartyLogoStorage.inspectStorage(server, w);
+            ctx.getSource().sendSuccess(() -> Component.literal(
+                    "[PartyLogos] files=" + rep.fileCount()
+                            + " | size=" + (rep.totalBytes() / 1024) + " KB"
+                            + " | referenced=" + rep.referencedHashes()
+                            + " | unreferenced=" + rep.unreferencedFiles()
+                            + " | dir=" + rep.directory()), false);
+            return 1;
+        }));
+
+        root.then(literal("list").executes(ctx -> {
+            MinecraftServer server = ctx.getSource().getServer();
+            WorldRegistry w = WorldRegistry.get(server);
+            var matches = w.politics.findPartiesMatching("");
+            int shown = 0;
+            for (var entry : matches) {
+                var nat = w.getNationById(entry.getKey()).orElse(null);
+                var p = entry.getValue();
+                String lh = p.getString("logoHash");
+                String col = dev.zeorez.historicalnations.party.PartyColorUtil.normalizeOrDefault(p.getString("color"), "#D6B870");
+                ctx.getSource().sendSuccess(() -> Component.literal(
+                        "[" + (nat == null ? "?" : nat.name()) + "] " + p.getString("name")
+                                + " (" + p.getString("abbreviation") + ") | color=" + col
+                                + " | logo=" + (lh.isEmpty() ? "NONE" : (lh.substring(0, 12) + "... rev=" + p.getInt("logoRevision")
+                                + " " + p.getInt("logoBytes") + "B"))), false);
+                shown++;
+            }
+            if (shown == 0) {
+                ctx.getSource().sendSuccess(() -> Component.literal("No political parties registered."), false);
+            }
+            return 1;
+        }));
+
+        root.then(literal("inspect").then(argument("party", StringArgumentType.greedyString()).executes(ctx -> {
+            MinecraftServer server = ctx.getSource().getServer();
+            WorldRegistry w = WorldRegistry.get(server);
+            String q = StringArgumentType.getString(ctx, "party");
+            var target = resolveSinglePartyAdmin(w, q);
+            if (target == null) {
+                ctx.getSource().sendFailure(Component.literal("No unique political party matched '" + q + "'."));
+                return 0;
+            }
+            Nation nat = w.getNationById(target.getKey()).orElse(null);
+            var p = target.getValue();
+            String lh = p.getString("logoHash");
+            String uploader = p.hasUUID("logoUploadedBy")
+                    ? dev.zeorez.historicalnations.chronicle.ChronicleService.resolvePlayerName(server, p.getUUID("logoUploadedBy"))
+                    + " (" + p.getUUID("logoUploadedBy") + ")"
+                    : "-";
+            String ts = p.getLong("logoUpdatedAt") > 0L ? java.time.Instant.ofEpochMilli(p.getLong("logoUpdatedAt")).toString() : "-";
+            String col = dev.zeorez.historicalnations.party.PartyColorUtil.normalizeOrDefault(p.getString("color"), "#D6B870");
+            ctx.getSource().sendSuccess(() -> Component.literal(
+                    "Party: " + p.getString("name") + " [" + p.getString("abbreviation") + "] (" + p.getString("id") + ")\n"
+                            + "Nation: " + (nat == null ? "?" : nat.name()) + " | Color: " + col + " | Ideology: " + p.getString("ideology") + "\n"
+                            + "LogoHash: " + (lh.isEmpty() ? "NONE" : lh) + " | Revision: " + p.getInt("logoRevision")
+                            + " | Size: " + p.getInt("logoBytes") + " bytes\n"
+                            + "UpdatedAt: " + ts + " | UploadedBy: " + uploader
+                            + " | PrevVersionAvailable: " + (!p.getString("prevLogoHash").isEmpty())), false);
+            return 1;
+        })));
+
+        root.then(literal("remove").then(argument("party", StringArgumentType.greedyString()).executes(ctx -> {
+            MinecraftServer server = ctx.getSource().getServer();
+            WorldRegistry w = WorldRegistry.get(server);
+            String raw = StringArgumentType.getString(ctx, "party").trim();
+            String partyQuery = raw;
+            String reason = "Administrative moderation";
+            var target = resolveSinglePartyAdmin(w, partyQuery);
+            if (target == null && raw.contains(" ")) {
+                int sp = raw.indexOf(' ');
+                partyQuery = raw.substring(0, sp).trim();
+                reason = raw.substring(sp + 1).trim();
+                target = resolveSinglePartyAdmin(w, partyQuery);
+            }
+            if (target == null) {
+                ctx.getSource().sendFailure(Component.literal("No unique political party matched '" + raw + "'."));
+                return 0;
+            }
+            Nation nat = w.getNationById(target.getKey()).orElse(null);
+            if (nat == null) return 0;
+            UUID actorId = ctx.getSource().getEntity() instanceof ServerPlayer sp ? sp.getUUID() : new UUID(0L, 0L);
+            String actorName = ctx.getSource().getTextName();
+            var updated = w.politics.removePartyLogo(server, nat, actorId, actorName, true, true,
+                    target.getValue().getString("id"), reason);
+            dev.zeorez.historicalnations.party.PartyBrandingNetwork.broadcastPartyBrandingUpdate(server, nat.id(), updated);
+            ctx.getSource().sendSuccess(() -> Component.translatable("hn.party.admin.removed_named", updated.getString("name")), true);
+            return 1;
+        })));
+
+        root.then(literal("restore").then(argument("party", StringArgumentType.greedyString()).executes(ctx -> {
+            MinecraftServer server = ctx.getSource().getServer();
+            WorldRegistry w = WorldRegistry.get(server);
+            String q = StringArgumentType.getString(ctx, "party").trim();
+            var target = resolveSinglePartyAdmin(w, q);
+            if (target == null) {
+                ctx.getSource().sendFailure(Component.literal("No unique political party matched '" + q + "'."));
+                return 0;
+            }
+            Nation nat = w.getNationById(target.getKey()).orElse(null);
+            if (nat == null) return 0;
+            UUID actorId = ctx.getSource().getEntity() instanceof ServerPlayer sp ? sp.getUUID() : new UUID(0L, 0L);
+            String actorName = ctx.getSource().getTextName();
+            try {
+                var updated = w.politics.adminRestorePartyLogo(server, nat, actorId, actorName, target.getValue().getString("id"));
+                dev.zeorez.historicalnations.party.PartyBrandingNetwork.broadcastPartyBrandingUpdate(server, nat.id(), updated);
+                ctx.getSource().sendSuccess(() -> Component.translatable("hn.party.admin.restored_named", updated.getString("name")), true);
+                return 1;
+            } catch (Exception ex) {
+                ctx.getSource().sendFailure(Component.literal(ex.getMessage() == null ? "Restore failed." : ex.getMessage()));
+                return 0;
+            }
+        })));
+
+        root.then(literal("purge").executes(ctx -> {
+            MinecraftServer server = ctx.getSource().getServer();
+            WorldRegistry w = WorldRegistry.get(server);
+            var res = dev.zeorez.historicalnations.party.PartyLogoStorage.garbageCollectUnreferenced(server, w);
+            UUID actorId = ctx.getSource().getEntity() instanceof ServerPlayer sp ? sp.getUUID() : new UUID(0L, 0L);
+            dev.zeorez.historicalnations.party.PartyLogoStorage.recordAudit(server, "ADMIN_PURGE", actorId,
+                    ctx.getSource().getTextName(), null, "", "", "", "", (int) res.freedBytes(),
+                    "Purged " + res.deletedFiles() + " unreferenced logo files");
+            ctx.getSource().sendSuccess(() -> Component.literal(
+                    "Purged " + res.deletedFiles() + " unreferenced party logo file(s) (" + (res.freedBytes() / 1024) + " KB freed)."), true);
+            return 1;
+        }));
+
+        root.then(literal("audit").executes(ctx -> {
+            var lines = dev.zeorez.historicalnations.party.PartyLogoStorage.readRecentAuditLines(ctx.getSource().getServer(), 10);
+            if (lines.isEmpty()) {
+                ctx.getSource().sendSuccess(() -> Component.literal("No party logo audit entries recorded yet."), false);
+            } else {
+                for (String ln : lines) {
+                    ctx.getSource().sendSuccess(() -> Component.literal(ln), false);
+                }
+            }
+            return 1;
+        }));
+
+        return root;
+    }
+
+    private static java.util.Map.Entry<UUID, net.minecraft.nbt.CompoundTag> resolveSinglePartyAdmin(WorldRegistry w, String query) {
+        var list = w.politics.findPartiesMatching(query);
+        return list.size() == 1 ? list.get(0) : null;
     }
 }

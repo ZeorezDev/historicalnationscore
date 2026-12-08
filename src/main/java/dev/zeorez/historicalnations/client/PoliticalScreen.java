@@ -343,7 +343,13 @@ public final class PoliticalScreen extends Screen {
             boolean hover=mx>=x && mx<x+w && my>=y && my<y+STEP-1;
             g.fill(x,y,x+w,y+STEP-1,hover?0xff3d4a4b:i%2==0?0xff2a3335:0xff252d30);
             int rank=data.getInt("page")*query.size()+i;
-            int accent=directory() && query.sort()!=Sort.NAME && rank<3 ? new int[]{GOLD,0xffbbc4c8,0xffc49270}[rank]:0xff506568;
+            String rowPartyId = r.getString("partyId");
+            String rowPartyCol = r.contains("partyColor")
+                    ? ClientPartyLogoCache.INSTANCE.resolveCurrentColorHex(rowPartyId, r.getString("partyColor"))
+                    : "";
+            int accent = !rowPartyCol.isEmpty()
+                    ? (0xFF000000 | dev.zeorez.historicalnations.party.PartyColorUtil.parseRgb(rowPartyCol, GOLD))
+                    : (directory() && query.sort()!=Sort.NAME && rank<3 ? new int[]{GOLD,0xffbbc4c8,0xffc49270}[rank]:0xff506568);
             g.fill(x,y,x+2,y+STEP-1,accent);
             var cells=r.getList("cells",Tag.TAG_STRING); int used=0;
             for(int j=0;j<cells.size();j++) {
@@ -354,11 +360,21 @@ public final class PoliticalScreen extends Screen {
                     var id=r.getUUID("head"); var info=minecraft.getConnection().getPlayerInfo(id);
                     PlayerFaceRenderer.draw(g,info==null?DefaultPlayerSkin.getDefaultSkin(id):info.getSkinLocation(),start,y+2,13);
                     start+=17;
+                } else if (j==0 && (r.contains("partyLogoHash") || r.contains("openPartyProfile") || r.contains("openPartyCustomize"))) {
+                    PartyLogoRenderer.drawPartyLogoOrFallback(
+                            g, font, null, rowPartyId, r.getString("partyLogoHash"),
+                            r.getString("partyIdeology"), r.getString("partyAbbr"),
+                            rowPartyCol.isEmpty() ? "#D6B870" : rowPartyCol,
+                            start, y + 2, 13, dev.zeorez.historicalnations.core.PoliticsConfig.customLogosEnabled());
+                    start += 17;
                 }
                 String raw=cells.getString(j),value=label(raw).getString();
                 int color=j==1 && cells.getString(0).equals("@rating") && !raw.startsWith("@") ? GOLD :
                         raw.equals("@online")?0xff91d2ad:raw.equals("@offline")?MUTED:j==0?CREAM:0xffc7d3d4;
-                if(j==0 && r.getString("partyColor").matches("[0-9a-fA-F]{6}")) color=0xff000000 | Integer.parseInt(r.getString("partyColor"),16);
+                if(j==0 && !rowPartyCol.isEmpty()) {
+                    color = dev.zeorez.historicalnations.party.PartyColorUtil.readableLabelOnDark(
+                            dev.zeorez.historicalnations.party.PartyColorUtil.parseRgb(rowPartyCol, CREAM));
+                }
                 g.drawString(font,trim(value,end-start-2),start,y+5,color,false);
                 if(hover && mx>=at && mx<end && font.width(value)>end-start-2)
                     setTooltipForNextRenderPass(font.split(label(raw),Math.max(100,panelWidth-28)));
@@ -379,6 +395,20 @@ public final class PoliticalScreen extends Screen {
         var r=rows().getCompound(i);
         if(query.view()==View.TOWN_MARKET && r.contains("shopX")) {
             PoliticalMapScreen.openWithFocus(FocusKind.COORDS, null, r.getInt("shopX"), r.getInt("shopZ"), this);
+            return true;
+        }
+        if(r.contains("openPartyCustomize")) {
+            UUID natId = r.hasUUID("partyNationId") ? r.getUUID("partyNationId") : null;
+            dev.zeorez.historicalnations.party.PartyBrandingNetwork.CHANNEL.sendToServer(
+                    new dev.zeorez.historicalnations.party.PartyBrandingNetwork.RequestPartyScreenPacket(
+                            natId, r.getString("openPartyCustomize"), true, false));
+            return true;
+        }
+        if(r.contains("openPartyProfile")) {
+            UUID natId = r.hasUUID("partyNationId") ? r.getUUID("partyNationId") : null;
+            dev.zeorez.historicalnations.party.PartyBrandingNetwork.CHANNEL.sendToServer(
+                    new dev.zeorez.historicalnations.party.PartyBrandingNetwork.RequestPartyScreenPacket(
+                            natId, r.getString("openPartyProfile"), false, false));
             return true;
         }
         if(r.contains("editTravel")) { minecraft.setScreen(new TravelSettingsScreen(this,r));return true; }

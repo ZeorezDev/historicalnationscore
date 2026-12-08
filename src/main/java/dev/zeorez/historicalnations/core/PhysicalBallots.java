@@ -191,19 +191,38 @@ public final class PhysicalBallots {
         out.putLong("date", e.getLong("started"));
         var pending = e.getCompound("pending").getCompound(p.getUUID().toString());
         out.putBoolean("pending", pending.hasUUID("token") && candidate(w, scope, pending.getString("choice")));
+        out.putBoolean("showLogos", PoliticsConfig.showLogosInElections() && PoliticsConfig.customLogosEnabled());
         var options = new ListTag();
         for (String key : e.getCompound("choices").getAllKeys().stream().sorted().toList()) {
             if (!candidate(w, scope, key)) continue;
             var choice = e.getCompound("choices").getCompound(key);
-            var party = scope.state.getCompound("parties").getCompound(choice.getString("party"));
+            String pid = choice.getString("party");
+            var party = scope.state.getCompound("parties").getCompound(pid);
+            boolean useLockedSnapshot = choice.getBoolean("brandingLocked") || (party.isEmpty() && !choice.getString("partyName").isEmpty());
             var row = new CompoundTag();
             UUID player = choice.getUUID("player");
             row.putUUID("player", player);
             row.putUUID("key", UUID.fromString(key));
             row.putString("name", p.server.getProfileCache().get(player).map(com.mojang.authlib.GameProfile::getName).orElse(choice.getString("label")));
-            row.putString("party", party.isEmpty() ? "Independent" : party.getString("name"));
-            row.putString("abbr", party.isEmpty() ? "IND" : party.getString("abbreviation"));
-            row.putString("color", party.isEmpty() ? "8D887B" : party.getString("color"));
+            row.putBoolean("isParty", !pid.isEmpty());
+            row.putString("partyId", useLockedSnapshot ? "" : pid);
+            row.putString("ideology", !party.isEmpty() && !useLockedSnapshot ? party.getString("ideology") : choice.getString("ideology"));
+            if (pid.isEmpty()) {
+                row.putString("party", "Independent");
+                row.putString("abbr", "IND");
+                row.putString("color", "#8D887B");
+                row.putString("logoHash", "");
+            } else if (useLockedSnapshot) {
+                row.putString("party", choice.getString("partyName").isEmpty() ? choice.getString("label") : choice.getString("partyName"));
+                row.putString("abbr", choice.getString("partyAbbr").isEmpty() ? "PRT" : choice.getString("partyAbbr"));
+                row.putString("color", dev.zeorez.historicalnations.party.PartyColorUtil.normalizeOrDefault(choice.getString("partyColor"), "#8D887B"));
+                row.putString("logoHash", choice.getString("partyLogoHash"));
+            } else {
+                row.putString("party", party.isEmpty() ? "Independent" : party.getString("name"));
+                row.putString("abbr", party.isEmpty() ? "IND" : party.getString("abbreviation"));
+                row.putString("color", party.isEmpty() ? "#8D887B" : dev.zeorez.historicalnations.party.PartyColorUtil.normalizeOrDefault(party.getString("color"), "#D6B870"));
+                row.putString("logoHash", party.isEmpty() ? "" : party.getString("logoHash"));
+            }
             options.add(row);
         }
         out.put("options", options);

@@ -114,13 +114,18 @@ public final class MapModels {
             int population,
             int claimCount,
             String currencyCode, String ideology, boolean electionActive,
-            String governmentType, String primeMinisterName, String coalitionSummary, int govSeats, int totalSeats
+            String governmentType, String primeMinisterName, String coalitionSummary, int govSeats, int totalSeats,
+            String rulingPartyId, String rulingPartyName, String rulingPartyColor, String rulingPartyLogoHash
     ) {
         public NationSummary(UUID id,String name,UUID capitalTownId,String leaderName,int colorRgb,int townCount,int population,int claimCount,String currencyCode) {
-            this(id,name,capitalTownId,leaderName,colorRgb,townCount,population,claimCount,currencyCode,"",false,"","","",0,0);
+            this(id,name,capitalTownId,leaderName,colorRgb,townCount,population,claimCount,currencyCode,"",false,"","","",0,0,"","","","");
         }
         public NationSummary(UUID id,String name,UUID capitalTownId,String leaderName,int colorRgb,int townCount,int population,int claimCount,String currencyCode,String ideology,boolean electionActive) {
-            this(id,name,capitalTownId,leaderName,colorRgb,townCount,population,claimCount,currencyCode,ideology,electionActive,"","","",0,0);
+            this(id,name,capitalTownId,leaderName,colorRgb,townCount,population,claimCount,currencyCode,ideology,electionActive,"","","",0,0,"","","","");
+        }
+        public NationSummary(UUID id,String name,UUID capitalTownId,String leaderName,int colorRgb,int townCount,int population,int claimCount,String currencyCode,String ideology,boolean electionActive,
+                             String governmentType,String primeMinisterName,String coalitionSummary,int govSeats,int totalSeats) {
+            this(id,name,capitalTownId,leaderName,colorRgb,townCount,population,claimCount,currencyCode,ideology,electionActive,governmentType,primeMinisterName,coalitionSummary,govSeats,totalSeats,"","","","");
         }
         public void write(FriendlyByteBuf b) {
             b.writeUUID(id);
@@ -138,6 +143,10 @@ public final class MapModels {
             b.writeUtf(coalitionSummary == null ? "" : coalitionSummary, 80);
             b.writeVarInt(govSeats);
             b.writeVarInt(totalSeats);
+            b.writeUtf(rulingPartyId == null ? "" : rulingPartyId, 64);
+            b.writeUtf(rulingPartyName == null ? "" : rulingPartyName, 64);
+            b.writeUtf(rulingPartyColor == null ? "" : rulingPartyColor, 16);
+            b.writeUtf(rulingPartyLogoHash == null ? "" : rulingPartyLogoHash, 64);
         }
 
         public static NationSummary read(FriendlyByteBuf b) {
@@ -151,7 +160,8 @@ public final class MapModels {
                     b.readVarInt(),
                     b.readVarInt(),
                     b.readUtf(16), b.readUtf(32), b.readBoolean(),
-                    b.readUtf(32), b.readUtf(64), b.readUtf(80), b.readVarInt(), b.readVarInt()
+                    b.readUtf(32), b.readUtf(64), b.readUtf(80), b.readVarInt(), b.readVarInt(),
+                    b.readUtf(64), b.readUtf(64), b.readUtf(16), b.readUtf(64)
             );
         }
     }

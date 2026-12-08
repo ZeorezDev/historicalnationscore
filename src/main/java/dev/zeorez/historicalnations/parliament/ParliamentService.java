@@ -523,13 +523,14 @@ public final class ParliamentService {
             w.politics.setRulingParty(nation.id(), cab.rulingPartyId);
         }
         boolean coalition = cab.coalitionPartyIds.size() >= 2;
+        Map<String, String> partyMeta = w.politics.partyIdentitySnapshotMap(nation.id(), cab.rulingPartyId);
         dev.zeorez.historicalnations.chronicle.ChronicleService.onParliamentaryMilestone(
                 w, nation,
                 dev.zeorez.historicalnations.chronicle.ChronicleModels.EventCategory.POLITICAL,
                 dev.zeorez.historicalnations.chronicle.ChronicleModels.EventImportance.MAJOR,
                 (coalition ? "Coalition Government Formed: " : "New Government Formed: ") + nation.name(),
                 nation.name() + " inaugurated a new " + (coalition ? ("coalition government (" + cab.coalitionPartyIds.size() + " parties)") : "government") + ".",
-                cab.primeMinisterId, "cabinet:" + cab.id, true);
+                cab.primeMinisterId, "cabinet:" + cab.id, true, partyMeta);
     }
 
     public static void appointMinister(WorldRegistry w, Nation nation, UUID actor, Ministry ministry, UUID targetPlayer) {

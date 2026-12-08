@@ -28,6 +28,7 @@ public final class HistoricalNations {
         dev.zeorez.historicalnations.industry.FactoryNetwork.register();
         dev.zeorez.historicalnations.parliament.ParliamentNetwork.register();
         dev.zeorez.historicalnations.chronicle.ChronicleNetwork.register();
+        dev.zeorez.historicalnations.party.PartyBrandingNetwork.register();
         net.minecraftforge.fml.DistExecutor.unsafeRunWhenOn(
                 net.minecraftforge.api.distmarker.Dist.CLIENT,
                 () -> dev.zeorez.historicalnations.client.MapClientInit::initClientNetwork);
@@ -61,6 +62,8 @@ public final class HistoricalNations {
         MinecraftForge.EVENT_BUS.addListener(dev.zeorez.historicalnations.chronicle.ChronicleService::tick);
         MinecraftForge.EVENT_BUS.addListener(dev.zeorez.historicalnations.chronicle.ChronicleService::onPlayerLogin);
         MinecraftForge.EVENT_BUS.addListener(dev.zeorez.historicalnations.chronicle.ChronicleService::onServerStopped);
+        MinecraftForge.EVENT_BUS.addListener((net.minecraftforge.event.server.ServerStoppedEvent e) ->
+                dev.zeorez.historicalnations.party.PartyBrandingNetwork.clearServerSessions());
         MinecraftForge.EVENT_BUS.addListener(dev.zeorez.historicalnations.core.CivicCommands::logout);
         dev.zeorez.historicalnations.compat.create.CreateCompat.init();
         MinecraftForge.EVENT_BUS.addListener(this::serverStarted);

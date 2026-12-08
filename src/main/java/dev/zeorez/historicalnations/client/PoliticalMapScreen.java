@@ -1430,7 +1430,8 @@ public final class PoliticalMapScreen extends Screen {
         int shopDistricts = marketInfo == null ? 0 : marketInfo.shoppingDistricts();
         int marketExtraH = 38;
         boolean hasParliament = nation != null && nation.totalSeats() > 0;
-        int parlExtraH = hasParliament ? 38 : 0;
+        boolean hasRulingParty = nation != null && !nation.rulingPartyId().isEmpty();
+        int parlExtraH = (hasParliament ? 38 : 0) + (hasRulingParty ? 18 : 0);
         int extraButtons = 1 + (hasParliament ? 1 : 0) + (town.nationId()==null?1:2) + (canEval ? 1 : 0) + (canTp ? 1 : 0) + (showPeaceBtn ? 1 : 0);
         int occExtraH = occ != null ? 38 : 0;
         popupH = 148 + marketExtraH + parlExtraH + occExtraH + extraButtons * 20;
@@ -1488,6 +1489,21 @@ public final class PoliticalMapScreen extends Screen {
                 clampedX + 6, myMarket + 25, GOLD, false);
 
         int afterMarketY = myMarket + 38;
+        if (hasRulingParty) {
+            g.fill(clampedX + 6, afterMarketY - 2, clampedX + popupW - 6, afterMarketY - 1, 0x5571654C);
+            String rPid = nation.rulingPartyId();
+            String rHex = ClientPartyLogoCache.INSTANCE.resolveCurrentColorHex(rPid, nation.rulingPartyColor());
+            int rRgb = dev.zeorez.historicalnations.party.PartyColorUtil.parseRgb(rHex, GOLD);
+            PartyLogoRenderer.drawPartyLogoOrFallback(g, font, null, rPid, nation.rulingPartyLogoHash(),
+                    nation.ideology(), nation.rulingPartyName(), rHex,
+                    clampedX + 6, afterMarketY, 14,
+                    dev.zeorez.historicalnations.core.PoliticsConfig.showLogosInNationInfo()
+                            && dev.zeorez.historicalnations.core.PoliticsConfig.customLogosEnabled());
+            g.drawString(font, font.plainSubstrByWidth(nation.rulingPartyName() + " (" + rHex + ")", popupW - 30),
+                    clampedX + 23, afterMarketY + 3,
+                    dev.zeorez.historicalnations.party.PartyColorUtil.readableLabelOnDark(rRgb), false);
+            afterMarketY += 18;
+        }
         if (hasParliament) {
             g.fill(clampedX + 6, afterMarketY - 2, clampedX + popupW - 6, afterMarketY - 1, 0x5571654C);
             String govLine = (nation.governmentType().isEmpty() ? "PARLIAMENT" : nation.governmentType().replace('_', ' '))

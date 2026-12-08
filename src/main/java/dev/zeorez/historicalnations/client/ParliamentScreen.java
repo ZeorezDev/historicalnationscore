@@ -6,6 +6,8 @@ import dev.zeorez.historicalnations.parliament.ParliamentNetwork;
 import dev.zeorez.historicalnations.parliament.ParliamentNetwork.ActionKind;
 import dev.zeorez.historicalnations.parliament.ParliamentNetwork.ActionPacket;
 import dev.zeorez.historicalnations.parliament.ParliamentNetwork.SnapshotPacket;
+import dev.zeorez.historicalnations.party.PartyBrandingNetwork;
+import dev.zeorez.historicalnations.party.PartyColorUtil;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -455,16 +457,31 @@ public final class ParliamentScreen extends Screen {
         g.drawCenteredString(font, snapshot.getInt("FilledSeats") + " / " + snapshot.getInt("TotalSeats"),
                 chartCenterX, baseY - 12, CREAM);
 
-        // Right-hand KPI summary column
+        // Right-hand KPI summary column (with Ruling Party custom logo!)
+        boolean showLogos = !snapshot.contains("ShowLogos") || snapshot.getBoolean("ShowLogos");
         int rx = x + chartW + 8;
         int rw = Math.max(80, w - chartW - 10);
         g.vLine(rx - 4, y + 2, y + h - 24, BORDER);
         int ty = y + 4;
+        CompoundTag cab = snapshot.getCompound("Cabinet");
+        String rPid = cab.getString("RulingPartyId");
+        if (!rPid.isEmpty()) {
+            String rHex = ClientPartyLogoCache.INSTANCE.resolveCurrentColorHex(rPid, cab.getString("RulingPartyColor"));
+            int rRgb = parseHex(rHex, GOLD);
+            g.fill(rx, ty, rx + rw, ty + 20, 0xCC182024);
+            g.fill(rx, ty, rx + 3, ty + 20, 0xFF000000 | rRgb);
+            PartyLogoRenderer.drawPartyLogoOrFallback(g, font, null, rPid, cab.getString("RulingPartyLogoHash"),
+                    cab.getString("RulingPartyIdeology"), cab.getString("RulingPartyAbbr"), rHex,
+                    rx + 6, ty + 2, 16, showLogos);
+            g.drawString(font, font.plainSubstrByWidth(cab.getString("RulingParty"), Math.max(20, rw - 28)),
+                    rx + 25, ty + 6, PartyColorUtil.readableLabelOnDark(rRgb), false);
+            ty += 23;
+        }
         ty = drawKv(g, rx, ty, rw, "Government", snapshot.getString("GovType").replace('_', ' '), GOLD);
         ty = drawKv(g, rx, ty, rw, "Head of State", snapshot.getString("HeadOfState"), CREAM);
-        ty = drawKv(g, rx, ty, rw, "Prime Minister", snapshot.getCompound("Cabinet").getString("PM"), CREAM);
+        ty = drawKv(g, rx, ty, rw, "Prime Minister", cab.getString("PM"), CREAM);
         ty = drawKv(g, rx, ty, rw, "Speaker", snapshot.getString("SpeakerName"), CREAM);
-        ty = drawKv(g, rx, ty, rw, "Cabinet", snapshot.getCompound("Cabinet").getString("Status"), GREEN);
+        ty = drawKv(g, rx, ty, rw, "Cabinet", cab.getString("Status"), GREEN);
         ty = drawKv(g, rx, ty, rw, "Gov. Seats", snapshot.getInt("GovSeats") + " / " + snapshot.getInt("TotalSeats"), GOLD);
         ty = drawKv(g, rx, ty, rw, "Session", snapshot.getBoolean("SessionActive") ? "IN SESSION" : "Adjourned",
                 snapshot.getBoolean("SessionActive") ? GREEN : MUTED);
@@ -507,11 +524,15 @@ public final class ParliamentScreen extends Screen {
                     };
                 }
             } else {
-                int rgb = parseHex(s.getString("Color"), 0x8D99A4);
+                String pid = s.getString("PartyId");
+                String liveHex = ClientPartyLogoCache.INSTANCE.resolveCurrentColorHex(pid, s.getString("Color"));
+                int rgb = parseHex(liveHex, 0x8D99A4);
                 fillColor = (dimmed ? 0x55000000 : 0xFF000000) | rgb;
                 String pst = s.getString("PartyStatus");
                 if ("GOVERNMENT".equals(pst) || "COALITION_PARTNER".equals(pst)) {
                     outlineColor = GOLD;
+                } else {
+                    outlineColor = PartyColorUtil.contrastOutlineArgb(rgb, true);
                 }
             }
 
@@ -543,8 +564,19 @@ public final class ParliamentScreen extends Screen {
         UUID holder = seat.hasUUID("Holder") ? seat.getUUID("Holder") : new UUID(0, 0);
         ResourceLocation skin = skins.getOrDefault(holder, DefaultPlayerSkin.getDefaultSkin(holder));
         PlayerFaceRenderer.draw(g, skin, tx + 6, ty + 6, 20);
-        g.drawString(font, font.plainSubstrByWidth(seat.getString("Name"), tw - 34), tx + 30, ty + 6, GOLD, true);
-        g.drawString(font, font.plainSubstrByWidth(seat.getString("PartyName"), tw - 34), tx + 30, ty + 17, CREAM, false);
+
+        String pid = seat.getString("PartyId");
+        String liveHex = ClientPartyLogoCache.INSTANCE.resolveCurrentColorHex(pid, seat.getString("Color"));
+        boolean showLogos = !snapshot.contains("ShowLogos") || snapshot.getBoolean("ShowLogos");
+        if (!pid.isEmpty()) {
+            PartyLogoRenderer.drawPartyLogoOrFallback(g, font, null, pid, seat.getString("LogoHash"),
+                    seat.getString("Ideology"), seat.getString("PartyAbbr"), liveHex,
+                    tx + tw - 24, ty + 6, 18, showLogos);
+        }
+        g.drawString(font, font.plainSubstrByWidth(seat.getString("Name"), tw - 56), tx + 30, ty + 6, GOLD, true);
+        String pLine = seat.getString("PartyName") + (seat.getString("PartyAbbr").isEmpty() ? "" : (" [" + seat.getString("PartyAbbr") + "]"));
+        g.drawString(font, font.plainSubstrByWidth(pLine, tw - 56), tx + 30, ty + 17,
+                PartyColorUtil.readableLabelOnDark(parseHex(liveHex, CREAM)), false);
         g.drawString(font, "Role: " + seat.getString("Role") + "  ·  Term #" + seat.getInt("Term"), tx + 6, ty + 31, MUTED, false);
         g.drawString(font, "Votes: " + seat.getInt("VCast") + " (Y:" + seat.getInt("VYes") + " N:" + seat.getInt("VNo") + " A:" + seat.getInt("VAbs") + ")",
                 tx + 6, ty + 43, 0xFF9AC5E8, false);
@@ -556,20 +588,30 @@ public final class ParliamentScreen extends Screen {
         int rowH = 18;
         int maxRows = Math.max(1, (h - 18) / rowH);
         int start = Math.max(0, Math.min(scrollOffset, Math.max(0, seats.size() - maxRows)));
+        boolean showLogos = !snapshot.contains("ShowLogos") || snapshot.getBoolean("ShowLogos");
         for (int i = 0; i < maxRows && start + i < seats.size(); i++) {
             CompoundTag s = seats.getCompound(start + i);
             int ry = y + 15 + i * rowH;
             boolean vacant = s.getBoolean("Vacant");
             g.fill(x, ry, x + w, ry + rowH - 2, (i & 1) == 0 ? 0xFF20282E : 0xFF1A2126);
-            int rgb = parseHex(s.getString("Color"), 0x606B74);
+            String pid = s.getString("PartyId");
+            String liveHex = ClientPartyLogoCache.INSTANCE.resolveCurrentColorHex(pid, s.getString("Color"));
+            int rgb = parseHex(liveHex, 0x606B74);
             g.fill(x + 2, ry + 2, x + 6, ry + rowH - 4, 0xFF000000 | rgb);
             if (!vacant && s.hasUUID("Holder")) {
                 UUID uid = s.getUUID("Holder");
                 PlayerFaceRenderer.draw(g, skins.getOrDefault(uid, DefaultPlayerSkin.getDefaultSkin(uid)), x + 10, ry + 2, 12);
+                int nameX = x + 26;
+                if (!pid.isEmpty()) {
+                    PartyLogoRenderer.drawPartyLogoOrFallback(g, font, null, pid, s.getString("LogoHash"),
+                            s.getString("Ideology"), s.getString("PartyAbbr"), liveHex, x + 24, ry + 2, 12, showLogos);
+                    nameX = x + 39;
+                }
                 String left = "#" + (s.getInt("Idx") + 1) + " " + s.getString("Name") + " [" + s.getString("Role") + "]";
                 String right = s.getString("PartyName") + " · V:" + s.getInt("VCast");
-                g.drawString(font, font.plainSubstrByWidth(left, w / 2 + 20), x + 26, ry + 4, CREAM, false);
-                g.drawString(font, font.plainSubstrByWidth(right, w / 2 - 36), x + w - font.width(font.plainSubstrByWidth(right, w / 2 - 36)) - 4, ry + 4, MUTED, false);
+                g.drawString(font, font.plainSubstrByWidth(left, w / 2 + 10), nameX, ry + 4, CREAM, false);
+                g.drawString(font, font.plainSubstrByWidth(right, w / 2 - 36), x + w - font.width(font.plainSubstrByWidth(right, w / 2 - 36)) - 4, ry + 4,
+                        PartyColorUtil.readableLabelOnDark(rgb), false);
             } else {
                 g.drawString(font, "#" + (s.getInt("Idx") + 1) + " VACANT SEAT", x + 12, ry + 4, MUTED, false);
             }
@@ -578,34 +620,63 @@ public final class ParliamentScreen extends Screen {
 
     private void renderParties(GuiGraphics g, int x, int y, int w, int h) {
         ListTag parties = snapshot.getList("Parties", Tag.TAG_COMPOUND);
-        g.drawString(font, "Registered Political Parties (" + parties.size() + ") — Click a row to filter Hemicycle", x, y, GOLD, false);
-        int rowH = 22;
+        boolean showLogos = !snapshot.contains("ShowLogos") || snapshot.getBoolean("ShowLogos");
+        g.drawString(font, "Political Parties (" + parties.size() + ") — Left-click: Filter Seats · Right-click: Party Profile", x, y, GOLD, false);
+        int rowH = 23;
         int maxRows = Math.max(1, (h - 18) / rowH);
         int start = Math.max(0, Math.min(scrollOffset, Math.max(0, parties.size() - maxRows)));
         for (int i = 0; i < maxRows && start + i < parties.size(); i++) {
             CompoundTag p = parties.getCompound(start + i);
             int ry = y + 15 + i * rowH;
             g.fill(x, ry, x + w, ry + rowH - 2, (i & 1) == 0 ? 0xFF20282E : 0xFF1A2126);
-            int rgb = parseHex(p.getString("Color"), 0xD6B870);
+            String pid = p.getString("Id");
+            String liveHex = ClientPartyLogoCache.INSTANCE.resolveCurrentColorHex(pid, p.getString("Color"));
+            int rgb = parseHex(liveHex, 0xD6B870);
             g.fill(x + 2, ry + 2, x + 6, ry + rowH - 4, 0xFF000000 | rgb);
-            String title = p.getString("Name") + " (" + p.getString("Abbr") + ") · " + p.getString("Ideology");
+            PartyLogoRenderer.drawPartyLogoOrFallback(g, font, null, pid, p.getString("LogoHash"),
+                    p.getString("Ideology"), p.getString("Abbr"), liveHex, x + 9, ry + 2, 17, showLogos);
+            String title = p.getString("Name") + " (" + p.getString("Abbr") + ") · " + p.getString("Ideology") + " · " + liveHex;
             String sub = "Leader: " + p.getString("Leader") + " · Members: " + p.getInt("Members")
                     + " · Seats: " + p.getInt("Seats") + " · " + p.getString("Status").replace('_', ' ');
-            g.drawString(font, font.plainSubstrByWidth(title, w - 16), x + 10, ry + 2, CREAM, false);
-            g.drawString(font, font.plainSubstrByWidth(sub, w - 16), x + 10, ry + 11, MUTED, false);
+            g.drawString(font, font.plainSubstrByWidth(title, w - 34), x + 30, ry + 2, PartyColorUtil.readableLabelOnDark(rgb), false);
+            g.drawString(font, font.plainSubstrByWidth(sub, w - 34), x + 30, ry + 11, MUTED, false);
         }
     }
 
     private void renderGovernment(GuiGraphics g, int x, int y, int w, int h) {
         CompoundTag cab = snapshot.getCompound("Cabinet");
+        boolean showLogos = !snapshot.contains("ShowLogos") || snapshot.getBoolean("ShowLogos");
         int ty = y;
         g.drawString(font, "Cabinet Status: " + cab.getString("Status") + "  ·  PM: " + cab.getString("PM"), x, ty, GOLD, false);
-        ty += 12;
-        ListTag coal = cab.getList("CoalitionParties", Tag.TAG_STRING);
-        List<String> coalList = new ArrayList<>();
-        for (Tag t : coal) coalList.add(t.getAsString());
-        g.drawString(font, font.plainSubstrByWidth("Ruling Coalition: " + (coalList.isEmpty() ? "—" : String.join(" + ", coalList)), w), x, ty, CREAM, false);
         ty += 13;
+
+        ListTag coalDetails = cab.getList("CoalitionPartyDetails", Tag.TAG_COMPOUND);
+        if (!coalDetails.isEmpty()) {
+            int cx = x;
+            g.drawString(font, "Coalition:", cx, ty + 4, MUTED, false);
+            cx += font.width("Coalition:") + 6;
+            for (int i = 0; i < coalDetails.size() && cx + 56 <= x + w; i++) {
+                CompoundTag cd = coalDetails.getCompound(i);
+                String pid = cd.getString("Id");
+                String cHex = ClientPartyLogoCache.INSTANCE.resolveCurrentColorHex(pid, cd.getString("Color"));
+                int cRgb = parseHex(cHex, GOLD);
+                String badgeTxt = cd.getString("Abbr") + " (" + cd.getInt("Seats") + ")";
+                int bw = 20 + font.width(badgeTxt) + 8;
+                g.fill(cx, ty, cx + bw, ty + 16, 0xCC1B2328);
+                g.renderOutline(cx, ty, bw, 16, 0xFF000000 | cRgb);
+                PartyLogoRenderer.drawPartyLogoOrFallback(g, font, null, pid, cd.getString("LogoHash"),
+                        cd.getString("Ideology"), cd.getString("Abbr"), cHex, cx + 2, ty + 1, 14, showLogos);
+                g.drawString(font, badgeTxt, cx + 19, ty + 4, PartyColorUtil.readableLabelOnDark(cRgb), false);
+                cx += bw + 5;
+            }
+            ty += 19;
+        } else {
+            ListTag coal = cab.getList("CoalitionParties", Tag.TAG_STRING);
+            List<String> coalList = new ArrayList<>();
+            for (Tag t : coal) coalList.add(t.getAsString());
+            g.drawString(font, font.plainSubstrByWidth("Ruling Coalition: " + (coalList.isEmpty() ? "—" : String.join(" + ", coalList)), w), x, ty, CREAM, false);
+            ty += 13;
+        }
 
         ListTag mins = cab.getList("Ministers", Tag.TAG_COMPOUND);
         int colW = w / 2 - 4;
@@ -639,6 +710,7 @@ public final class ParliamentScreen extends Screen {
         int rowH = 26;
         int visible = Math.max(1, (h - 24) / rowH);
         int start = Math.max(0, Math.min(scrollOffset, Math.max(0, bills.size() - visible)));
+        boolean showLogos = !snapshot.contains("ShowLogos") || snapshot.getBoolean("ShowLogos");
         for (int i = 0; i < visible && start + i < bills.size(); i++) {
             CompoundTag b = bills.getCompound(start + i);
             int ry = y + 14 + i * rowH;
@@ -650,10 +722,21 @@ public final class ParliamentScreen extends Screen {
                 case "REJECTED", "VETOED", "IMPLEMENTATION_FAILED" -> RED;
                 default -> MUTED;
             };
-            String line1 = "#" + b.getInt("Num") + " [" + st + "] " + b.getString("Title");
+            int textX = x + 4;
+            String spPid = b.getString("SponsorPartyId");
+            if (!spPid.isEmpty()) {
+                String spHex = ClientPartyLogoCache.INSTANCE.resolveCurrentColorHex(spPid, b.getString("SponsorPartyColor"));
+                g.fill(x + 1, ry + 1, x + 4, ry + rowH - 3, 0xFF000000 | parseHex(spHex, GOLD));
+                PartyLogoRenderer.drawPartyLogoOrFallback(g, font, null, spPid, b.getString("SponsorPartyLogoHash"),
+                        b.getString("SponsorPartyIdeology"), b.getString("SponsorPartyAbbr"), spHex,
+                        x + 6, ry + 4, 16, showLogos);
+                textX = x + 26;
+            }
+            String spTag = b.getString("SponsorPartyAbbr").isEmpty() ? "" : (" [" + b.getString("SponsorPartyAbbr") + "]");
+            String line1 = "#" + b.getInt("Num") + " [" + st + "] " + b.getString("Title") + spTag;
             String line2 = b.getString("Effect") + (b.getString("ImplErr").isEmpty() ? "" : " | ERR: " + b.getString("ImplErr"));
-            g.drawString(font, font.plainSubstrByWidth(line1, w - 100), x + 4, ry + 3, stCol, false);
-            g.drawString(font, font.plainSubstrByWidth(line2, w - 100), x + 4, ry + 13, MUTED, false);
+            g.drawString(font, font.plainSubstrByWidth(line1, w - 122), textX, ry + 3, stCol, false);
+            g.drawString(font, font.plainSubstrByWidth(line2, w - 122), textX, ry + 13, MUTED, false);
         }
     }
 
@@ -733,15 +816,45 @@ public final class ParliamentScreen extends Screen {
 
     private void renderHistory(GuiGraphics g, int x, int y, int w, int h) {
         ListTag hist = snapshot.getList("History", Tag.TAG_COMPOUND);
-        g.drawString(font, "Parliamentary & Constitutional History (" + hist.size() + ")", x, y, GOLD, false);
+        boolean showLogos = !snapshot.contains("ShowLogos") || snapshot.getBoolean("ShowLogos");
+        int curY = y;
+        if (snapshot.contains("LatestElectionRows", Tag.TAG_LIST)) {
+            ListTag elecRows = snapshot.getList("LatestElectionRows", Tag.TAG_COMPOUND);
+            int totVotes = Math.max(1, snapshot.getInt("LatestElectionTotalVotes"));
+            g.drawString(font, "Latest Parliamentary Election Results:", x, curY, GOLD, false);
+            curY += 12;
+            int ex = x;
+            for (int i = 0; i < Math.min(5, elecRows.size()) && ex + 72 <= x + w; i++) {
+                CompoundTag er = elecRows.getCompound(i);
+                String pid = er.getString("PartyId");
+                String eHex = ClientPartyLogoCache.INSTANCE.resolveCurrentColorHex(pid, er.getString("Color"));
+                int eRgb = parseHex(eHex, 0x8D887B);
+                int pct = Math.round((er.getInt("Votes") * 100.0F) / totVotes);
+                String txt = (er.getString("Abbr").isEmpty() ? er.getString("Label") : er.getString("Abbr"))
+                        + ": " + er.getInt("Seats") + "s (" + pct + "%)";
+                int bw = (pid.isEmpty() ? 6 : 20) + font.width(txt) + 6;
+                g.fill(ex, curY, ex + bw, curY + 16, 0xCC1A2227);
+                g.renderOutline(ex, curY, bw, 16, 0xFF000000 | eRgb);
+                if (!pid.isEmpty()) {
+                    PartyLogoRenderer.drawPartyLogoOrFallback(g, font, null, pid, er.getString("LogoHash"),
+                            er.getString("Ideology"), er.getString("Abbr"), eHex, ex + 2, curY + 1, 14, showLogos);
+                    g.drawString(font, txt, ex + 18, curY + 4, PartyColorUtil.readableLabelOnDark(eRgb), false);
+                } else {
+                    g.drawString(font, txt, ex + 4, curY + 4, CREAM, false);
+                }
+                ex += bw + 4;
+            }
+            curY += 20;
+        }
+        g.drawString(font, "Parliamentary & Constitutional History (" + hist.size() + ")", x, curY, GOLD, false);
         int rowH = 13;
-        int maxRows = Math.max(1, (h - 16) / rowH);
+        int maxRows = Math.max(1, (y + h - curY - 16) / rowH);
         int start = Math.max(0, Math.min(scrollOffset, Math.max(0, hist.size() - maxRows)));
         for (int i = 0; i < maxRows && start + i < hist.size(); i++) {
             CompoundTag row = hist.getCompound(start + i);
             String dt = Instant.ofEpochMilli(row.getLong("At")).atZone(ZoneOffset.UTC).toLocalDate().toString();
             String line = dt + " [" + row.getString("Cat") + "] " + row.getString("Sum");
-            g.drawString(font, font.plainSubstrByWidth(line, w), x, y + 14 + i * rowH, (i & 1) == 0 ? CREAM : MUTED, false);
+            g.drawString(font, font.plainSubstrByWidth(line, w), x, curY + 14 + i * rowH, (i & 1) == 0 ? CREAM : MUTED, false);
         }
     }
 
@@ -755,19 +868,27 @@ public final class ParliamentScreen extends Screen {
     @Override
     public boolean mouseClicked(double mx, double my, int button) {
         if (super.mouseClicked(mx, my, button)) return true;
-        if (button == 0 && activeTab == 2 && snapshot != null && snapshot.getBoolean("HasParliament")) {
+        if ((button == 0 || button == 1) && activeTab == 2 && snapshot != null && snapshot.getBoolean("HasParliament")) {
             int x = px() + 10;
             int w = panelW() - 20;
             boolean twoRows = panelW() < 520;
             int y = py() + 24 + (twoRows ? 40 : 22) + 21;
             ListTag parties = snapshot.getList("Parties", Tag.TAG_COMPOUND);
-            int rowH = 22;
-            for (int i = 0; i < parties.size(); i++) {
+            int rowH = 23;
+            int maxRows = Math.max(1, (panelH() - 60) / rowH);
+            int start = Math.max(0, Math.min(scrollOffset, Math.max(0, parties.size() - maxRows)));
+            for (int i = 0; i < maxRows && start + i < parties.size(); i++) {
                 int ry = y + i * rowH;
                 if (mx >= x && mx <= x + w && my >= ry && my < ry + rowH - 2) {
-                    partyFilterId = parties.getCompound(i).getString("Id");
-                    activeTab = 0;
-                    rebuildWidgets();
+                    String pid = parties.getCompound(start + i).getString("Id");
+                    if (button == 1) {
+                        PartyBrandingNetwork.CHANNEL.sendToServer(
+                                new PartyBrandingNetwork.RequestPartyScreenPacket(nationId(), pid, false, false));
+                    } else {
+                        partyFilterId = pid;
+                        activeTab = 0;
+                        rebuildWidgets();
+                    }
                     return true;
                 }
             }
@@ -783,10 +904,7 @@ public final class ParliamentScreen extends Screen {
     }
 
     private static int parseHex(String hex, int fallback) {
-        if (hex != null && hex.matches("[0-9a-fA-F]{6}")) {
-            try { return Integer.parseInt(hex, 16); } catch (Exception ignored) {}
-        }
-        return fallback;
+        return PartyColorUtil.parseRgb(hex, fallback);
     }
 
     @Override

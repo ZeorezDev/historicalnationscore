@@ -4,6 +4,8 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import dev.zeorez.historicalnations.chronicle.ChronicleModels;
 import dev.zeorez.historicalnations.chronicle.ChronicleNetwork;
 import dev.zeorez.historicalnations.chronicle.HistoricalCalendar;
+import dev.zeorez.historicalnations.core.PoliticsConfig;
+import dev.zeorez.historicalnations.party.PartyColorUtil;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.EditBox;
@@ -322,15 +324,30 @@ public final class WorldChronicleScreen extends Screen {
             gg.fill(listX + 1, ry + 1, listX + listW - 1, ry + rowH - 1, bg);
             if (sel) gg.renderOutline(listX + 1, ry + 1, listW - 2, rowH - 2, 0xFFD9BC78);
 
-            // HOI4 category icon
-            ResourceLocation icon = Hoi4Assets.iconFor(ev.category.name());
-            RenderSystem.enableBlend();
-            if (icon.equals(Hoi4Assets.ICON_INDUSTRY)) {
-                gg.blit(icon, listX + 4, ry + 5, 16, 14, 0, 0, 35, 29, 70, 29);
-            } else {
-                gg.blit(icon, listX + 5, ry + 5, 14, 14, 0, 0, 27, 25, 27, 25);
+            // Archived historical party logo (if recorded at event time) OR HOI4 category icon
+            String archivedLogoHash = ev.metadata != null ? ev.metadata.getOrDefault("partyLogoHash", "") : "";
+            String archivedPartyColor = ev.metadata != null ? ev.metadata.getOrDefault("partyColor", "") : "";
+            if (!archivedPartyColor.isEmpty()) {
+                int pRgb = PartyColorUtil.parseRgb(archivedPartyColor, 0xD9BC78);
+                gg.fill(listX + 1, ry + 1, listX + 3, ry + rowH - 1, 0xFF000000 | pRgb);
             }
-            RenderSystem.disableBlend();
+            boolean drewHistLogo = false;
+            if (!archivedLogoHash.isEmpty() && PoliticsConfig.showLogosInChronicle() && PoliticsConfig.customLogosEnabled()) {
+                // Pass empty partyId ("") so archived historical events NEVER get overwritten by later party rebrands!
+                drewHistLogo = PartyLogoRenderer.drawPartyLogoOrFallback(
+                        gg, this.font, null, "", archivedLogoHash, "", "", archivedPartyColor,
+                        listX + 5, ry + 5, 15, true);
+            }
+            if (!drewHistLogo) {
+                ResourceLocation icon = Hoi4Assets.iconFor(ev.category.name());
+                RenderSystem.enableBlend();
+                if (icon.equals(Hoi4Assets.ICON_INDUSTRY)) {
+                    gg.blit(icon, listX + 4, ry + 5, 16, 14, 0, 0, 35, 29, 70, 29);
+                } else {
+                    gg.blit(icon, listX + 5, ry + 5, 14, 14, 0, 0, 27, 25, 27, 25);
+                }
+                RenderSystem.disableBlend();
+            }
 
             String dateTag = HistoricalCalendar.formatShortDate(ev.historicalEpochSeconds);
             int titleCol = ev.importance == ChronicleModels.EventImportance.MAJOR ? 0xFFFFDF8E : 0xFFEBE4D4;
@@ -417,6 +434,41 @@ public final class WorldChronicleScreen extends Screen {
         if (!ev.primaryNationName.isEmpty() && cy + 12 < detailY + detailH - 4) {
             cy += 4;
             gg.drawString(this.font, this.font.plainSubstrByWidth("Nation: " + ev.primaryNationName, tw), tx, cy, 0xFFB8C9A8, false);
+            cy += 12;
+        }
+
+        // Historical Party Identity Snapshot (Section 15: preserves party logo & color at time of event!)
+        String archPartyName = ev.metadata != null ? ev.metadata.getOrDefault("partyName", "") : "";
+        String archPartyAbbr = ev.metadata != null ? ev.metadata.getOrDefault("partyAbbr", "") : "";
+        String archPartyColor = ev.metadata != null ? ev.metadata.getOrDefault("partyColor", "") : "";
+        String archLogoHash = ev.metadata != null ? ev.metadata.getOrDefault("partyLogoHash", "") : "";
+        if (!archPartyName.isEmpty() && cy + 26 <= detailY + detailH - 4) {
+            int pRgb = PartyColorUtil.parseRgb(archPartyColor, 0xD6B870);
+            gg.fill(tx, cy, tx + tw, cy + 24, 0xAA1B2223);
+            gg.renderOutline(tx, cy, tw, 24, 0xFF000000 | pRgb);
+            int textStart = tx + 6;
+            if (!archLogoHash.isEmpty() && PoliticsConfig.showLogosInChronicle() && PoliticsConfig.customLogosEnabled()) {
+                PartyLogoRenderer.drawPartyLogoOrFallback(
+                        gg, this.font, null, "", archLogoHash,
+                        ev.metadata.getOrDefault("ideology", ""), archPartyAbbr, archPartyColor,
+                        tx + 4, cy + 3, 18, true);
+                textStart = tx + 26;
+            } else if (!archPartyColor.isEmpty()) {
+                PartyLogoRenderer.drawColorSwatch(gg, archPartyColor, tx + 4, cy + 5, 14, 14, true);
+                textStart = tx + 22;
+            }
+            String pHdr = archPartyName + (archPartyAbbr.isEmpty() ? "" : (" [" + archPartyAbbr + "]"));
+            gg.drawString(this.font, this.font.plainSubstrByWidth(pHdr, Math.max(20, tx + tw - textStart - 4)),
+                    textStart, cy + 4, PartyColorUtil.readableLabelOnDark(pRgb), false);
+            String pSub = (archPartyColor.isEmpty() ? "" : archPartyColor)
+                    + (archLogoHash.isEmpty() ? (" · " + Component.translatable("hn.party.chronicle.no_archived_logo").getString()) : "");
+            gg.drawString(this.font, this.font.plainSubstrByWidth(pSub, Math.max(20, tx + tw - textStart - 4)),
+                    textStart, cy + 14, 0xFFA5B0B5, false);
+        } else if ((ev.category == ChronicleModels.EventCategory.ELECTION || "politics".equals(ev.sourceSystem))
+                && cy + 12 <= detailY + detailH - 4) {
+            gg.drawString(this.font, this.font.plainSubstrByWidth(
+                    Component.translatable("hn.party.chronicle.legacy_record").getString(), tw),
+                    tx, cy + 2, 0xFF88928C, false);
         }
     }
 

@@ -5,7 +5,7 @@ plugins {
 }
 
 group = 'dev.zeorez.historicalnations'
-version = '13.1.0'
+version = '13.2.0'
 java.toolchain.languageVersion = JavaLanguageVersion.of(17)
 
 sourceSets {
@@ -47,6 +47,9 @@ minecraft {
                 if (project.hasProperty('hnParliamentTest')) property 'hn.test.parliament', 'true'
                 if (project.hasProperty('hnChronicleTest')) {
                     property 'hn.test.chronicle', 'true'
+                    args '--username', testPlayer, '--width', '1280', '--height', '720'
+                } else if (project.hasProperty('hnPartyVisualTest')) {
+                    property 'hn.test.partyVisual', 'true'
                     args '--username', testPlayer, '--width', '1280', '--height', '720'
                 } else {
                     args '--username', testPlayer, '--width', '480', '--height', '270'

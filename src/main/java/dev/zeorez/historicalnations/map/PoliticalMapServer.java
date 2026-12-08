@@ -637,6 +637,13 @@ public final class PoliticalMapServer {
                             .collect(java.util.stream.Collectors.joining(" + "));
                 }
             }
+            String rulingPid = (parl != null && !parl.cabinet.rulingPartyId.isBlank())
+                    ? parl.cabinet.rulingPartyId
+                    : data.politics.rulingParty(n.id());
+            var rPartyTag = data.politics.partyTag(n.id(), rulingPid);
+            String rulingName = rPartyTag.isEmpty() ? "" : rPartyTag.getString("name");
+            String rulingColor = rPartyTag.isEmpty() ? "" : data.politics.partyColor(n.id(), rulingPid);
+            String rulingLogo = rPartyTag.isEmpty() ? "" : rPartyTag.getString("logoHash");
             nationMap.put(n.id(), new NationSummary(
                     n.id(),
                     n.name(),
@@ -647,7 +654,8 @@ public final class PoliticalMapServer {
                     pop,
                     claims,
                     currency, data.politics.stateIdeology(n.id()), data.politics.electionActive(n.id()),
-                    govType, pmName, coalSummary, govSeats, totalSeats
+                    govType, pmName, coalSummary, govSeats, totalSeats,
+                    rPartyTag.isEmpty() ? "" : rulingPid, rulingName, rulingColor, rulingLogo
             ));
         }
 

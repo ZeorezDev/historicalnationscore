@@ -4,6 +4,7 @@ import com.mojang.authlib.GameProfile;
 import com.mojang.authlib.minecraft.MinecraftProfileTexture;
 import dev.zeorez.historicalnations.core.PollingBlocks;
 import dev.zeorez.historicalnations.gui.*;
+import dev.zeorez.historicalnations.party.PartyColorUtil;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -53,6 +54,14 @@ public final class BallotPaperScreen extends Screen {
     private int radius(){return Math.max(9,Math.min(18,paperH()/12));}
     private CompoundTag election(){return elections.getCompound(index);}
     private ListTag choices(){return election().getList("options",Tag.TAG_COMPOUND);}
+    public int visibleOptionCount() { return index < 0 ? 0 : choices().size(); }
+    public CompoundTag optionTagAt(int idx) { return choices().getCompound(idx); }
+    public void selectAndSubmitForTest(int optionIdx) {
+        if (index < 0 && !elections.isEmpty()) { index = 0; rebuildWidgets(); }
+        this.chosen = optionIdx;
+        rebuildWidgets();
+        submit(false);
+    }
     private int cellX(int i){return x()+9+(paperW()-18)*i/columns();}
     private void button(String label,int x,int y,int w,Runnable run){
         addRenderableWidget(Button.builder(Component.literal(label),b->run.run()).bounds(x,y,w,18).build());
@@ -133,8 +142,9 @@ public final class BallotPaperScreen extends Screen {
                     var c=choices().getCompound(i);
                     int left=x+9+(w-18)*i/2,right=x+9+(w-18)*(i+1)/2,middle=(left+right)/2,room=right-left-10;
                     if(i>0) g.vLine(left,y+87,y+h-38,0xff80735e);
-                    int color=c.getString("color").matches("[a-fA-F0-9]{6}")?Integer.parseInt(c.getString("color"),16):0x8d887b;
+                    int color=PartyColorUtil.parseRgb(c.getString("color"), 0x8d887b);
                     g.fill(middle-36,y+96,middle+36,y+100,0xff000000|color);
+                    g.renderOutline(middle-36,y+96,72,4,PartyColorUtil.contrastOutlineArgb(color,false));
                     centered(g,c.getString("name"),middle,y+106,room);
                     centered(g,c.getString("party"),middle,y+120,room);
                     picture(g,RING,middle-r,cy-r,r*2,r*2,96);
@@ -146,18 +156,56 @@ public final class BallotPaperScreen extends Screen {
             }
             else {
                 int count=choices().size(),r=radius(),cy=circleY();
+                boolean showLogos = !e.contains("showLogos") || e.getBoolean("showLogos");
                 g.hLine(x+9,x+w-10,y+52,INK);
                 for(int i=0;i<columns() && page*columns()+i<count;i++){
                     int n=page*columns()+i;var c=choices().getCompound(n);
                     int left=cellX(i),right=cellX(i+1),middle=(left+right)/2,room=right-left-5;
                     if(i>0)g.vLine(left,y+53,y+h-38,0xff80735e);
-                    centered(g,c.getString("party"),middle,y+58,room);
-                    centered(g,c.getString("abbr"),middle,y+69,room);
-                    int color=c.getString("color").matches("[a-fA-F0-9]{6}")?Integer.parseInt(c.getString("color"),16):0x8d887b;
-                    g.fill(middle-12,y+80,middle+12,y+82,0xff000000|color);
-                    int portrait=Math.max(8,Math.min(42,cy-r-(y+86)-14));
-                    PlayerFaceRenderer.draw(g,portraits.getOrDefault(c.getUUID("player"),DefaultPlayerSkin.getDefaultSkin(c.getUUID("player"))),middle-portrait/2,y+85,portrait);
-                    centered(g,c.getString("name"),middle,Math.min(y+87+portrait,cy-r-10),room);
+
+                    String partyId = c.getString("partyId");
+                    String resolvedHex = ClientPartyLogoCache.INSTANCE.resolveCurrentColorHex(partyId, c.getString("color"));
+                    int color = PartyColorUtil.parseRgb(resolvedHex, 0x8d887b);
+
+                    // Top Party HEX Color Header Accent Bar (with contrast border so #FFFFFF stays crisp on light paper)
+                    int hdrW = Math.max(18, room - 4);
+                    g.fill(middle - hdrW / 2, y + 54, middle + hdrW / 2, y + 58, 0xff000000 | color);
+                    g.renderOutline(middle - hdrW / 2, y + 54, hdrW, 4, PartyColorUtil.contrastOutlineArgb(color, false));
+
+                    int bodyTop = y + 60;
+                    int bodyBottom = cy - r - 4;
+                    int availH = Math.max(36, bodyBottom - bodyTop);
+                    int curY = bodyTop;
+
+                    // Custom Uploaded Party Logo (preserving original artwork & alpha transparency)
+                    if (c.getBoolean("isParty")) {
+                        int logoSz = Math.max(12, Math.min(26, availH / 5));
+                        PartyLogoRenderer.drawPartyLogoOrFallback(
+                                g, font, null, partyId, c.getString("logoHash"),
+                                c.getString("ideology"), c.getString("abbr"), resolvedHex,
+                                middle - logoSz / 2, curY, logoSz, showLogos);
+                        curY += logoSz + 2;
+                    }
+
+                    // Party Name & Party Abbreviation
+                    centered(g, c.getString("party"), middle, curY, room);
+                    curY += 10;
+                    centered(g, c.getString("abbr"), middle, curY, room);
+                    curY += 10;
+                    g.fill(middle - 14, curY, middle + 14, curY + 1, 0xff000000 | color);
+                    curY += 3;
+
+                    // Candidate Minecraft Skin Portrait & Candidate Name
+                    int portrait = Math.max(8, Math.min(34, bodyBottom - curY - 11));
+                    if (portrait >= 8) {
+                        PlayerFaceRenderer.draw(g, portraits.getOrDefault(c.getUUID("player"),
+                                DefaultPlayerSkin.getDefaultSkin(c.getUUID("player"))),
+                                middle - portrait / 2, curY, portrait);
+                        curY += portrait + 2;
+                    }
+                    centered(g, c.getString("name"), middle, Math.min(curY, cy - r - 10), room);
+
+                    // Existing Voting Circle + EVET Stamp Animation
                     picture(g,RING,middle-r,cy-r,r*2,r*2,96);
                     if(chosen==n){
                         if(stamped!=0){float progress=Math.min(1,(now-stamped)/240f);int sz=Math.round((2*r+5)*(1.0f+.32f*(1-progress)-.12f*(float)Math.sin(progress*Math.PI)));picture(g,STAMP,middle-sz/2,cy-sz/2,sz,sz,96);}

@@ -85,6 +85,7 @@ public final class Politics {
         }
         world.setDirty();
     }
+    public CompoundTag rawRootCopy() { return root.copy(); }
     public CompoundTag partyTag(UUID nation, String partyId) {
         if (nation == null || partyId == null || partyId.isBlank()) return new CompoundTag();
         return office(nation).getCompound("parties").getCompound(partyId);
@@ -99,11 +100,61 @@ public final class Politics {
     }
     public String partyColor(UUID nation, String partyId) {
         var t = partyTag(nation, partyId);
-        return t.isEmpty() ? "9AA0A6" : t.getString("color");
+        return t.isEmpty() ? "#9AA0A6" : dev.zeorez.historicalnations.party.PartyColorUtil.normalizeOrDefault(t.getString("color"), "#9AA0A6");
+    }
+    public String partyLogoHash(UUID nation, String partyId) {
+        var t = partyTag(nation, partyId);
+        return t.isEmpty() ? "" : t.getString("logoHash");
+    }
+    public int partyLogoRevision(UUID nation, String partyId) {
+        var t = partyTag(nation, partyId);
+        return t.isEmpty() ? 0 : t.getInt("logoRevision");
     }
     public UUID partyLeader(UUID nation, String partyId) {
         var t = partyTag(nation, partyId);
         return t.hasUUID("leader") ? t.getUUID("leader") : null;
+    }
+    public Map<String, String> partyIdentitySnapshotMap(UUID nation, String partyId) {
+        var t = partyTag(nation, partyId);
+        if (t.isEmpty()) return Map.of();
+        Map<String, String> m = new LinkedHashMap<>();
+        m.put("partyId", t.getString("id"));
+        m.put("partyName", t.getString("name"));
+        m.put("partyAbbr", t.getString("abbreviation"));
+        m.put("partyColor", dev.zeorez.historicalnations.party.PartyColorUtil.normalizeOrDefault(t.getString("color"), "#D6B870"));
+        String lh = t.getString("logoHash");
+        if (!lh.isEmpty()) m.put("partyLogoHash", lh);
+        return m;
+    }
+    private static void snapshotPartyIntoChoice(CompoundTag state, CompoundTag choice, String partyId, boolean lockNow) {
+        if (choice == null) return;
+        if (partyId == null || partyId.isBlank()) {
+            choice.putString("partyName", "Independent");
+            choice.putString("partyAbbr", "IND");
+            choice.putString("partyColor", "#8D887B");
+            choice.putString("partyLogoHash", "");
+            if (lockNow) choice.putBoolean("brandingLocked", true);
+            return;
+        }
+        CompoundTag p = state.getCompound("parties").getCompound(partyId);
+        if (!p.isEmpty()) {
+            choice.putString("partyName", p.getString("name"));
+            choice.putString("partyAbbr", p.getString("abbreviation"));
+            choice.putString("partyColor", dev.zeorez.historicalnations.party.PartyColorUtil.normalizeOrDefault(p.getString("color"), "#D6B870"));
+            choice.putString("partyLogoHash", p.getString("logoHash"));
+            choice.putInt("partyLogoRev", p.getInt("logoRevision"));
+        }
+        if (lockNow) choice.putBoolean("brandingLocked", true);
+    }
+    private static Map<String, String> snapshotMapFromChoice(CompoundTag choice) {
+        if (choice == null || choice.isEmpty() || choice.getString("party").isBlank()) return Map.of();
+        Map<String, String> m = new LinkedHashMap<>();
+        m.put("partyId", choice.getString("party"));
+        if (!choice.getString("partyName").isEmpty()) m.put("partyName", choice.getString("partyName"));
+        if (!choice.getString("partyAbbr").isEmpty()) m.put("partyAbbr", choice.getString("partyAbbr"));
+        if (!choice.getString("partyColor").isEmpty()) m.put("partyColor", choice.getString("partyColor"));
+        if (!choice.getString("partyLogoHash").isEmpty()) m.put("partyLogoHash", choice.getString("partyLogoHash"));
+        return m;
     }
 
     UUID executive(Nation n) {
@@ -200,11 +251,16 @@ public final class Politics {
             var p=new CompoundTag();
             String id=UUID.randomUUID().toString();
             p.putString("id",id); p.putString("name",name); p.putString("ideology","NON_ALIGNED");
-            p.putString("abbreviation",name.substring(0,Math.min(name.length(),4)).toUpperCase(Locale.ROOT));
-            p.putString("symbol","STAR"); p.putString("color","D6B870"); p.putUUID("leader",actor); p.putLong("founded",System.currentTimeMillis());
+            String abbr = name.replaceAll("[^\\p{L}0-9]", "");
+            if (abbr.isEmpty()) abbr = "PRT";
+            abbr = abbr.substring(0, Math.min(abbr.length(), 4)).toUpperCase(Locale.ROOT);
+            p.putString("abbreviation", abbr);
+            p.putString("symbol","STAR"); p.putString("color","#D6B870"); p.putUUID("leader",actor); p.putLong("founded",System.currentTimeMillis());
+            p.putLong("foundedHistSec", world.chronicle.calendar().currentEpochSeconds());
+            p.putString("logoHash", ""); p.putInt("logoRevision", 0);
             child(p,"members").putBoolean(actor.toString(),true);
             parties.put(id,p);
-            dev.zeorez.historicalnations.chronicle.ChronicleService.onPartyFounded(world, nation, name, "NON_ALIGNED", actor);
+            dev.zeorez.historicalnations.chronicle.ChronicleService.onPartyFounded(world, nation, id, name, abbr, "NON_ALIGNED", "#D6B870", "", actor);
         } else if (action.equals("join")) {
             check(mine==null,"Leave your current party first.");
             var p=parties.getCompound(value);
@@ -217,6 +273,16 @@ public final class Politics {
                 check(!leader,"Transfer leadership or dissolve the party first.");
                 if(singleParty(s) && s.contains("election")) child(s.getCompound("election"),"disqualified").putBoolean(actor.toString(),true);
                 mine.getCompound("members").remove(actor.toString());
+            } else if (action.equals("color")) {
+                check(leader, "Only a party leader may customize the party color.");
+                check(PoliticsConfig.customColorsEnabled(), "Custom party colors are disabled.");
+                String norm = dev.zeorez.historicalnations.party.PartyColorUtil.normalizeHex(value);
+                check(norm != null, "Invalid HEX color. Use #RRGGBB (for example #CC0000).");
+                mine.putString("color", norm);
+            } else if (action.equals("description")) {
+                check(leader, "Only a party leader may edit the party description.");
+                check(value.length()<=160,"Description exceeds 160 characters.");
+                mine.putString(action, value);
             } else {
                 check(leader && !s.contains("election") && !s.contains("parliamentElection"),"Party leadership and a closed election are required.");
                 switch(action) {
@@ -228,9 +294,7 @@ public final class Politics {
                     case "name" -> mine.putString("name",partyName(value,parties,mine.getString("id")));
                     case "ideology" -> mine.putString("ideology",Ideology.valueOf(value.toUpperCase(Locale.ROOT)).name());
                     case "symbol" -> mine.putString("symbol",Emblem.valueOf(value.toUpperCase(Locale.ROOT)).name());
-                    case "color" -> { check(value.matches("[0-9a-fA-F]{6}"),"Use six hexadecimal digits."); mine.putString("color",value); }
                     case "abbreviation" -> { check(value.matches("[\\p{L}0-9]{1,8}"),"Use 1–8 letters or digits."); mine.putString(action,value); }
-                    case "description" -> { check(value.length()<=160,"Description exceeds 160 characters."); mine.putString(action,value); }
                     case "dissolve" -> {
                         parties.remove(mine.getString("id"));
                         if (mine.getString("id").equals(s.getString("ruling"))) s.remove("ruling");
@@ -239,7 +303,191 @@ public final class Politics {
                 }
             }
         }
-        world.setDirty();
+        world.politicalDataChanged();
+    }
+
+    public CompoundTag requireEditableParty(Nation nation, UUID actor, boolean isAdmin, String partyId) {
+        check(PoliticsConfig.PARTIES.get(), "Political parties are disabled.");
+        var s = requireOffice(nation.id());
+        var parties = child(s, "parties");
+        CompoundTag p = (partyId == null || partyId.isBlank()) ? membership(s, actor) : parties.getCompound(partyId);
+        check(p != null && !p.isEmpty() && p.contains("id"), "Political party not found.");
+        boolean isLeader = p.hasUUID("leader") && actor.equals(p.getUUID("leader"));
+        check(isLeader || isAdmin, "Only the party leader or an authorized administrator may customize this party.");
+        return p;
+    }
+
+    public CompoundTag updatePartyIdentity(
+            Nation nation,
+            UUID actor,
+            boolean isAdmin,
+            String partyId,
+            String newName,
+            String newAbbr,
+            String newIdeology,
+            String newColorHex,
+            String newDescription
+    ) {
+        var s = requireOffice(nation.id());
+        var parties = child(s, "parties");
+        CompoundTag p = requireEditableParty(nation, actor, isAdmin, partyId);
+        String pid = p.getString("id");
+        boolean elecActive = s.contains("election") || s.contains("parliamentElection");
+
+        String targetName = newName == null ? p.getString("name") : newName.strip();
+        String targetAbbr = newAbbr == null ? p.getString("abbreviation") : newAbbr.strip();
+        String targetIdeology = newIdeology == null || newIdeology.isBlank()
+                ? p.getString("ideology")
+                : Ideology.valueOf(newIdeology.trim().toUpperCase(Locale.ROOT)).name();
+        String targetDesc = newDescription == null ? p.getString("description") : newDescription.strip();
+        check(targetDesc.length() <= 160, "Description exceeds 160 characters.");
+        check(targetAbbr.matches("[\\p{L}0-9]{1,8}"), "Abbreviation must be 1–8 letters or digits.");
+        String validatedName = partyName(targetName, parties, pid);
+
+        if (elecActive && !isAdmin) {
+            boolean structuralChange = !validatedName.equals(p.getString("name"))
+                    || !targetAbbr.equals(p.getString("abbreviation"))
+                    || !targetIdeology.equals(p.getString("ideology"));
+            check(!structuralChange, "Party name, abbreviation, and ideology cannot be changed while an election is active.");
+        }
+
+        String normColor = dev.zeorez.historicalnations.party.PartyColorUtil.normalizeHex(newColorHex);
+        check(normColor != null, "Invalid HEX color. Use #RRGGBB (for example #CC0000).");
+        if (!normColor.equals(dev.zeorez.historicalnations.party.PartyColorUtil.normalizeOrDefault(p.getString("color"), "#D6B870"))) {
+            check(PoliticsConfig.customColorsEnabled() || isAdmin, "Custom party colors are disabled.");
+        }
+
+        // Preserve logoHash, logoRevision, leader, founded, members untouched across renames & recolors!
+        p.putString("name", validatedName);
+        p.putString("abbreviation", targetAbbr);
+        p.putString("ideology", targetIdeology);
+        p.putString("color", normColor);
+        p.putString("description", targetDesc);
+        world.politicalDataChanged();
+        return p;
+    }
+
+    public CompoundTag applyPartyLogo(
+            MinecraftServer server,
+            Nation nation,
+            UUID actor,
+            String actorName,
+            boolean isAdmin,
+            String partyId,
+            String normalizedSha256,
+            int byteSize
+    ) {
+        check(PoliticsConfig.customLogosEnabled() || isAdmin, "Custom party logos are disabled.");
+        check(dev.zeorez.historicalnations.party.PartyLogoImageProcessor.isValidSha256Hex(normalizedSha256), "Invalid logo content hash.");
+        CompoundTag p = requireEditableParty(nation, actor, isAdmin, partyId);
+        String pid = p.getString("id");
+        String oldHash = p.getString("logoHash");
+        if (!oldHash.isEmpty() && !oldHash.equals(normalizedSha256)) {
+            p.putString("prevLogoHash", oldHash);
+        }
+        int nextRev = p.getInt("logoRevision") + 1;
+        p.putString("logoHash", normalizedSha256);
+        p.putInt("logoRevision", nextRev);
+        p.putString("logoId", pid + ":r" + nextRev);
+        p.putLong("logoUpdatedAt", System.currentTimeMillis());
+        p.putUUID("logoUploadedBy", actor);
+        p.putInt("logoBytes", Math.max(0, byteSize));
+        world.politicalDataChanged();
+        dev.zeorez.historicalnations.party.PartyLogoStorage.recordAudit(
+                server, oldHash.isEmpty() ? "UPLOAD" : "REPLACE",
+                actor, actorName, nation.id(), pid, p.getString("name"),
+                oldHash, normalizedSha256, byteSize, "");
+        dev.zeorez.historicalnations.party.PartyLogoStorage.garbageCollectUnreferenced(server, world);
+        return p;
+    }
+
+    public CompoundTag removePartyLogo(
+            MinecraftServer server,
+            Nation nation,
+            UUID actor,
+            String actorName,
+            boolean isAdmin,
+            boolean administrativeModeration,
+            String partyId,
+            String reason
+    ) {
+        CompoundTag p = requireEditableParty(nation, actor, isAdmin, partyId);
+        String pid = p.getString("id");
+        String oldHash = p.getString("logoHash");
+        if (oldHash.isEmpty()) return p;
+
+        // Keep prior valid logo for admin restore; do not overwrite prevLogoHash with a moderated-away bad logo if prevLogoHash already exists
+        if (!administrativeModeration) {
+            p.putString("prevLogoHash", oldHash);
+        } else if (oldHash.equals(p.getString("prevLogoHash"))) {
+            p.putString("prevLogoHash", "");
+        }
+
+        int nextRev = p.getInt("logoRevision") + 1;
+        p.putString("logoHash", "");
+        p.putInt("logoRevision", nextRev);
+        p.putString("logoId", pid + ":r" + nextRev);
+        p.putLong("logoUpdatedAt", System.currentTimeMillis());
+        p.putInt("logoBytes", 0);
+        world.politicalDataChanged();
+        dev.zeorez.historicalnations.party.PartyLogoStorage.recordAudit(
+                server, administrativeModeration ? "ADMIN_REMOVE" : "REMOVE",
+                actor, actorName, nation.id(), pid, p.getString("name"),
+                oldHash, "", 0, reason);
+        dev.zeorez.historicalnations.party.PartyLogoStorage.garbageCollectUnreferenced(server, world);
+        return p;
+    }
+
+    public CompoundTag adminRestorePartyLogo(
+            MinecraftServer server,
+            Nation nation,
+            UUID adminId,
+            String adminName,
+            String partyId
+    ) {
+        CompoundTag p = requireEditableParty(nation, adminId, true, partyId);
+        String pid = p.getString("id");
+        String prev = p.getString("prevLogoHash");
+        check(!prev.isEmpty() && dev.zeorez.historicalnations.party.PartyLogoStorage.logoExists(server, prev),
+                "No previous valid logo version is stored on disk for this party.");
+        byte[] bytes = dev.zeorez.historicalnations.party.PartyLogoStorage.readLogoBytes(server, prev);
+        int sz = bytes == null ? 0 : bytes.length;
+        String oldHash = p.getString("logoHash");
+        int nextRev = p.getInt("logoRevision") + 1;
+        p.putString("logoHash", prev);
+        p.putString("prevLogoHash", "");
+        p.putInt("logoRevision", nextRev);
+        p.putString("logoId", pid + ":r" + nextRev);
+        p.putLong("logoUpdatedAt", System.currentTimeMillis());
+        p.putUUID("logoUploadedBy", adminId);
+        p.putInt("logoBytes", sz);
+        world.politicalDataChanged();
+        dev.zeorez.historicalnations.party.PartyLogoStorage.recordAudit(
+                server, "ADMIN_RESTORE",
+                adminId, adminName, nation.id(), pid, p.getString("name"),
+                oldHash, prev, sz, "Restored previous valid logo");
+        return p;
+    }
+
+    public List<Map.Entry<UUID, CompoundTag>> findPartiesMatching(String query) {
+        String q = query == null ? "" : query.trim();
+        List<Map.Entry<UUID, CompoundTag>> matches = new ArrayList<>();
+        CompoundTag offices = root.getCompound("offices");
+        for (String natKey : offices.getAllKeys()) {
+            UUID natId;
+            try { natId = UUID.fromString(natKey); } catch (Exception e) { continue; }
+            CompoundTag parties = offices.getCompound(natKey).getCompound("parties");
+            for (String pid : parties.getAllKeys()) {
+                CompoundTag p = parties.getCompound(pid);
+                if (q.isEmpty()
+                        || pid.equalsIgnoreCase(q)
+                        || p.getString("name").equalsIgnoreCase(q)
+                        || p.getString("abbreviation").equalsIgnoreCase(q)) {
+                    matches.add(Map.entry(natId, p));
+                }
+            }
+        }
+        return matches;
     }
     private static String partyName(String input, CompoundTag parties,String except) {
         String name=input.strip();
@@ -319,6 +567,7 @@ public final class Politics {
         c.putString("statement", statement == null ? "" : statement);
         c.putBoolean("independent", false);
         c.putLong("nominatedAt", now);
+        snapshotPartyIntoChoice(s, c, pid, false);
         ListTag candList = new ListTag();
         for (UUID u : clean) candList.add(StringTag.valueOf(u.toString()));
         c.put("candidates", candList);
@@ -353,6 +602,7 @@ public final class Politics {
         c.putString("statement", statement == null ? "" : statement);
         c.putBoolean("independent", true);
         c.putLong("nominatedAt", now);
+        snapshotPartyIntoChoice(s, c, "", false);
         ListTag candList = new ListTag();
         candList.add(StringTag.valueOf(actor.toString()));
         c.put("candidates", candList);
@@ -434,12 +684,28 @@ public final class Politics {
         UUID electionId = e.getUUID("id");
         DHondtAllocator.Result res = DHondtAllocator.allocate(electionId, now, lockedSeats, lockedThreshold, entries);
         ParliamentService.applyParliamentElectionResult(server, world, nationId, electionId, now, res, lockedLists);
+        String topPartyChoiceId = "";
+        int topPartySeats = -1;
+        for (var br : res.breakdown().rows) {
+            if (!br.independent() && br.seatsWon() > topPartySeats) {
+                topPartySeats = br.seatsWon();
+                topPartyChoiceId = br.entryId();
+            }
+        }
+        Map<String, String> leadPartyMeta = topPartyChoiceId.isEmpty()
+                ? Map.of()
+                : snapshotMapFromChoice(choices.getCompound(topPartyChoiceId));
+        if (!topPartyChoiceId.isEmpty()) {
+            e.putString("winnerPartyId", topPartyChoiceId);
+            e.putString("winnerPartyLogoHash", choices.getCompound(topPartyChoiceId).getString("partyLogoHash"));
+            e.putString("winnerPartyColor", choices.getCompound(topPartyChoiceId).getString("partyColor"));
+        }
         world.getNationById(nationId).ifPresent(nat -> {
             int filled = (int) res.assignments().stream().filter(a -> a.holderId() != null).count();
             dev.zeorez.historicalnations.chronicle.ChronicleService.onElectionConcluded(
                     world, nat, null, "Parliamentary Election",
                     "Parliamentary election completed for " + nat.name() + " (" + filled + "/" + lockedSeats + " seats filled).",
-                    "parl_elec:" + electionId);
+                    "parl_elec:" + electionId, leadPartyMeta);
         });
         archive(s, e, "PARLIAMENT_COMPLETED", now);
         s.remove("parliamentElection");
@@ -474,6 +740,7 @@ public final class Politics {
         var c=new CompoundTag(); c.putString("label",label); c.putUUID("player",actor);
         c.putString("ideology",p==null?"NON_ALIGNED":p.getString("ideology"));
         if(p!=null) c.putString("party",p.getString("id"));
+        snapshotPartyIntoChoice(s, c, p == null ? "" : p.getString("id"), false);
         c.putString("statement",statement); choices.put(id,c); world.setDirty();
     }
     private static boolean singleParty(CompoundTag s) { return "ONE_PARTY_STATE".equals(s.getString("government")); }
@@ -525,6 +792,12 @@ public final class Politics {
                 if (ticks<PoliticsConfig.PLAY.get()*72000L) continue;
             }
             roll.putBoolean(voter.toString(),true);
+        }
+        // Freeze locked party identity & logo snapshots on all choices the moment voting opens!
+        CompoundTag choicesToLock = e.getCompound("choices");
+        for (String cid : choicesToLock.getAllKeys()) {
+            CompoundTag ch = choicesToLock.getCompound(cid);
+            snapshotPartyIntoChoice(state, ch, ch.getString("party"), true);
         }
         e.put("roll",roll); e.putString("phase","VOTING_OPEN");
         e.putLong("end",e.getLong("end")+PoliticsConfig.VOTE.get()*HOUR);
@@ -592,10 +865,17 @@ public final class Politics {
             return;
         }
         String result=winners.size()==1?"COMPLETED":"REPEAT";
+        Map<String, String> winnerPartyMeta = Map.of();
         if(winners.size()==1) {
             var c=choices.getCompound(winners.get(0));
             UUID winner=c.getUUID("player");
             e.putString("winner",c.getString("label"));
+            winnerPartyMeta = snapshotMapFromChoice(c);
+            if (!c.getString("party").isEmpty()) {
+                e.putString("winnerPartyId", c.getString("party"));
+                e.putString("winnerPartyLogoHash", c.getString("partyLogoHash"));
+                e.putString("winnerPartyColor", c.getString("partyColor"));
+            }
             if(local) {
                 s.remove("pendingMayor");
                 var town=world.getTownById(subject).orElseThrow();
@@ -617,13 +897,15 @@ public final class Politics {
             String winLabel = e.getString("winner");
             UUID elecId = e.hasUUID("id") ? e.getUUID("id") : UUID.randomUUID();
             if (local) {
+                final Map<String, String> metaRef = winnerPartyMeta;
                 world.getTownById(subject).ifPresent(t -> dev.zeorez.historicalnations.chronicle.ChronicleService.onElectionConcluded(
                         world, world.getTownNation(t.id()).orElse(null), t, "Municipal Election",
-                        winLabel + " won the municipal election of " + t.name() + ".", "mun_elec:" + elecId));
+                        winLabel + " won the municipal election of " + t.name() + ".", "mun_elec:" + elecId, metaRef));
             } else {
+                final Map<String, String> metaRef = winnerPartyMeta;
                 world.getNationById(subject).ifPresent(n -> dev.zeorez.historicalnations.chronicle.ChronicleService.onElectionConcluded(
                         world, n, null, "Executive Election",
-                        winLabel + " won the national executive election of " + n.name() + ".", "nat_elec:" + elecId));
+                        winLabel + " won the national executive election of " + n.name() + ".", "nat_elec:" + elecId, metaRef));
             }
         }
         s.putLong("next",now+(winners.size()==1?24L*PoliticsConfig.TERM.get():PoliticsConfig.RUNOFF.get())*HOUR);
@@ -633,6 +915,11 @@ public final class Politics {
     static void archive(CompoundTag s,CompoundTag e,String result,long now) {
         var record=new CompoundTag();
         record.putString("status",result); record.putLong("date",now); record.putString("winner",e.getString("winner"));
+        if (!e.getString("winnerPartyId").isEmpty()) {
+            record.putString("winnerPartyId", e.getString("winnerPartyId"));
+            record.putString("winnerPartyLogoHash", e.getString("winnerPartyLogoHash"));
+            record.putString("winnerPartyColor", e.getString("winnerPartyColor"));
+        }
         record.putInt("voted",e.getCompound("voters").size()); record.putInt("eligible",e.getCompound("roll").size());
         record.put("boxes",e.getCompound("boxes").copy());
         record.put("choices",e.getCompound("choices").copy());

@@ -56,6 +56,31 @@ public final class PoliticsConfig {
     public static final ForgeConfigSpec.BooleanValue ENABLE_ADMIN_AUDIT_LOG;
     public static final ForgeConfigSpec.BooleanValue REQUIRE_PHYSICAL_BALLOT_FOR_REFERENDUMS;
 
+    // v13.2.0 Political Identity & Party Visual Overhaul Configuration
+    public static final ForgeConfigSpec.BooleanValue ENABLE_CUSTOM_PARTY_LOGOS;
+    public static final ForgeConfigSpec.BooleanValue ENABLE_CUSTOM_PARTY_COLORS;
+    public static final ForgeConfigSpec.IntValue MAX_LOGO_UPLOAD_BYTES;
+    public static final ForgeConfigSpec.IntValue MAX_SOURCE_IMAGE_WIDTH;
+    public static final ForgeConfigSpec.IntValue MAX_SOURCE_IMAGE_HEIGHT;
+    public static final ForgeConfigSpec.IntValue NORMALIZED_LOGO_SIZE;
+    public static final ForgeConfigSpec.IntValue LOGO_UPLOAD_COOLDOWN_SECONDS;
+    public static final ForgeConfigSpec.IntValue MAX_CONCURRENT_LOGO_UPLOADS;
+    public static final ForgeConfigSpec.LongValue MAX_LOGO_STORAGE_BYTES;
+    public static final ForgeConfigSpec.IntValue LOGO_UPLOAD_TIMEOUT_SECONDS;
+    public static final ForgeConfigSpec.IntValue LOGO_CHUNK_BYTES;
+    public static final ForgeConfigSpec.BooleanValue ALLOW_LOGO_PNG;
+    public static final ForgeConfigSpec.BooleanValue ALLOW_LOGO_JPEG;
+    public static final ForgeConfigSpec.BooleanValue ENABLE_HISTORICAL_LOGO_VERSIONS;
+
+    public static final ForgeConfigSpec.BooleanValue SHOW_LOGOS_IN_ELECTIONS;
+    public static final ForgeConfigSpec.BooleanValue SHOW_LOGOS_IN_PARLIAMENT;
+    public static final ForgeConfigSpec.BooleanValue SHOW_LOGOS_IN_PARTY_LISTS;
+    public static final ForgeConfigSpec.BooleanValue SHOW_LOGOS_IN_GOVERNMENT;
+    public static final ForgeConfigSpec.BooleanValue SHOW_LOGOS_IN_NATION_INFO;
+    public static final ForgeConfigSpec.BooleanValue SHOW_LOGOS_IN_CHRONICLE;
+    public static final ForgeConfigSpec.BooleanValue ENABLE_LIVE_COLOR_PREVIEW;
+    public static final ForgeConfigSpec.IntValue MAX_CLIENT_CACHED_LOGOS;
+
     static {
         B.push("parliament");
         PARLIAMENT_ENABLED = B.define("enabled", true);
@@ -99,6 +124,122 @@ public final class PoliticsConfig {
         ENABLE_ADMIN_AUDIT_LOG = B.define("enableAdminAuditLog", true);
         REQUIRE_PHYSICAL_BALLOT_FOR_REFERENDUMS = B.define("requirePhysicalBallotForReferendums", true);
         B.pop();
+
+        B.push("politicalCustomization");
+        ENABLE_CUSTOM_PARTY_LOGOS = B.define("enableCustomPartyLogos", true);
+        ENABLE_CUSTOM_PARTY_COLORS = B.define("enableCustomPartyColors", true);
+        MAX_LOGO_UPLOAD_BYTES = B.defineInRange("maxLogoUploadBytes", 2_097_152, 16_384, 8_388_608);
+        MAX_SOURCE_IMAGE_WIDTH = B.defineInRange("maxSourceImageWidth", 2048, 64, 8192);
+        MAX_SOURCE_IMAGE_HEIGHT = B.defineInRange("maxSourceImageHeight", 2048, 64, 8192);
+        NORMALIZED_LOGO_SIZE = B.defineInRange("normalizedLogoSize", 256, 64, 512);
+        LOGO_UPLOAD_COOLDOWN_SECONDS = B.defineInRange("logoUploadCooldownSeconds", 30, 0, 3600);
+        MAX_CONCURRENT_LOGO_UPLOADS = B.defineInRange("maxConcurrentUploads", 4, 1, 32);
+        MAX_LOGO_STORAGE_BYTES = B.defineInRange("maxTotalLogoStorageBytes", 134_217_728L, 1_048_576L, 2_147_483_647L);
+        LOGO_UPLOAD_TIMEOUT_SECONDS = B.defineInRange("uploadSessionTimeoutSeconds", 20, 5, 120);
+        LOGO_CHUNK_BYTES = B.defineInRange("maxPacketChunkBytes", 16_384, 4096, 28_672);
+        ALLOW_LOGO_PNG = B.define("allowPNG", true);
+        ALLOW_LOGO_JPEG = B.define("allowJPEG", true);
+        ENABLE_HISTORICAL_LOGO_VERSIONS = B.define("enableHistoricalLogoVersions", true);
+
+        B.push("display");
+        SHOW_LOGOS_IN_ELECTIONS = B.define("showLogosInElections", true);
+        SHOW_LOGOS_IN_PARLIAMENT = B.define("showLogosInParliament", true);
+        SHOW_LOGOS_IN_PARTY_LISTS = B.define("showLogosInPartyLists", true);
+        SHOW_LOGOS_IN_GOVERNMENT = B.define("showLogosInGovernment", true);
+        SHOW_LOGOS_IN_NATION_INFO = B.define("showLogosInNationInfo", true);
+        SHOW_LOGOS_IN_CHRONICLE = B.define("showLogosInChronicle", true);
+        ENABLE_LIVE_COLOR_PREVIEW = B.define("enableLiveColorPreview", true);
+        MAX_CLIENT_CACHED_LOGOS = B.defineInRange("maxClientCachedLogos", 128, 16, 1024);
+        B.pop();
+        B.pop();
+    }
+
+    public static boolean customLogosEnabled() {
+        try { return ENABLE_CUSTOM_PARTY_LOGOS.get(); } catch (IllegalStateException e) { return true; }
+    }
+
+    public static boolean customColorsEnabled() {
+        try { return ENABLE_CUSTOM_PARTY_COLORS.get(); } catch (IllegalStateException e) { return true; }
+    }
+
+    public static int maxLogoUploadBytes() {
+        try { return MAX_LOGO_UPLOAD_BYTES.get(); } catch (IllegalStateException e) { return 2_097_152; }
+    }
+
+    public static int maxSourceImageWidth() {
+        try { return MAX_SOURCE_IMAGE_WIDTH.get(); } catch (IllegalStateException e) { return 2048; }
+    }
+
+    public static int maxSourceImageHeight() {
+        try { return MAX_SOURCE_IMAGE_HEIGHT.get(); } catch (IllegalStateException e) { return 2048; }
+    }
+
+    public static int normalizedLogoSize() {
+        try { return NORMALIZED_LOGO_SIZE.get(); } catch (IllegalStateException e) { return 256; }
+    }
+
+    public static int logoUploadCooldownSeconds() {
+        try { return LOGO_UPLOAD_COOLDOWN_SECONDS.get(); } catch (IllegalStateException e) { return 30; }
+    }
+
+    public static int maxConcurrentLogoUploads() {
+        try { return MAX_CONCURRENT_LOGO_UPLOADS.get(); } catch (IllegalStateException e) { return 4; }
+    }
+
+    public static long maxLogoStorageBytes() {
+        try { return MAX_LOGO_STORAGE_BYTES.get(); } catch (IllegalStateException e) { return 134_217_728L; }
+    }
+
+    public static int logoUploadTimeoutSeconds() {
+        try { return LOGO_UPLOAD_TIMEOUT_SECONDS.get(); } catch (IllegalStateException e) { return 20; }
+    }
+
+    public static int logoChunkBytes() {
+        try { return LOGO_CHUNK_BYTES.get(); } catch (IllegalStateException e) { return 16_384; }
+    }
+
+    public static boolean allowLogoPng() {
+        try { return ALLOW_LOGO_PNG.get(); } catch (IllegalStateException e) { return true; }
+    }
+
+    public static boolean allowLogoJpeg() {
+        try { return ALLOW_LOGO_JPEG.get(); } catch (IllegalStateException e) { return true; }
+    }
+
+    public static boolean enableHistoricalLogoVersions() {
+        try { return ENABLE_HISTORICAL_LOGO_VERSIONS.get(); } catch (IllegalStateException e) { return true; }
+    }
+
+    public static boolean showLogosInElections() {
+        try { return SHOW_LOGOS_IN_ELECTIONS.get(); } catch (IllegalStateException e) { return true; }
+    }
+
+    public static boolean showLogosInParliament() {
+        try { return SHOW_LOGOS_IN_PARLIAMENT.get(); } catch (IllegalStateException e) { return true; }
+    }
+
+    public static boolean showLogosInPartyLists() {
+        try { return SHOW_LOGOS_IN_PARTY_LISTS.get(); } catch (IllegalStateException e) { return true; }
+    }
+
+    public static boolean showLogosInGovernment() {
+        try { return SHOW_LOGOS_IN_GOVERNMENT.get(); } catch (IllegalStateException e) { return true; }
+    }
+
+    public static boolean showLogosInNationInfo() {
+        try { return SHOW_LOGOS_IN_NATION_INFO.get(); } catch (IllegalStateException e) { return true; }
+    }
+
+    public static boolean showLogosInChronicle() {
+        try { return SHOW_LOGOS_IN_CHRONICLE.get(); } catch (IllegalStateException e) { return true; }
+    }
+
+    public static boolean enableLiveColorPreview() {
+        try { return ENABLE_LIVE_COLOR_PREVIEW.get(); } catch (IllegalStateException e) { return true; }
+    }
+
+    public static int maxClientCachedLogos() {
+        try { return MAX_CLIENT_CACHED_LOGOS.get(); } catch (IllegalStateException e) { return 128; }
     }
 
     public static final ForgeConfigSpec SPEC = B.build();

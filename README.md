@@ -1,4 +1,14 @@
-# Historical Nations Core · v13.1.0
+# Historical Nations Core · v13.2.0
+
+## Siyasi Kimlik, Özel Parti Logosu ve Görsel Parti Sistemi (v13.2.0)
+
+Historical Nations Core v13.2.0, mevcut siyasi parti, ideoloji, fiziksel seçim pusulası, parlamento, hükümet ve Dünya Kroniği mekaniklerini yeniden inşa etmeden tam kapsamlı bir görsel siyasi kimlik katmanı ekler:
+
+- **Özel Parti Logosu Yükleme (`/party customize`, `/party logo`):** Yetkili parti liderleri Photoshop, GIMP, Canva veya Paint.NET ile hazırladıkları logoları **Sürükle & Bırak** (`Drag & Drop`) veya render iş parçacığını dondurmayan **Yerel Dosya Seçici** (`Browse Files`) ile yükleyebilir.
+- **Görsel Doğrulama ve Kırpma Stüdyosu:** Sabit `PNG`, `JPG`, `JPEG` desteği (maks. `2 MB`, maks. `2048×2048`, şeffaf PNG koruma, dama tahtası önizleme, yakınlaştırma, kaydırma, kare kırpma / tam sığdırma ve `256×256` RGBA normalleştirme). Hareketli görseller, betikler/SVG, çalıştırılabilir dosyalar ve bozuk görseller hem istemcide hem sunucuda bağımsız olarak reddedilir.
+- **Kısıtlamasız HEX Parti Renkleri (`/party color <#RRGGBB>`):** İdeolojiden ve devletin harita sınır renginden bağımsız tüm `16.777.216` RGB rengi (`#000000`–`#FFFFFF`), etkileşimli HSV seçici, HEX girişi, hazır renk örnekleri ve 5 bağlamda canlı önizleme (Parti Kartı, Fiziksel Oy Pusulası, Parlamento Sandalyesi, Hükümet Etiketi, Parti Listesi).
+- **Tüm Siyasi Arayüzlerde Bütünleşik Görünüm:** Fiziksel Oy Kabini oy pusulası (`EVET` mührü, mühür sesi ve Oy Sandığı akışı korunarak), Parlamento yarım daire sandalye grafiği, koalisyon ve kabine görünümleri, yenilenmiş **Siyasi Parti Profili**, `/n info`, Siyasi Dünya Haritası bilgi kartları ve olay anındaki parti logosunu/rengini tarihsel olarak koruyan **Dünya Kroniği**.
+- **Yönetici Moderasyon Araçları:** `/hnc admin partylogo status|list|inspect <parti>|remove <parti> [sebep]|restore <parti>|purge|audit` ve `POLITICS_ADMIN` paneli üzerinden boyut/yükleyen/zaman inceleme, uygunsuz logo kaldırma, önceki geçerli logoyu geri yükleme ve referanssız önbellek temizliği.
 
 ## Tarihsel Takvim, Dünya Kroniği ve Tarihsel Siyasi Harita (v13.1.0)
 

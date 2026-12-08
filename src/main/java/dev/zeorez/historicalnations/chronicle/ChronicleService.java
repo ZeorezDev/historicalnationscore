@@ -621,9 +621,30 @@ public final class ChronicleService {
     }
 
     public static void onPartyFounded(WorldRegistry reg, Nation nation, String partyName, String ideology, UUID founderId) {
+        onPartyFounded(reg, nation, "", partyName, "", ideology, "#D6B870", "", founderId);
+    }
+
+    public static void onPartyFounded(
+            WorldRegistry reg,
+            Nation nation,
+            String partyId,
+            String partyName,
+            String partyAbbr,
+            String ideology,
+            String partyColor,
+            String partyLogoHash,
+            UUID founderId
+    ) {
         if (reg == null || nation == null) return;
         long nowSec = reg.chronicle.calendar().currentEpochSeconds();
         String founderName = resolvePlayerName(currentServer(), founderId);
+        Map<String, String> meta = new LinkedHashMap<>();
+        meta.put("ideology", ideology == null ? "" : ideology);
+        if (partyId != null && !partyId.isEmpty()) meta.put("partyId", partyId);
+        if (partyName != null && !partyName.isEmpty()) meta.put("partyName", partyName);
+        if (partyAbbr != null && !partyAbbr.isEmpty()) meta.put("partyAbbr", partyAbbr);
+        if (partyColor != null && !partyColor.isEmpty()) meta.put("partyColor", partyColor);
+        if (partyLogoHash != null && !partyLogoHash.isEmpty()) meta.put("partyLogoHash", partyLogoHash);
         recordEvent(reg,
                 ChronicleModels.EventCategory.POLITICAL,
                 ChronicleModels.EventImportance.NORMAL,
@@ -636,11 +657,23 @@ public final class ChronicleService {
                 founderId == null ? List.of() : List.of(founderId), founderName,
                 "", "politics",
                 "party:" + nation.id() + ":" + partyName + ":" + nowSec,
-                Map.of("ideology", ideology == null ? "" : ideology),
+                meta,
                 false);
     }
 
     public static void onElectionConcluded(WorldRegistry reg, Nation nation, Town town, String officeLabel, String winnerSummary, String opId) {
+        onElectionConcluded(reg, nation, town, officeLabel, winnerSummary, opId, Map.of());
+    }
+
+    public static void onElectionConcluded(
+            WorldRegistry reg,
+            Nation nation,
+            Town town,
+            String officeLabel,
+            String winnerSummary,
+            String opId,
+            Map<String, String> partySnapshotMeta
+    ) {
         if (reg == null) return;
         long nowSec = reg.chronicle.calendar().currentEpochSeconds();
         if (nation != null) {
@@ -652,6 +685,15 @@ public final class ChronicleService {
             meta.leadershipHistory.add(new ChronicleModels.HistoricalRecordLine(nowSec, officeLabel + ": " + winnerSummary));
         }
         String scope = nation != null ? nation.name() : (town != null ? town.name() : "Unknown");
+        Map<String, String> metaMap = new LinkedHashMap<>();
+        metaMap.put("office", officeLabel);
+        if (partySnapshotMeta != null) {
+            for (var e : partySnapshotMeta.entrySet()) {
+                if (e.getKey() != null && e.getValue() != null && !e.getValue().isEmpty()) {
+                    metaMap.put(e.getKey(), e.getValue());
+                }
+            }
+        }
         recordEvent(reg,
                 ChronicleModels.EventCategory.ELECTION,
                 ChronicleModels.EventImportance.NORMAL,
@@ -665,7 +707,7 @@ public final class ChronicleService {
                 List.of(), "",
                 scope, "elections",
                 opId,
-                Map.of("office", officeLabel),
+                metaMap,
                 false);
     }
 
@@ -680,6 +722,21 @@ public final class ChronicleService {
             String opId,
             boolean broadcastMajor
     ) {
+        onParliamentaryMilestone(reg, nation, category, importance, title, description, actorId, opId, broadcastMajor, Map.of());
+    }
+
+    public static void onParliamentaryMilestone(
+            WorldRegistry reg,
+            Nation nation,
+            ChronicleModels.EventCategory category,
+            ChronicleModels.EventImportance importance,
+            String title,
+            String description,
+            UUID actorId,
+            String opId,
+            boolean broadcastMajor,
+            Map<String, String> extraMeta
+    ) {
         if (reg == null || nation == null) return;
         long nowSec = reg.chronicle.calendar().currentEpochSeconds();
         if (broadcastMajor) {
@@ -687,6 +744,14 @@ public final class ChronicleService {
             meta.leadershipHistory.add(new ChronicleModels.HistoricalRecordLine(nowSec, title));
         }
         String actorName = resolvePlayerName(currentServer(), actorId);
+        Map<String, String> cleanMeta = new LinkedHashMap<>();
+        if (extraMeta != null) {
+            for (var e : extraMeta.entrySet()) {
+                if (e.getKey() != null && e.getValue() != null && !e.getValue().isEmpty()) {
+                    cleanMeta.put(e.getKey(), e.getValue());
+                }
+            }
+        }
         recordEvent(reg,
                 category,
                 importance,
@@ -699,7 +764,7 @@ public final class ChronicleService {
                 actorId == null ? List.of() : List.of(actorId), actorName,
                 nation.name(), "parliament",
                 opId,
-                Map.of(),
+                cleanMeta,
                 broadcastMajor);
     }
 

@@ -49,6 +49,15 @@ public final class PrototypeServerTest {
     private UUID parlNetBillId;
     private int chronNetStage;
     private final java.util.Map<String, java.util.Set<UUID>> chronAcks = new java.util.HashMap<>();
+    private int pvNetStage;
+    private final java.util.Map<String, String> pvAckArgs = new java.util.HashMap<>();
+    private UUID pvNetNationId;
+    private String pvNetParty1Id = "";
+    private String pvNetParty2Id = "";
+    private String pvNetV1Hash = "";
+    private int pvNetInitialNationColor;
+    private net.minecraft.core.BlockPos pvBoothPos;
+    private net.minecraft.core.BlockPos pvBoxPos;
     private net.minecraft.core.BlockPos shopNetChestPos;
     private UUID shopNetShopId;
     private UUID shopNetRaceShopId;
@@ -70,6 +79,19 @@ public final class PrototypeServerTest {
             MinecraftForge.EVENT_BUS.addListener(this::registerParliamentAck);
         if ("chronicleNetwork".equals(System.getProperty("hn.test.phase")))
             MinecraftForge.EVENT_BUS.addListener(this::registerChronicleAck);
+        if ("partyVisualNetwork".equals(System.getProperty("hn.test.phase")))
+            MinecraftForge.EVENT_BUS.addListener(this::registerPartyVisualAck);
+    }
+    private void registerPartyVisualAck(net.minecraftforge.event.RegisterCommandsEvent event) {
+        event.getDispatcher().register(net.minecraft.commands.Commands.literal("hnpvack")
+                .then(net.minecraft.commands.Commands.argument("step", com.mojang.brigadier.arguments.StringArgumentType.word())
+                        .then(net.minecraft.commands.Commands.argument("arg", com.mojang.brigadier.arguments.StringArgumentType.greedyString())
+                                .executes(c -> {
+                                    String step = com.mojang.brigadier.arguments.StringArgumentType.getString(c, "step");
+                                    String arg = com.mojang.brigadier.arguments.StringArgumentType.getString(c, "arg");
+                                    pvAckArgs.put(step, arg);
+                                    return 1;
+                                }))));
     }
     private void registerChronicleAck(net.minecraftforge.event.RegisterCommandsEvent event) {
         event.getDispatcher().register(net.minecraft.commands.Commands.literal("hnchronack")
@@ -128,7 +150,7 @@ public final class PrototypeServerTest {
         MinecraftServer server = event.getServer();
         if (ran || phase.isEmpty() || event.phase != TickEvent.Phase.END || server.getTickCount() < 40) return;
         if(phase.equals("warSetup") && server.getTickCount()%20!=0) return;
-        if((phase.startsWith("geo") || java.util.Set.of("shopSetup","travelSetup","warSetup","industrySetup","industryRestart","industryAbsent","industryNetwork","parliamentSetup","parliamentRestart","parliamentNetwork","notifySetup","notifyRestart","chronicleSetup","chronicleRestart","chronicleNetwork").contains(phase))
+        if((phase.startsWith("geo") || java.util.Set.of("shopSetup","travelSetup","warSetup","industrySetup","industryRestart","industryAbsent","industryNetwork","parliamentSetup","parliamentRestart","parliamentNetwork","notifySetup","notifyRestart","chronicleSetup","chronicleRestart","chronicleNetwork","partyVisualSetup","partyVisualRestart","partyVisualNetwork").contains(phase))
                 && server.getTickCount()<1200) {
             try { dev.zeorez.historicalnations.geography.Geography.get(server).atlas(); }
             catch(CommandSyntaxException loading){return;}
@@ -183,6 +205,189 @@ public final class PrototypeServerTest {
                 }
             } catch (Throwable error) {
                 LogUtils.getLogger().error("HN INTEGRATION FAIL industryNetwork", error);
+            }
+            ran = true;
+            server.halt(false);
+            return;
+        }
+        if (phase.equals("partyVisualNetwork")) {
+            try {
+                if (server.getTickCount() > 14400) throw new AssertionError("partyVisualNetwork timeout at stage " + pvNetStage);
+                var a = server.getPlayerList().getPlayerByName("HnNetA");
+                var b = server.getPlayerList().getPlayerByName("HnNetB");
+                if (a == null || b == null) return;
+                var suite = new Suite(server);
+                var level = server.overworld();
+                var data = WorldRegistry.get(server);
+                var disp = server.getCommands().getDispatcher();
+
+                if (pvNetStage == 0) {
+                    dev.zeorez.historicalnations.core.PoliticsConfig.RESIDENCE.set(0);
+                    dev.zeorez.historicalnations.core.PoliticsConfig.LOGO_UPLOAD_COOLDOWN_SECONDS.set(0);
+                    dev.zeorez.historicalnations.party.PartyLogoStorage.clearCooldownsForTests();
+
+                    var city = dev.zeorez.historicalnations.geography.Geography.get(server).atlas().byId(788886);
+                    int chunkX = (city.x() >> 4) * 16;
+                    int chunkZ = (city.z() >> 4) * 16;
+                    int gy = level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, city.x(), city.z());
+                    if (gy < -60) gy = -60;
+                    // Build solid stone floor across Kumanovo's chunk so physical booth & box sit right in front of HnNetB
+                    for (int dx = 0; dx < 16; dx++) {
+                        for (int dz = 0; dz < 16; dz++) {
+                            level.setBlockAndUpdate(new net.minecraft.core.BlockPos(chunkX + dx, gy, chunkZ + dz), Blocks.STONE.defaultBlockState());
+                        }
+                    }
+                    a.teleportTo(level, city.x() + 0.5, gy + 1, city.z() + 0.5, 0f, 0f);
+                    b.teleportTo(level, chunkX + 7.5, gy + 1, chunkZ + 5.5, 0f, 0f);
+                    dev.zeorez.historicalnations.core.GoldCosts.giveGold(a, 300);
+                    suite.found(a, city.name());
+                    suite.command(a, "nation create Yugoslavia", "nation_created");
+                    suite.command(a, "town invite HnNetB", "invited");
+                    suite.command(b, "town accept " + city.name(), "town_joined");
+
+                    var town = data.getPlayerTown(a.getUUID()).orElseThrow();
+                    var nation = data.getPlayerNation(a.getUUID()).orElseThrow();
+                    pvNetNationId = nation.id();
+                    pvNetInitialNationColor = data.nationColor(pvNetNationId);
+                    var claimedChunk = data.territoryLocations(town.id()).iterator().next();
+                    int cX = claimedChunk.x() * 16;
+                    int cZ = claimedChunk.z() * 16;
+                    b.teleportTo(level, cX + 7.5, gy + 1, cZ + 5.5, 0f, 0f);
+
+                    var leaderC = suite.c;
+                    leaderC.setPos(chunkX + 9.5, gy + 1, chunkZ + 5.5);
+                    data.invitePlayer(a.getUUID(), leaderC.getUUID());
+                    data.answerTown(leaderC.getUUID(), town, true);
+
+                    var srcA = a.createCommandSourceStack().withPermission(0).withSuppressedOutput();
+                    var srcB = b.createCommandSourceStack().withPermission(0).withSuppressedOutput();
+                    var srcC = leaderC.createCommandSourceStack().withPermission(0).withSuppressedOutput();
+
+                    check(disp.execute("parliament establish PARLIAMENTARY_REPUBLIC 5 National Assembly", srcA) == 1, "Parliament established");
+                    check(disp.execute("party create League of Communists", srcA) == 1, "Party 1 created");
+                    check(disp.execute("party ideology COMMUNISM", srcA) == 1, "Party 1 ideology COMMUNISM");
+                    check(disp.execute("party abbreviation SKJ", srcA) == 1, "Party 1 abbr SKJ");
+                    pvNetParty1Id = data.politics.partyOf(pvNetNationId, a.getUUID()).getString("id");
+                    check(disp.execute("party join " + pvNetParty1Id, srcB) == 1, "Client B joined Party 1 as ordinary member");
+
+                    check(disp.execute("party create Civic Liberal Union", srcC) == 1, "Party 2 created");
+                    check(disp.execute("party ideology LIBERALISM", srcC) == 1, "Party 2 ideology LIBERALISM");
+                    check(disp.execute("party abbreviation CLU", srcC) == 1, "Party 2 abbr CLU");
+                    check(disp.execute("party color #CC0000", srcC) == 1, "Party 2 red liberal color #CC0000");
+                    pvNetParty2Id = data.politics.partyOf(pvNetNationId, leaderC.getUUID()).getString("id");
+
+                    byte[] p2Png = PartyVisualTest.createTransparentPng(320, 320, new java.awt.Color(0xC0, 0x39, 0x2B, 255), new java.awt.Color(0xFF, 0xE6, 0x6D, 255));
+                    var p2Norm = dev.zeorez.historicalnations.party.PartyLogoImageProcessor.validateAndNormalize(p2Png,
+                            dev.zeorez.historicalnations.party.PartyLogoImageProcessor.CropParams.DEFAULT_FIT);
+                    int p2Bytes = dev.zeorez.historicalnations.party.PartyLogoStorage.storeNormalizedPng(server, p2Norm.sha256Hex(), p2Norm.pngBytes());
+                    data.politics.applyPartyLogo(server, nation, leaderC.getUUID(), "HnCem", false, pvNetParty2Id, p2Norm.sha256Hex(), p2Bytes);
+
+                    // Place physical Voting Booth & Ballot Box strictly inside Kumanovo's verified chunk right next to HnNetB!
+                    pvBoothPos = new net.minecraft.core.BlockPos(chunkX + 7, gy + 1, chunkZ + 7);
+                    pvBoxPos = new net.minecraft.core.BlockPos(chunkX + 9, gy + 1, chunkZ + 7);
+                    net.minecraft.world.level.block.Block boothBlock = dev.zeorez.historicalnations.core.PollingBlocks.BOOTH.get();
+                    net.minecraft.world.level.block.Block boxBlock = dev.zeorez.historicalnations.core.PollingBlocks.BOX.get();
+                    level.setBlockAndUpdate(pvBoothPos, boothBlock.defaultBlockState());
+                    boothBlock.setPlacedBy(level, pvBoothPos, level.getBlockState(pvBoothPos), a, ItemStack.EMPTY);
+                    level.setBlockAndUpdate(pvBoxPos, boxBlock.defaultBlockState());
+                    boxBlock.setPlacedBy(level, pvBoxPos, level.getBlockState(pvBoxPos), a, ItemStack.EMPTY);
+
+                    a.sendSystemMessage(Component.literal("HN_PV_A_START " + pvNetNationId + " " + pvNetParty1Id));
+                    pvNetStage = 1;
+                    return;
+                }
+                if (pvNetStage == 1) {
+                    if (!pvAckArgs.containsKey("a_uploaded_v1")) return;
+                    pvNetV1Hash = pvAckArgs.get("a_uploaded_v1").trim();
+                    check(pvNetV1Hash.equals(data.politics.partyLogoHash(pvNetNationId, pvNetParty1Id)),
+                            "Server stored Client A's uploaded transparent PNG V1 hash");
+                    check("#003399".equals(data.politics.partyColor(pvNetNationId, pvNetParty1Id)),
+                            "Server stored Client A's #003399 HEX color on COMMUNISM party");
+                    check(data.nationColor(pvNetNationId) == pvNetInitialNationColor,
+                            "Nation territorial map color remained 100% independent of party colors");
+
+                    // Seat 5-seat Parliament (3 Party 1 #003399 + 2 Party 2 #CC0000) & form Coalition Government!
+                    var nation = data.getNationById(pvNetNationId).orElseThrow();
+                    var parl = data.parliaments.getByNation(pvNetNationId);
+                    parl.seats.get(0).holderId = a.getUUID(); parl.seats.get(0).holderNameSnapshot = "HnNetA"; parl.seats.get(0).partyId = pvNetParty1Id;
+                    parl.seats.get(1).holderId = b.getUUID(); parl.seats.get(1).holderNameSnapshot = "HnNetB"; parl.seats.get(1).partyId = pvNetParty1Id;
+                    parl.seats.get(2).holderId = suite.d.getUUID(); parl.seats.get(2).holderNameSnapshot = "HnDeniz"; parl.seats.get(2).partyId = pvNetParty1Id;
+                    parl.seats.get(3).holderId = suite.c.getUUID(); parl.seats.get(3).holderNameSnapshot = "HnCem"; parl.seats.get(3).partyId = pvNetParty2Id;
+                    parl.seats.get(4).holderId = null; parl.seats.get(4).partyId = "";
+                    var cp = dev.zeorez.historicalnations.parliament.ParliamentService.proposeCoalition(
+                            data, nation, a.getUUID(), a.getUUID(), java.util.List.of(pvNetParty2Id), "1936 National Unity Coalition");
+                    dev.zeorez.historicalnations.parliament.ParliamentService.respondCoalition(data, nation, suite.c.getUUID(), cp.id, true);
+                    data.parliaments.markLeadershipChanged();
+
+                    // Start & open Parliamentary Seat Election so Client B votes physically at Voting Booth & Ballot Box!
+                    data.politics.startParliamentaryElection(nation, System.currentTimeMillis());
+                    data.politics.submitPartyCandidateList(nation, a.getUUID(), java.util.List.of(a.getUUID(), b.getUUID()), "SKJ List", System.currentTimeMillis());
+                    data.politics.submitPartyCandidateList(nation, suite.c.getUUID(), java.util.List.of(suite.c.getUUID()), "CLU List", System.currentTimeMillis());
+                    data.politics.openParliamentaryVotingNow(server, pvNetNationId, System.currentTimeMillis());
+
+                    b.sendSystemMessage(Component.literal("HN_PV_B_VERIFY " + pvNetNationId + " " + pvNetParty1Id + " " + pvNetV1Hash
+                            + " " + pvBoothPos.getX() + " " + pvBoothPos.getY() + " " + pvBoothPos.getZ()
+                            + " " + pvBoxPos.getX() + " " + pvBoxPos.getY() + " " + pvBoxPos.getZ()));
+                    pvNetStage = 2;
+                    return;
+                }
+                if (pvNetStage == 2) {
+                    if (!pvAckArgs.containsKey("b_voted")) return;
+                    // Verify ordinary member HnNetB's forged packets were rejected!
+                    check("#003399".equals(data.politics.partyColor(pvNetNationId, pvNetParty1Id))
+                                    && pvNetV1Hash.equals(data.politics.partyLogoHash(pvNetNationId, pvNetParty1Id)),
+                            "Ordinary member Client B's forged identity/upload packets were rejected by server");
+
+                    // Verify Client B's physical ballot deposit recorded 1 official vote!
+                    var pe = data.politics.officeTag(pvNetNationId).getCompound("parliamentElection");
+                    check(pe.getCompound("voters").size() == 1, "Client B physical ballot deposited and recorded in voters roll");
+
+                    // Conclude 1936 election, advance calendar to 1938, rename party (preserving logo!), and ask Client A to upload V2!
+                    data.politics.closeParliamentaryElectionNow(server, pvNetNationId, System.currentTimeMillis());
+                    data.chronicle.calendar().advanceDays(735, "TEST_1938", null);
+                    var nation = data.getNationById(pvNetNationId).orElseThrow();
+                    data.politics.updatePartyIdentity(nation, a.getUUID(), false, pvNetParty1Id,
+                            "Yugoslav Popular Front", "YPF", "SOCIALISM", "#003399", "1938 Rebrand");
+                    check(pvNetV1Hash.equals(data.politics.partyLogoHash(pvNetNationId, pvNetParty1Id)),
+                            "Party logo survived 1938 party rename");
+
+                    a.sendSystemMessage(Component.literal("HN_PV_A_REPLACE " + pvNetNationId + " " + pvNetParty1Id));
+                    pvNetStage = 3;
+                    return;
+                }
+                if (pvNetStage == 3) {
+                    if (!pvAckArgs.containsKey("a_uploaded_v2")) return;
+                    String v2Hash = pvAckArgs.get("a_uploaded_v2").trim();
+                    check(v2Hash.equals(data.politics.partyLogoHash(pvNetNationId, pvNetParty1Id)),
+                            "Server applied replacement V2 logo");
+                    b.sendSystemMessage(Component.literal("HN_PV_B_CHECK_V2 " + v2Hash));
+                    pvNetStage = 4;
+                    return;
+                }
+                if (pvNetStage == 4) {
+                    if (!pvAckArgs.containsKey("b_saw_v2")) return;
+                    // Test 12 & 28: Party leader removes logo via /party logo remove, then re-applies & Admin removes via /hnc admin partylogo remove!
+                    var srcA = a.createCommandSourceStack().withPermission(0).withSuppressedOutput();
+                    check(disp.execute("party logo remove", srcA) == 1, "/party logo remove succeeded");
+                    check(data.politics.partyLogoHash(pvNetNationId, pvNetParty1Id).isEmpty(), "Party logo cleared by /party logo remove");
+
+                    var srcAdmin = server.createCommandSourceStack().withPermission(4).withSuppressedOutput();
+                    check(disp.execute("hnc admin partylogo restore YPF", srcAdmin) == 1, "/hnc admin partylogo restore succeeded");
+                    check(!data.politics.partyLogoHash(pvNetNationId, pvNetParty1Id).isEmpty(), "Admin restored previous valid logo");
+                    check(disp.execute("hnc admin partylogo remove YPF Rule violation moderation test", srcAdmin) == 1,
+                            "/hnc admin partylogo remove succeeded");
+                    check(data.politics.partyLogoHash(pvNetNationId, pvNetParty1Id).isEmpty(), "Admin removed rule-violating logo");
+
+                    b.sendSystemMessage(Component.literal("HN_PV_B_CHECK_REMOVED"));
+                    pvNetStage = 5;
+                    return;
+                }
+                if (pvNetStage == 5) {
+                    if (!pvAckArgs.containsKey("b_cleanup_done")) return;
+                    LogUtils.getLogger().info("HN INTEGRATION PASS partyVisualNetwork");
+                }
+            } catch (Throwable error) {
+                LogUtils.getLogger().error("HN INTEGRATION FAIL partyVisualNetwork", error);
             }
             ran = true;
             server.halt(false);
@@ -614,6 +819,7 @@ public final class PrototypeServerTest {
             switch (phase) {
                 case "industrySetup","industryRestart","industryAbsent" -> IndustryTest.run(suite,phase);
                 case "chronicleSetup","chronicleRestart" -> ChronicleTest.run(suite,phase);
+                case "partyVisualSetup","partyVisualRestart" -> PartyVisualTest.run(suite,phase);
                 case "setup" -> suite.setup();
                 case "verify" -> suite.verify();
                 case "territorySetup" -> suite.territorySetup();

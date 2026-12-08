@@ -50,10 +50,9 @@ public final class CivicCommands {
             return 1;
         }));
         p.then(page("parties",View.PARTIES));
-        var party=page("party",View.PARTIES);
-        for(String v:List.of("create","join","leader","name","description","abbreviation","color","symbol","ideology","leave","dissolve"))
-            party.then(action(v,"party "+v,!v.equals("leave") && !v.equals("dissolve")));
+        var party=buildPartyBranch("party");
         p.then(party);
+        d.register(buildPartyBranch("party"));
         for(String v:List.of("setup","reform","official","heir","appoint","abdicate","resign")) p.then(action(v,v,!v.equals("resign") && !v.equals("abdicate")));
         p.then(action("resign","resign",true));
         var admin=page("admin",View.POLITICS_ADMIN).requires(src->src.hasPermission(3));
@@ -101,7 +100,13 @@ public final class CivicCommands {
                 } else election(p,w,town.id(),true,s,op.substring(6),value,now);
             } else {
                 var n=w.country(actor);
-                if(op.startsWith("party ")) book.party(n,actor,op.substring(6),value);
+                if(op.startsWith("party ")) {
+                    book.party(n,actor,op.substring(6),value);
+                    var myParty = book.partyOf(n.id(), actor);
+                    if (myParty != null) {
+                        dev.zeorez.historicalnations.party.PartyBrandingNetwork.broadcastPartyBrandingUpdate(p.server, n.id(), myParty);
+                    }
+                }
                 else if(op.equals("run")) election(p,w,n.id(),false,book.requireOffice(n.id()),op,value,now);
                 else government(p,w,n,op,value,now);
             }
@@ -113,6 +118,80 @@ public final class CivicCommands {
             return 0;
         }
     }
+    private static LiteralArgumentBuilder<CommandSourceStack> buildPartyBranch(String rootLiteral) {
+        var branch = literal(rootLiteral).executes(c -> {
+            ServerPlayer sp = c.getSource().getPlayerOrException();
+            WorldRegistry w = WorldRegistry.get(sp.server);
+            Nation nat = w.getPlayerNation(sp.getUUID()).orElse(null);
+            if (nat != null) {
+                CompoundTag myParty = w.politics.partyOf(nat.id(), sp.getUUID());
+                if (myParty != null && !myParty.isEmpty()) {
+                    return dev.zeorez.historicalnations.party.PartyBrandingNetwork.openPartyScreenOnClient(
+                            sp, nat.id(), myParty.getString("id"), false, false) ? 1 : 0;
+                }
+            }
+            return PanelNetwork.open(sp, View.PARTIES, null) ? 1 : 0;
+        });
+        branch.then(literal("customize").executes(c -> openPartyGuiCmd(c.getSource().getPlayerOrException(), true, false, "")));
+        branch.then(literal("logo")
+                .executes(c -> openPartyGuiCmd(c.getSource().getPlayerOrException(), true, true, ""))
+                .then(literal("remove").executes(c -> removeOwnPartyLogoCmd(c.getSource().getPlayerOrException()))));
+        branch.then(literal("info")
+                .executes(c -> openPartyGuiCmd(c.getSource().getPlayerOrException(), false, false, ""))
+                .then(argument("party", StringArgumentType.greedyString())
+                        .executes(c -> openPartyGuiCmd(c.getSource().getPlayerOrException(), false, false,
+                                StringArgumentType.getString(c, "party")))));
+        for (String v : List.of("create","join","leader","name","description","abbreviation","color","symbol","ideology","leave","dissolve")) {
+            branch.then(action(v, "party " + v, !v.equals("leave") && !v.equals("dissolve")));
+        }
+        return branch;
+    }
+
+    private static int openPartyGuiCmd(ServerPlayer sp, boolean editMode, boolean focusLogo, String query) {
+        try {
+            WorldRegistry w = WorldRegistry.get(sp.server);
+            Nation nat = w.country(sp.getUUID());
+            String partyId = "";
+            if (query != null && !query.isBlank()) {
+                String q = query.trim();
+                CompoundTag parties = w.politics.officeTag(nat.id()).getCompound("parties");
+                for (String pid : parties.getAllKeys()) {
+                    CompoundTag pt = parties.getCompound(pid);
+                    if (pid.equalsIgnoreCase(q)
+                            || pt.getString("name").equalsIgnoreCase(q)
+                            || pt.getString("abbreviation").equalsIgnoreCase(q)) {
+                        partyId = pid;
+                        break;
+                    }
+                }
+                check(!partyId.isEmpty(), "Unknown political party: " + q);
+            }
+            return dev.zeorez.historicalnations.party.PartyBrandingNetwork.openPartyScreenOnClient(
+                    sp, nat.id(), partyId, editMode, focusLogo) ? 1 : 0;
+        } catch (IllegalArgumentException | RuleViolation ex) {
+            sp.sendSystemMessage(Component.literal(ex.getMessage() == null ? "Unable to open party screen." : ex.getMessage()));
+            return 0;
+        }
+    }
+
+    private static int removeOwnPartyLogoCmd(ServerPlayer sp) {
+        try {
+            WorldRegistry w = WorldRegistry.get(sp.server);
+            Nation nat = w.country(sp.getUUID());
+            CompoundTag myParty = w.politics.partyOf(nat.id(), sp.getUUID());
+            check(myParty != null && !myParty.isEmpty(), "You do not belong to a political party.");
+            CompoundTag updated = w.politics.removePartyLogo(
+                    sp.server, nat, sp.getUUID(), sp.getGameProfile().getName(),
+                    sp.hasPermissions(2), false, myParty.getString("id"), "Removed via /party logo remove");
+            dev.zeorez.historicalnations.party.PartyBrandingNetwork.broadcastPartyBrandingUpdate(sp.server, nat.id(), updated);
+            sp.sendSystemMessage(Component.translatable("hn.party.logo.removed"));
+            return 1;
+        } catch (IllegalArgumentException | RuleViolation ex) {
+            sp.sendSystemMessage(Component.literal(ex.getMessage() == null ? "Failed to remove party logo." : ex.getMessage()));
+            return 0;
+        }
+    }
+
     private static void election(ServerPlayer p,WorldRegistry w,UUID id,boolean local,CompoundTag s,String op,String value,long now) {
         check(PoliticsConfig.ELECTIONS.get(),"Elections disabled.");
         check(local || PoliticsConfig.WAR.get() || !w.wars.isNationInOngoingWar(id),"Election paused during war.");

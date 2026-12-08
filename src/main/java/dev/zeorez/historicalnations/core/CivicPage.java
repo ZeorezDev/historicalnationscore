@@ -42,6 +42,26 @@ final class CivicPage {
         String id=" "+n.id();
         for(String op:List.of("start","cancel","approve","inactive"))
             action(items,op,n.name(),"politics admin "+op+id,"Reason for intervention");
+
+        // Administrative Party Logo Inspection & Moderation (v13.2.0)
+        var storageRep = dev.zeorez.historicalnations.party.PartyLogoStorage.inspectStorage(w.nations.isEmpty() ? null : net.minecraftforge.server.ServerLifecycleHooks.getCurrentServer(), w);
+        items.add(row("Logo Storage", storageRep.fileCount() + " files · " + (storageRep.totalBytes() / 1024) + " KB · unref=" + storageRep.unreferencedFiles()));
+        var parties = s.getCompound("parties");
+        for (String pid : parties.getAllKeys().stream().sorted().toList()) {
+            var pt = parties.getCompound(pid);
+            String lh = pt.getString("logoHash");
+            String col = dev.zeorez.historicalnations.party.PartyColorUtil.normalizeOrDefault(pt.getString("color"), "#D6B870");
+            var pr = row(pt.getString("name") + " (" + pt.getString("abbreviation") + ")",
+                    col + " · " + (lh.isEmpty() ? "No custom logo" : ((pt.getInt("logoBytes") / 1024) + " KB · rev " + pt.getInt("logoRevision"))));
+            pr.putUUID("partyNationId", n.id());
+            pr.putString("openPartyProfile", pid);
+            pr.putString("partyId", pid);
+            pr.putString("partyColor", col);
+            pr.putString("partyLogoHash", lh);
+            pr.putString("partyAbbr", pt.getString("abbreviation"));
+            pr.putString("partyIdeology", pt.getString("ideology"));
+            items.add(pr);
+        }
         rows.addAll(items);
     }
     private static String date(long ms) { return ms==0?"—":Instant.ofEpochMilli(ms).toString(); }
@@ -72,7 +92,18 @@ final class CivicPage {
                 list.add(row("State ideology",s.contains("ideology")?s.getString("ideology"):"NON_ALIGNED"));
                 list.add(row("Head of government",name(p,w.leader(w.nations.get(id)))));
                 list.add(row("Head of state",name(p,s.hasUUID("monarch")?s.getUUID("monarch"):w.leader(w.nations.get(id)))));
-                list.add(row("Ruling party",s.getCompound("parties").getCompound(s.getString("ruling")).getString("name")));
+                var rulingPartyTag = s.getCompound("parties").getCompound(s.getString("ruling"));
+                var rulingRow = row("Ruling party", rulingPartyTag.isEmpty() ? "—" : (rulingPartyTag.getString("name") + " (" + rulingPartyTag.getString("abbreviation") + ")"));
+                if (!rulingPartyTag.isEmpty() && PoliticsConfig.showLogosInGovernment()) {
+                    rulingRow.putUUID("partyNationId", id);
+                    rulingRow.putString("openPartyProfile", rulingPartyTag.getString("id"));
+                    rulingRow.putString("partyId", rulingPartyTag.getString("id"));
+                    rulingRow.putString("partyColor", dev.zeorez.historicalnations.party.PartyColorUtil.normalizeOrDefault(rulingPartyTag.getString("color"), "#D6B870"));
+                    rulingRow.putString("partyLogoHash", rulingPartyTag.getString("logoHash"));
+                    rulingRow.putString("partyAbbr", rulingPartyTag.getString("abbreviation"));
+                    rulingRow.putString("partyIdeology", rulingPartyTag.getString("ideology"));
+                }
+                list.add(rulingRow);
                 var parl = w.parliaments.getByNation(id);
                 if (parl != null) {
                     list.add(row("Parliament", parl.name + " (" + parl.filledSeatCount() + "/" + parl.totalSeats + " seats)"));
@@ -91,6 +122,17 @@ final class CivicPage {
             case PARTIES -> {
                 var parties=s.getCompound("parties"); var mine=Politics.membership(s,actor);
                 if(member && mine==null) action(list,"Create a party","Free","politics party create","Party name");
+                if(member && mine!=null && actor.equals(mine.getUUID("leader"))) {
+                    var cust = row("★ Customize My Party (" + mine.getString("name") + ")", "Logo, HEX Color & Profile >");
+                    cust.putUUID("partyNationId", id);
+                    cust.putString("openPartyCustomize", mine.getString("id"));
+                    cust.putString("partyId", mine.getString("id"));
+                    cust.putString("partyColor", dev.zeorez.historicalnations.party.PartyColorUtil.normalizeOrDefault(mine.getString("color"), "#D6B870"));
+                    cust.putString("partyLogoHash", mine.getString("logoHash"));
+                    cust.putString("partyAbbr", mine.getString("abbreviation"));
+                    cust.putString("partyIdeology", mine.getString("ideology"));
+                    list.add(cust);
+                }
                 for(String key:parties.getAllKeys().stream().sorted().toList()) {
                     var party=parties.getCompound(key);
                     var parl = w.parliaments.getByNation(id);
@@ -100,10 +142,19 @@ final class CivicPage {
                         String st = parl.partyStatus(key).name().replace('_', ' ');
                         parlBadge = " [" + st + " · " + seats + "/" + parl.totalSeats + " seats]";
                     }
+                    String normCol = dev.zeorez.historicalnations.party.PartyColorUtil.normalizeOrDefault(party.getString("color"), "#D6B870");
                     String label=party.getString("name")+" ("+party.getString("abbreviation")+")"+parlBadge;
-                    var details=row(label,party.getString("ideology")+" / "+name(p,party.getUUID("leader"))+" / "+party.getCompound("members").size()+" members");
-                    details.putString("partyColor",party.getString("color")); list.add(details);
-                    list.add(row("Emblem",party.getString("symbol"))); list.add(row("Party ID",key)); list.add(row("Founded",date(party.getLong("founded"))));
+                    var details=row(label,party.getString("ideology")+" · "+normCol+" · "+name(p,party.getUUID("leader"))+" · "+party.getCompound("members").size()+" members");
+                    details.putUUID("partyNationId", id);
+                    details.putString("openPartyProfile", key);
+                    details.putString("partyId", key);
+                    details.putString("partyColor", normCol);
+                    if (PoliticsConfig.showLogosInPartyLists()) {
+                        details.putString("partyLogoHash", party.getString("logoHash"));
+                    }
+                    details.putString("partyAbbr", party.getString("abbreviation"));
+                    details.putString("partyIdeology", party.getString("ideology"));
+                    list.add(details);
                     if(!party.getString("description").isBlank()) list.add(row("Manifesto",party.getString("description")));
                     if(member && mine==null) action(list,"Join",label,"politics party join "+key,"");
                 }
@@ -136,9 +187,17 @@ final class CivicPage {
                 var choices=e.getCompound("choices");
                 for(String key:choices.getAllKeys().stream().sorted().toList()) {
                     var c=choices.getCompound(key);
-                    list.add(row(c.getString("label"),c.getBoolean("withdrawn")?"Withdrawn":c.getString("ideology")));
+                    var cr = row(c.getString("label"),c.getBoolean("withdrawn")?"Withdrawn":c.getString("ideology"));
+                    if (!c.getString("party").isEmpty()) {
+                        cr.putString("partyColor", dev.zeorez.historicalnations.party.PartyColorUtil.normalizeOrDefault(c.getString("partyColor"), "#D6B870"));
+                        if (PoliticsConfig.showLogosInElections()) {
+                            cr.putString("partyLogoHash", c.getString("partyLogoHash"));
+                            cr.putString("partyIdeology", c.getString("ideology"));
+                            cr.putString("partyAbbr", c.getString("partyAbbr"));
+                        }
+                    }
+                    list.add(cr);
                     if(!c.getString("statement").isEmpty()) list.add(row("Statement",c.getString("statement")));
-
                 }
                 link(list,"Election results",local?View.LOCAL_RESULTS:View.RESULTS,id);
             }
@@ -149,7 +208,15 @@ final class CivicPage {
                     list.add(row("Winner",rec.getString("winner"))); list.add(row("Turnout",pct(rec.getInt("voted"),rec.getInt("eligible"))));
                     var choices=rec.getCompound("choices");
                     for(String k:choices.getAllKeys().stream().sorted().toList()) {
-                        var c=choices.getCompound(k); list.add(row(c.getString("label"),pct(c.getInt("votes"),rec.getInt("voted"))));
+                        var c=choices.getCompound(k);
+                        var cr = row(c.getString("label"),pct(c.getInt("votes"),rec.getInt("voted")));
+                        if (!c.getString("partyColor").isEmpty()) {
+                            cr.putString("partyColor", c.getString("partyColor"));
+                            cr.putString("partyLogoHash", c.getString("partyLogoHash"));
+                            cr.putString("partyAbbr", c.getString("partyAbbr"));
+                            cr.putString("partyIdeology", c.getString("ideology"));
+                        }
+                        list.add(cr);
                     }
                 }
                 if(history.isEmpty()) list.add(row("Election history","No completed elections"));
