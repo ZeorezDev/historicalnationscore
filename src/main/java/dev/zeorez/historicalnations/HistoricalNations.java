@@ -15,6 +15,7 @@ public final class HistoricalNations {
     public static final String ID = "historical_nations";
 
     public HistoricalNations() {
+        dev.zeorez.historicalnations.population.PopulationCommands.init();
         dev.zeorez.historicalnations.core.PollingBlocks.register(net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext.get().getModEventBus());
         dev.zeorez.historicalnations.gui.TravelNetwork.register();
         dev.zeorez.historicalnations.gui.BallotNetwork.register();
@@ -90,6 +91,7 @@ public final class HistoricalNations {
         dev.zeorez.historicalnations.property.PropertyCommands.register(event.getDispatcher());
         dev.zeorez.historicalnations.property.ResidentCommands.register(event.getDispatcher());
         dev.zeorez.historicalnations.chronicle.ChronicleCommands.register(event.getDispatcher());
+        dev.zeorez.historicalnations.population.PopulationCommands.register(event.getDispatcher());
         var dispatcher = event.getDispatcher();
         dispatcher.register(net.minecraft.commands.Commands.literal("t").redirect(dispatcher.getRoot().getChild("town")));
         dispatcher.register(net.minecraft.commands.Commands.literal("n").redirect(dispatcher.getRoot().getChild("nation")));

@@ -11,7 +11,7 @@ public final class TerritoryConfig {
     public static final ForgeConfigSpec.IntValue PARTS = BUILDER.defineInRange("maxCuboidsPerQuarter", 16, 1, 128);
     public static final ForgeConfigSpec.BooleanValue ENTRY = BUILDER.define("quarterEntryMessages", true);
     public enum Liquidation { REQUIRE_EMPTY, PAY_LEADER }
-    public enum MapMode { POLITICAL, TERRAIN, WAR, TRADE, INDUSTRY, HISTORICAL }
+    public enum MapMode { POLITICAL, TERRAIN, WAR, TRADE, INDUSTRY, HISTORICAL, POPULATION }
     public enum NotificationDisplayMode { ACTION_BAR, CHAT, BOSSBAR, NONE }
     public static final ForgeConfigSpec.ConfigValue<String> CURRENCY = BUILDER.define("currencyName", "Lira");
     public static final ForgeConfigSpec.ConfigValue<String> SYMBOL = BUILDER.define("currencySymbol", "₺");
