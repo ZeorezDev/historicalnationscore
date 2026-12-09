@@ -72,6 +72,7 @@ public final class CityPanel {
             r.putInt("registeredFactories", ind.registeredFactories());
             r.putInt("activeFactories", ind.activeFactories());
         }
+        dev.zeorez.historicalnations.api.CityTelemetryRegistry.collect(player.server, town, r);
         return r;
     }
 }

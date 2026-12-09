@@ -79,7 +79,45 @@ public final class WorldRegistry extends SavedData implements HistoricalNationsA
         Ledger.Account to = (recipientIsTown ? Ledger.Account.town(recipientId) : Ledger.Account.player(recipientId)).in(code);
         ledger.post(from, to, amount, actor, reason);
     }
+
+    public enum AccountKind { PLAYER, TOWN, NATION }
+
+    /**
+     * Strictly transfers existing currency balances between Player, Town, or Nation accounts
+     * with full ledger validation and audit history. Never permits minting or burning (null endpoints rejected).
+     */
+    public void transferFunds(AccountKind fromKind, UUID fromId, AccountKind toKind, UUID toId,
+                              long amount, String currency, String actor, String reason) {
+        require(fromKind != null && toKind != null && fromId != null && toId != null, "bad_amount");
+        require(amount > 0, "bad_amount");
+        if (fromKind == AccountKind.TOWN) require(towns.containsKey(fromId), "unknown_town");
+        if (toKind == AccountKind.TOWN) require(towns.containsKey(toId), "unknown_town");
+        if (fromKind == AccountKind.NATION) require(nations.containsKey(fromId), "unknown_nation");
+        if (toKind == AccountKind.NATION) require(nations.containsKey(toId), "unknown_nation");
+        String code;
+        if (currency == null || currency.isBlank()) {
+            code = switch (fromKind) {
+                case NATION -> ledger.market.official(fromId);
+                case TOWN -> officialTownCurrency(fromId);
+                case PLAYER -> dev.zeorez.historicalnations.api.EconomyApi.REFERENCE;
+            };
+        } else {
+            code = ledger.currency(currency);
+        }
+        Ledger.Account from = switch (fromKind) {
+            case PLAYER -> Ledger.Account.player(fromId).in(code);
+            case TOWN -> Ledger.Account.town(fromId).in(code);
+            case NATION -> Ledger.Account.nation(fromId).in(code);
+        };
+        Ledger.Account to = switch (toKind) {
+            case PLAYER -> Ledger.Account.player(toId).in(code);
+            case TOWN -> Ledger.Account.town(toId).in(code);
+            case NATION -> Ledger.Account.nation(toId).in(code);
+        };
+        ledger.post(from, to, amount, actor == null ? "system" : actor, reason == null ? "transfer" : reason);
+    }
     public UUID mapId() { return mapId; }
+    public void demographicsChanged() { mapDirty = true; }
     public boolean consumeMapDirty() {
         if (!mapDirty) return false;
         mapDirty = false;

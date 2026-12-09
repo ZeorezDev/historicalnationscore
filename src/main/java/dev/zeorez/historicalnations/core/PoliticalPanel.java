@@ -89,6 +89,7 @@ public final class PoliticalPanel {
             return;
         }
         if (dev.zeorez.historicalnations.industry.FactoryPages.build(viewer, q, out, rows)) return;
+        if (dev.zeorez.historicalnations.population.PopulationPages.build(viewer,q,out,rows)) return;
         if (CivicPage.supports(q.view())) {
             CivicPage.build(viewer,data,q,out,rows);
             return;
