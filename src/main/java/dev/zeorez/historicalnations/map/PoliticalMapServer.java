@@ -578,6 +578,7 @@ public final class PoliticalMapServer {
             townFirstChunk.putIfAbsent(verified.town(), new long[]{loc.x(), loc.z()});
         }
 
+        var demographics=dev.zeorez.historicalnations.population.PopulationData.get(server).mapCounts();
         Map<UUID, TownSummary> townMap = new LinkedHashMap<>();
         for (Town t : data.towns()) {
             UUID nationId = data.getTownNation(t.id()).map(Nation::id).orElse(null);
@@ -594,6 +595,7 @@ public final class PoliticalMapServer {
                 homeZ = sp.blockPos().getZ();
             }
             var review = data.evaluation(t.id());
+            var citizens=demographics.get(t.id());
             townMap.put(t.id(), new TownSummary(
                     t.id(),
                     t.name(),
@@ -604,7 +606,7 @@ public final class PoliticalMapServer {
                     homeX,
                     homeZ,
                     home != null, review == null ? 1 : review.draft().level(),
-                    review == null ? -1 : review.draft().total(), review == null ? 0 : review.draft().rating()
+                    review == null ? -1 : review.draft().total(), review == null ? 0 : review.draft().rating(), citizens==null?0:citizens.citizens(), citizens==null?0:citizens.beds()
             ));
         }
 

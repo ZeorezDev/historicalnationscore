@@ -176,3 +176,7 @@
 
 - Şehirler, devletler, vatandaşlık, davetler, belediye başkanlığı devri ve kalıcı dünya kayıtları.
 - Salt okunur Java API, Türkçe ve İngilizce komut mesajları ve OPAC sahipliğini gösteren `/town claimstatus`.
+
+## 14.0.0-alpha.1 — Living Nations development checkpoint
+
+Added persistent NPC identities, optional property-owner bed designations, municipal food inventories, online immigration scheduling and population views. Player membership and political eligibility retain their existing rules. See DEVELOPMENT_PROGRESS.md for verification and outstanding release work.

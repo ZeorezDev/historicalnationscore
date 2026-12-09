@@ -89,7 +89,7 @@ public final class PoliticalScreen extends Screen {
         if (minecraft != null) minecraft.setScreen(returnScreen);
     }
     private boolean directory() { return query.view()==View.TOWNS || query.view()==View.NATIONS || query.view()==View.MEMBER_TOWNS; }
-    private boolean national() { return switch(query.view()) { case NATION,NATIONS,NATION_OFFICE,MEMBER_TOWNS,NATION_INDUSTRY -> true; default -> false; }; }
+    private boolean national() { return switch(query.view()) { case NATION,NATIONS,NATION_OFFICE,MEMBER_TOWNS,NATION_INDUSTRY,NATION_POPULATION -> true; default -> false; }; }
     private void turnPage(int delta) {
         int p=data.getInt("page")+delta;
         if(p>=0 && p<data.getInt("pages")) send(request(query.view(),query.target(),query.sort(),query.descending(),search,p));
@@ -182,6 +182,7 @@ public final class PoliticalScreen extends Screen {
             if(dev.zeorez.historicalnations.compat.create.CreateCompat.isCreateLoaded()) {
                 views.add(nation ? View.NATION_INDUSTRY : View.TOWN_INDUSTRY);
             }
+            views.add(nation ? View.NATION_POPULATION : View.TOWN_POPULATION);
             if(data.getBoolean("office")) views.add(nation?View.NATION_OFFICE:View.TOWN_OFFICE);
             for(int i=0;i<views.size();i++) {
                 View v=views.get(i);
@@ -189,6 +190,7 @@ public final class PoliticalScreen extends Screen {
                     case TOWN, NATION -> "overview";
                     case RESIDENTS -> "residents";
                     case TOWN_MARKET -> "market";
+                    case TOWN_POPULATION,NATION_POPULATION -> "population";
                     case MEMBER_TOWNS -> "member_towns";
                     case TOWN_INDUSTRY, NATION_INDUSTRY -> "industry";
                     default -> "management";
@@ -199,7 +201,7 @@ public final class PoliticalScreen extends Screen {
         } else if(query.view()==View.MEMBER && data.hasUUID("parent")) {
             tab(x,y,w,tr("residents"),false,()->navigate(View.RESIDENTS,data.getUUID("parent"))); y+=20;
         }
-        if(directory() || query.view()==View.TOWN_MARKET) {
+        if(directory() || query.view()==View.TOWN_MARKET || query.view()==View.TOWN_POPULATION || query.view()==View.NATION_POPULATION) {
             Component searchHint = query.view()==View.TOWN_MARKET ? tr("search_product") : tr("search");
             editor=addRenderableWidget(new EditBox(font,x+1,y+1,w-2,15,searchHint));
             editor.setMaxLength(32); editor.setHint(searchHint); editor.setValue(search);

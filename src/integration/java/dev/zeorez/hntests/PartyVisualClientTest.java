@@ -313,8 +313,7 @@ public final class PartyVisualClientTest {
                 return;
             }
             Screenshot.grab(SHOT_DIR, "4_parliament_hemicycle_custom_colors.png", mc.getMainRenderTarget(), m -> {});
-            // Close before opening Tab 3 (Government & Coalition) so initialTab=3 is applied cleanly
-            mc.setScreen(null);
+            // A second open request must navigate the existing screen without a close/reopen.
             ParliamentNetwork.CHANNEL.sendToServer(new ParliamentNetwork.RequestOpenPacket(nationId, 3, null));
             stage = 23;
             ticks = 0;

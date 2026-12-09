@@ -410,3 +410,11 @@ Oyuncular oyun içinde **`M`** tuşuyla (Kontroller menüsünden değiştirilebi
 ## Lisans
 
 Historical Nations Core, depodaki [GNU GPLv3 lisansı](LICENSE) altında dağıtılır. Open Parties and Claims, Xaero96'nın [LGPL-3.0-only lisanslı ayrı projesidir](https://github.com/thexaero/open-parties-and-claims/tree/fd12115e97af9642005742da9586939e9803a327).
+
+### Living Nations development build
+
+The Population tab in town and nation dossiers separates player and NPC population. In the political map, Population shows town totals and the town card includes registered housing and population per claimed chunk. Citizens keep their home town when crossing a border.
+
+For a trial town, use a residential plot or apartment Quarter. Look at a bed and run `/plot housing register` or `/quarter housing register` as its owner (the mayor for municipal land). Use the corresponding `revoke` command to withdraw a designation. A mayor can look at a chest or barrel and use `/town food register`. Stock it with items from the `historical_nations:municipal_food` tag. Stand at a safe arrival point and run `/town immigration setspawn`. A meeting point can be designated on public land with `/town gathering set`.
+
+The server configuration `historical_nations-population.toml` controls the online immigration interval (720 minutes), batch size (2), town/server quotas, hourly adult/child consumption, food unit overrides, breeding cooldown and maturation. Tagged food uses vanilla nutrition unless an item override is set. Unloaded warehouses do not supply food until loaded. Administrators can inspect an existing villager using `/hnpopulation migrate preview <entity>` and register it using `register` in place of `preview`. The server checks housing and quotas again at registration.
