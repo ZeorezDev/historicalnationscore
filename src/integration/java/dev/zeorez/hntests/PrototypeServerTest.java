@@ -150,7 +150,16 @@ public final class PrototypeServerTest {
         MinecraftServer server = event.getServer();
         if (ran || phase.isEmpty() || event.phase != TickEvent.Phase.END || server.getTickCount() < 40) return;
         if(phase.equals("warSetup") && server.getTickCount()%20!=0) return;
-        if((phase.startsWith("geo") || java.util.Set.of("shopSetup","travelSetup","warSetup","industrySetup","industryRestart","industryAbsent","industryNetwork","parliamentSetup","parliamentRestart","parliamentNetwork","notifySetup","notifyRestart","chronicleSetup","chronicleRestart","chronicleNetwork","partyVisualSetup","partyVisualRestart","partyVisualNetwork").contains(phase))
+        if(phase.equals("populationBenchmark")) {
+            try {
+                if(PopulationLoadTest.tick(server)) { ran=true; server.halt(false); }
+            } catch(Throwable error) {
+                LogUtils.getLogger().error("HN INTEGRATION FAIL populationBenchmark",error);
+                ran=true; server.halt(false);
+            }
+            return;
+        }
+        if((phase.startsWith("geo") || phase.startsWith("population") || java.util.Set.of("shopSetup","travelSetup","warSetup","industrySetup","industryRestart","industryAbsent","industryNetwork","parliamentSetup","parliamentRestart","parliamentNetwork","notifySetup","notifyRestart","chronicleSetup","chronicleRestart","chronicleNetwork","partyVisualSetup","partyVisualRestart","partyVisualNetwork").contains(phase))
                 && server.getTickCount()<1200) {
             try { dev.zeorez.historicalnations.geography.Geography.get(server).atlas(); }
             catch(CommandSyntaxException loading){return;}
@@ -834,6 +843,15 @@ public final class PrototypeServerTest {
                 case "economySetup" -> new EconomyTest(suite).setup();
                 case "economyVerify" -> new EconomyTest(suite).verify();
                 case "politics" -> PoliticalPanelTest.run(suite);
+                case "populationSetup","populationRestart" -> {
+                    if(phase.equals("populationSetup")) {
+                        var city=dev.zeorez.historicalnations.geography.Geography.get(server).atlas().byId(788886);
+                        dev.zeorez.historicalnations.core.GoldCosts.giveGold(suite.a,400);
+                        suite.a.setPos(city.x(),80,city.z());
+                        suite.found(suite.a,city.name());
+                    }
+                    PopulationServerTest.verify(suite,phase);
+                }
                 case "goldSetup" -> new GoldSettlementTest(suite).setup();
                 case "goldVerify" -> new GoldSettlementTest(suite).verify();
                 case "goldUpgrade" -> new GoldSettlementTest(suite).upgradeFromV6();
