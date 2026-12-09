@@ -176,11 +176,15 @@ public final class MapModels {
             int homeBlockX,
             int homeBlockZ,
             boolean hasClaims,
-            int level, int score, int rating
+            int level, int score, int rating, int npcPopulation, int housingCapacity
     ) {
+        public TownSummary(UUID id,String name,String mayorName,UUID nationId,int population,int claimCount,
+                int homeBlockX,int homeBlockZ,boolean hasClaims,int level,int score,int rating) {
+            this(id,name,mayorName,nationId,population,claimCount,homeBlockX,homeBlockZ,hasClaims,level,score,rating,0,0);
+        }
         public TownSummary withEvaluation(int level, int score, int rating) {
             return new TownSummary(id, name, mayorName, nationId, population, claimCount, homeBlockX, homeBlockZ,
-                    hasClaims, level, score, rating);
+                    hasClaims, level, score, rating, npcPopulation, housingCapacity);
         }
         public void write(FriendlyByteBuf b) {
             b.writeUUID(id);
@@ -194,7 +198,7 @@ public final class MapModels {
             b.writeBoolean(hasClaims);
             b.writeByte(level);
             b.writeByte(score);
-            b.writeByte(rating);
+            b.writeByte(rating); b.writeVarInt(npcPopulation); b.writeVarInt(housingCapacity);
         }
 
         public static TownSummary read(FriendlyByteBuf b) {
@@ -207,7 +211,7 @@ public final class MapModels {
                     b.readVarInt(),
                     b.readInt(),
                     b.readInt(),
-                    b.readBoolean(), b.readByte(), b.readByte(), b.readByte()
+                    b.readBoolean(), b.readByte(), b.readByte(), b.readByte(), b.readVarInt(), b.readVarInt()
             );
         }
     }
