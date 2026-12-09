@@ -152,9 +152,15 @@ public final class ParliamentNetwork {
     }
 
     public static void sendSnapshot(ServerPlayer viewer, UUID nationId, int initialTab, UUID focusBillId, String statusFeedback) {
+        sendSnapshot(viewer, nationId, initialTab, focusBillId, statusFeedback, true);
+    }
+
+    private static void sendSnapshot(ServerPlayer viewer, UUID nationId, int initialTab, UUID focusBillId,
+                                     String statusFeedback, boolean openRequested) {
         if (!canSend(viewer)) return;
         CompoundTag payload = buildSnapshot(viewer.server, viewer.getUUID(), nationId, initialTab, focusBillId, statusFeedback);
         if (payload != null) {
+            payload.putBoolean("OpenRequested", openRequested);
             CHANNEL.send(PacketDistributor.PLAYER.with(() -> viewer), new SnapshotPacket(payload));
         }
     }
@@ -236,7 +242,7 @@ public final class ParliamentNetwork {
         } catch (Exception ex) {
             feedback = "ERR:" + (ex.getMessage() == null ? "Action failed." : ex.getMessage());
         }
-        sendSnapshot(sp, nation.id(), tab, focusBill, feedback);
+        sendSnapshot(sp, nation.id(), tab, focusBill, feedback, false);
     }
 
     /** Builds a bounded, server-authoritative NBT snapshot of the Nation's Parliament (respecting secret votes!). */
