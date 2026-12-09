@@ -146,6 +146,9 @@ public final class CityEvaluationScreen extends Screen {
             base += "   ·   Ind: " + row.getInt("industrialPlots") + "p / " + row.getInt("registeredFactories")
                     + "f (" + row.getInt("activeFactories") + " act)";
         }
+        if (row.contains("addonTelemetry") && !row.getString("addonTelemetry").isEmpty()) {
+            base += "   ·   " + row.getString("addonTelemetry");
+        }
         return base;
     }
     private static String status(CompoundTag row) {

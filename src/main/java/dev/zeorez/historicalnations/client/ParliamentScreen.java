@@ -77,9 +77,12 @@ public final class ParliamentScreen extends Screen {
     public static void handleSnapshot(SnapshotPacket pkt) {
         Minecraft mc = Minecraft.getInstance();
         if (pkt == null || pkt.data() == null || mc.player == null) return;
+        boolean refresh = pkt.data().contains("OpenRequested") && !pkt.data().getBoolean("OpenRequested");
         if (mc.screen instanceof ParliamentScreen open) {
+            if (refresh && !java.util.Objects.equals(open.nationId(), pkt.data().hasUUID("NationId")
+                    ? pkt.data().getUUID("NationId") : null)) return;
             open.applySnapshot(pkt.data(), false);
-        } else {
+        } else if (!refresh) {
             mc.setScreen(new ParliamentScreen(pkt.data()));
         }
     }
@@ -91,7 +94,8 @@ public final class ParliamentScreen extends Screen {
 
     private void applySnapshot(CompoundTag data, boolean initial) {
         this.snapshot = data;
-        if (initial || data.hasUUID("FocusBillId")) {
+        if (initial || data.getBoolean("OpenRequested") || data.hasUUID("FocusBillId")) {
+            if (data.getBoolean("OpenRequested")) scrollOffset = 0;
             this.activeTab = Math.max(0, Math.min(TAB_KEYS.length - 1, data.getInt("InitialTab")));
             this.focusBillId = data.hasUUID("FocusBillId") ? data.getUUID("FocusBillId") : null;
         }

@@ -82,6 +82,7 @@ public final class PoliticalMapScreen extends Screen {
 
     // Layer toggles
     private TerritoryConfig.MapMode mapMode = TerritoryConfig.MapMode.POLITICAL;
+    private CustomMapLayerRegistry.Layer activeCustomLayer = null;
     private boolean showIdeologies;
     private boolean showNationBorders = true;
     private boolean showTownBorders = true;
@@ -422,32 +423,37 @@ public final class PoliticalMapScreen extends Screen {
         int gap = 3;
 
         // 1. Political Map
-        controls.add(addBarBtn(0, y, btnWidth(tr("mode_political"), 62), h, tr("mode_political"), mapMode == TerritoryConfig.MapMode.POLITICAL, () -> {
+        controls.add(addBarBtn(0, y, btnWidth(tr("mode_political"), 62), h, tr("mode_political"), activeCustomLayer == null && mapMode == TerritoryConfig.MapMode.POLITICAL, () -> {
+            activeCustomLayer = null;
             mapMode = TerritoryConfig.MapMode.POLITICAL;
             rebuildWidgets();
         }));
 
         // 2. Terrain Map
-        controls.add(addBarBtn(0, y, btnWidth(tr("mode_terrain"), 60), h, tr("mode_terrain"), mapMode == TerritoryConfig.MapMode.TERRAIN, () -> {
+        controls.add(addBarBtn(0, y, btnWidth(tr("mode_terrain"), 60), h, tr("mode_terrain"), activeCustomLayer == null && mapMode == TerritoryConfig.MapMode.TERRAIN, () -> {
+            activeCustomLayer = null;
             mapMode = TerritoryConfig.MapMode.TERRAIN;
             rebuildWidgets();
         }));
 
         // 3. War Map Mode (v11.0.0)
-        controls.add(addBarBtn(0, y, btnWidth(tr("mode_war"), 52), h, tr("mode_war"), mapMode == TerritoryConfig.MapMode.WAR, () -> {
+        controls.add(addBarBtn(0, y, btnWidth(tr("mode_war"), 52), h, tr("mode_war"), activeCustomLayer == null && mapMode == TerritoryConfig.MapMode.WAR, () -> {
+            activeCustomLayer = null;
             mapMode = TerritoryConfig.MapMode.WAR;
             rebuildWidgets();
         }));
 
         // 3B. Trade & Markets Map Mode (v12.3.0)
-        controls.add(addBarBtn(0, y, btnWidth(tr("mode_trade"), 76), h, tr("mode_trade"), mapMode == TerritoryConfig.MapMode.TRADE, () -> {
+        controls.add(addBarBtn(0, y, btnWidth(tr("mode_trade"), 76), h, tr("mode_trade"), activeCustomLayer == null && mapMode == TerritoryConfig.MapMode.TRADE, () -> {
+            activeCustomLayer = null;
             mapMode = TerritoryConfig.MapMode.TRADE;
             rebuildWidgets();
         }));
 
         // 3C. Industry & Infrastructure Map Mode (v12.7.0)
         if (dev.zeorez.historicalnations.compat.create.CreateCompat.isCreateLoaded()) {
-            controls.add(addBarBtn(0, y, btnWidth(tr("mode_industry"), 78), h, tr("mode_industry"), mapMode == TerritoryConfig.MapMode.INDUSTRY, () -> {
+            controls.add(addBarBtn(0, y, btnWidth(tr("mode_industry"), 78), h, tr("mode_industry"), activeCustomLayer == null && mapMode == TerritoryConfig.MapMode.INDUSTRY, () -> {
+                activeCustomLayer = null;
                 mapMode = TerritoryConfig.MapMode.INDUSTRY;
                 popupFactory = null;
                 rebuildWidgets();
@@ -456,7 +462,19 @@ public final class PoliticalMapScreen extends Screen {
         }
 
         // 3D. Historical Political Map Mode (v13.1.0)
-        controls.add(addBarBtn(0, y, btnWidth(tr("mode_historical"), 64), h, tr("mode_historical"), mapMode == TerritoryConfig.MapMode.HISTORICAL, () -> {
+        controls.add(addBarBtn(0, y, btnWidth(tr("mode_population"), 64), h, tr("mode_population"), activeCustomLayer == null && mapMode == TerritoryConfig.MapMode.POPULATION, () -> {
+            activeCustomLayer = null;
+            mapMode = TerritoryConfig.MapMode.POPULATION;
+            popupTownId = null;
+            coordPopupOpen = false;
+            selectedFlagId = null;
+            popupFactory = null;
+            atlasPopup = null;
+            histHoverTitle = null;
+            rebuildWidgets();
+        }));
+        controls.add(addBarBtn(0, y, btnWidth(tr("mode_historical"), 64), h, tr("mode_historical"), activeCustomLayer == null && mapMode == TerritoryConfig.MapMode.HISTORICAL, () -> {
+            activeCustomLayer = null;
             mapMode = TerritoryConfig.MapMode.HISTORICAL;
             popupTownId = null;
             coordPopupOpen = false;
@@ -470,6 +488,23 @@ public final class PoliticalMapScreen extends Screen {
             rebuildWidgets();
             requestHistoricalMap(target);
         }));
+
+        // 3E. External Companion Mod Map Layers (e.g. Water & Sanitation Infrastructure)
+        for (CustomMapLayerRegistry.Layer extLayer : CustomMapLayerRegistry.layers()) {
+            if (!extLayer.isAvailable()) continue;
+            Component label = extLayer.buttonLabel();
+            controls.add(addBarBtn(0, y, btnWidth(label, 68), h, label, activeCustomLayer == extLayer, () -> {
+                activeCustomLayer = extLayer;
+                mapMode = TerritoryConfig.MapMode.POLITICAL;
+                popupTownId = null;
+                coordPopupOpen = false;
+                selectedFlagId = null;
+                popupFactory = null;
+                atlasPopup = null;
+                rebuildWidgets();
+                extLayer.onActivated(createCustomViewport());
+            }));
+        }
 
         // 4. Nation Borders
         controls.add(addBarBtn(0, y, btnWidth(tr("nation_borders"), 74), h, tr("nation_borders"), showNationBorders, () -> {
@@ -742,15 +777,20 @@ public final class PoliticalMapScreen extends Screen {
             renderPlayerLocationLayer(g, state);
 
             // LAYER 5C: Industry & Infrastructure Overlay Layer (v12.7.0)
-            if (mapMode == TerritoryConfig.MapMode.INDUSTRY) {
+            if (activeCustomLayer == null && mapMode == TerritoryConfig.MapMode.INDUSTRY) {
                 renderIndustryOverlayLayer(g);
+            }
+            if (activeCustomLayer != null) {
+                activeCustomLayer.renderWorldOverlay(g, createCustomViewport(), mx, my);
             }
         }
         g.disableScissor();
 
         // Search dropdown & Right-Click Town Info / OP Teleport Card
         renderTopAndBottomChrome(g, mx, my, state);
-        if (mapMode == TerritoryConfig.MapMode.HISTORICAL) {
+        if (activeCustomLayer != null) {
+            activeCustomLayer.renderScreenChrome(g, createCustomViewport(), mx, my);
+        } else if (mapMode == TerritoryConfig.MapMode.HISTORICAL) {
             renderHistoricalTimelineBar(g, mx, my);
         } else if (mapMode == TerritoryConfig.MapMode.INDUSTRY) {
             renderIndustryLegend(g);
@@ -1238,7 +1278,8 @@ public final class PoliticalMapScreen extends Screen {
         int sx = Math.round(worldToScreenX(t.homeBlockX())), sy = Math.round(worldToScreenY(t.homeBlockZ()));
         if (sx < 0 || sx > width || sy < toolbarHeight || sy >= height - BOTTOM_BAR_H - 15) return false;
         float scale = 0.58f + t.level() * 0.13f;
-        int lw = font.width(label.text()), tw = Math.round((lw+8)*scale);
+        Component caption = mapMode==TerritoryConfig.MapMode.POPULATION ? Component.literal(t.name()+" · "+(t.population()+t.npcPopulation())) : label.text();
+        int lw = font.width(caption), tw = Math.round((lw+8)*scale);
         int left = Math.max(2,Math.min(width-tw-2,sx-tw/2)), top = sy+5;
         var box = new ScreenBox(left, top-2, left+tw, top+(int)Math.ceil(11*scale));
         if (collides(box, occupied)) return false;
@@ -1250,9 +1291,9 @@ public final class PoliticalMapScreen extends Screen {
         if (t.level()>=4) {
             int radius=t.level()==5?2:1;
             for(int dx=-1;dx<=1;dx++) for(int dy=-1;dy<=1;dy++)
-                if(dx!=0 || dy!=0) g.drawString(font,label.text(),-lw/2+dx*radius,dy*radius,0xff322819,false);
+                if(dx!=0 || dy!=0) g.drawString(font,caption,-lw/2+dx*radius,dy*radius,0xff322819,false);
         }
-        g.drawString(font,label.text(),-lw/2,0,LEVEL_COLORS[t.level()],t.level()>1 && t.level()<4);
+        g.drawString(font,caption,-lw/2,0,LEVEL_COLORS[t.level()],t.level()>1 && t.level()<4);
         if(focused) g.fill(-lw/2-2,9,(lw+1)/2+2,10,GOLD);
         g.pose().popPose();
         return true;
@@ -1395,7 +1436,7 @@ public final class PoliticalMapScreen extends Screen {
 
         String townTitle = (capital ? "★ " : "") + town.name().toUpperCase(Locale.ROOT);
         String lineMayor = Component.translatable("hn.map.popup_mayor", town.mayorName()).getString();
-        String linePop = Component.translatable("hn.map.popup_population", town.population()).getString();
+        String linePop = Component.translatable("hn.map.demographics", town.population(), town.npcPopulation(), town.population()+town.npcPopulation(), town.housingCapacity(), String.format(java.util.Locale.ROOT,"%.1f",(town.population()+town.npcPopulation())/(double)Math.max(1,town.claimCount()))).getString();
         String lineLand = Component.translatable("hn.map.popup_territory", town.claimCount()).getString();
         Component statusVal = nation == null ? tr("status_independent") : (capital ? tr("status_capital") : tr("status_member"));
         String lineStatus = Component.translatable("hn.map.popup_status", statusVal).getString();
@@ -2150,6 +2191,9 @@ public final class PoliticalMapScreen extends Screen {
     @Override
     public boolean mouseClicked(double mx, double my, int button) {
         // 0. Check Historical Timeline Bar clicks first in HISTORICAL mode
+        if (activeCustomLayer != null && my >= toolbarHeight && my < height - BOTTOM_BAR_H) {
+            if (activeCustomLayer.mouseClicked(createCustomViewport(), mx, my, button)) return true;
+        }
         if (mapMode == TerritoryConfig.MapMode.HISTORICAL && button == 0) {
             if (handleHistoricalBarClick(mx, my)) return true;
         }
@@ -2491,8 +2535,11 @@ public final class PoliticalMapScreen extends Screen {
             sentQuery=searchVisible?searchText:"";
             MapNetwork.CHANNEL.sendToServer(new AtlasNetwork.Query(++geoSerial,(int)Math.floor(screenToWorldX(0)),
                     (int)Math.floor(screenToWorldZ(toolbarHeight)),(int)Math.ceil(screenToWorldX(width)),(int)Math.ceil(screenToWorldZ(height-BOTTOM_BAR_H)),sentQuery,-1,atlasFilter));
-            if (mapMode == TerritoryConfig.MapMode.INDUSTRY) {
+            if (activeCustomLayer == null && mapMode == TerritoryConfig.MapMode.INDUSTRY) {
                 MapNetwork.CHANNEL.sendToServer(new IndustryMap.Query(geoSerial, (int) Math.floor(screenToWorldX(0)), (int) Math.floor(screenToWorldZ(toolbarHeight)), (int) Math.ceil(screenToWorldX(width)), (int) Math.ceil(screenToWorldZ(height - BOTTOM_BAR_H))));
+            }
+            if (activeCustomLayer != null) {
+                activeCustomLayer.onViewportTick(createCustomViewport());
             }
         }
         if (searchBox != null) searchBox.tick();
@@ -2551,6 +2598,40 @@ public final class PoliticalMapScreen extends Screen {
         int gr = Math.max(0, ((rgb >> 8) & 0xFF) - delta);
         int b = Math.max(0, (rgb & 0xFF) - delta);
         return (r << 16) | (gr << 8) | b;
+    }
+
+    private CustomMapLayerRegistry.MapViewport createCustomViewport() {
+        return new CustomMapLayerRegistry.MapViewport() {
+            @Override public float worldToScreenX(double wx) { return PoliticalMapScreen.this.worldToScreenX(wx); }
+            @Override public float worldToScreenY(double wz) { return PoliticalMapScreen.this.worldToScreenY(wz); }
+            @Override public double screenToWorldX(double sx) { return PoliticalMapScreen.this.screenToWorldX(sx); }
+            @Override public double screenToWorldZ(double sy) { return PoliticalMapScreen.this.screenToWorldZ(sy); }
+            @Override public double pixelsPerBlock() { return pixelsPerBlock; }
+            @Override public int width() { return width; }
+            @Override public int height() { return height; }
+            @Override public int toolbarHeight() { return toolbarHeight; }
+            @Override public int bottomBarHeight() { return BOTTOM_BAR_H; }
+            @Override public int minBlockX() { return (int) Math.floor(PoliticalMapScreen.this.screenToWorldX(0)) - 16; }
+            @Override public int minBlockZ() { return (int) Math.floor(PoliticalMapScreen.this.screenToWorldZ(toolbarHeight)) - 16; }
+            @Override public int maxBlockX() { return (int) Math.ceil(PoliticalMapScreen.this.screenToWorldX(width)) + 16; }
+            @Override public int maxBlockZ() { return (int) Math.ceil(PoliticalMapScreen.this.screenToWorldZ(height - BOTTOM_BAR_H)) + 16; }
+        };
+    }
+
+    public static void openCustomLayer(String layerId, Screen returnTo) {
+        openWithFocus(FocusKind.PLAYER, null, 0, 0, returnTo);
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.screen instanceof PoliticalMapScreen s) {
+            for (CustomMapLayerRegistry.Layer l : CustomMapLayerRegistry.layers()) {
+                if (l.id().equals(layerId) && l.isAvailable()) {
+                    s.activeCustomLayer = l;
+                    s.settingsApplied = true;
+                    s.rebuildWidgets();
+                    l.onActivated(s.createCustomViewport());
+                    break;
+                }
+            }
+        }
     }
 
     private static Component tr(String key) {
