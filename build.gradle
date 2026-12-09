@@ -5,7 +5,7 @@ plugins {
 }
 
 group = 'dev.zeorez.historicalnations'
-version = '13.2.0'
+version = '14.0.0-alpha.1'
 java.toolchain.languageVersion = JavaLanguageVersion.of(17)
 
 sourceSets {
@@ -124,6 +124,7 @@ tasks.named('check') { dependsOn 'atlasIndexTest' }
 // A separately packaged fixture exercises the release JAR on a stock dedicated server.
 tasks.register('integrationJar', Jar) {
     from sourceSets.integration.output
+    exclude 'dev/zeorez/historicalnations/population/**'
     manifest.attributes('MixinConfigs': 'hn_test.mixins.json')
     archiveBaseName = 'historical_nations-integration-tests'
     destinationDirectory = layout.buildDirectory.dir('integration')
@@ -133,3 +134,10 @@ tasks.named('integrationJar') { finalizedBy 'reobfIntegrationJar' }
 if (project.hasProperty('hnTestClient')) {
     tasks.matching { it.name == 'runClient' }.configureEach { dependsOn integrationClasses }
 }
+
+tasks.register('populationPersistenceTest', JavaExec) {
+    dependsOn integrationClasses
+    classpath = sourceSets.integration.runtimeClasspath + sourceSets.main.output + sourceSets.main.compileClasspath
+    mainClass = 'dev.zeorez.historicalnations.population.PopulationPersistenceTest'
+}
+tasks.named('check') { dependsOn 'populationPersistenceTest' }
