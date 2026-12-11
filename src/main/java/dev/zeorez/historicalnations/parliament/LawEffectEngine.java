@@ -97,6 +97,11 @@ public final class LawEffectEngine {
                     throw new IllegalArgumentException("Target enacted law does not exist or is already repealed.");
                 }
             }
+            case SET_MILITARY_SERVICE_LAW -> {
+                if (dev.zeorez.historicalnations.military.ServiceLaw.parse(effect.stringValue) == null) {
+                    throw new IllegalArgumentException("Unknown military service law.");
+                }
+            }
         }
     }
 
@@ -258,6 +263,8 @@ public final class LawEffectEngine {
                     if (origBill != null) origBill.status = BillStatus.REPEALED;
                     recomputeEffectiveStateAfterRepeal(w, parl, target);
                 }
+                case SET_MILITARY_SERVICE_LAW -> dev.zeorez.historicalnations.military.MilitaryService.applyLaw(w, nationId,
+                        dev.zeorez.historicalnations.military.ServiceLaw.parse(ef.stringValue), enactedBy);
             }
 
             bill.effectExecuted = true;
@@ -396,6 +403,12 @@ public final class LawEffectEngine {
             }
             case APPROVE_PEACE_TREATY -> {
                 if (repealedLaw.effect.targetId != null) parl.peaceAuthorizations.remove(repealedLaw.effect.targetId);
+            }
+            case SET_MILITARY_SERVICE_LAW -> {
+                EnactedLaw latest = findLatestActive(parl, EffectKind.SET_MILITARY_SERVICE_LAW, null);
+                var law = latest != null ? dev.zeorez.historicalnations.military.ServiceLaw.parse(latest.effect.stringValue) : null;
+                dev.zeorez.historicalnations.military.MilitaryService.applyLaw(w, nationId,
+                        law != null ? law : dev.zeorez.historicalnations.military.MilitaryConfig.defaultLaw(), null);
             }
             default -> {
                 // Roleplay, constitutional amendments, and repeal laws do not auto-revert prior state

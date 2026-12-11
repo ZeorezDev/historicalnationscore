@@ -125,6 +125,7 @@ public final class PoliticalPanel {
         out.putUUID("subject",id); title(national?n.name():t.name());
         boolean office=national ? country!=null && country.id().equals(id) : home!=null && home.id().equals(id);
         out.putBoolean("office",office);
+        out.putBoolean("ownNation",national && country!=null && country.id().equals(id));
         switch(q.view()) {
             case TOWN_OFFICE, NATION_OFFICE -> {
                 List<OfficeActions> actions=List.copyOf(OfficeActions.allowed(data,actor,id,national));

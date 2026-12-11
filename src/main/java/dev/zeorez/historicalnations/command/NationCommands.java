@@ -389,7 +389,12 @@ public final class NationCommands {
         Component nationInfo(Nation nation) {
             if (PanelNetwork.open(player, View.NATION, nation.id())) return null;
             Town capital = data.getTownById(nation.capitalTown()).orElseThrow();
-            return msg("nation_info", nation.name(), capital.name(), playerName(data.leader(nation)), data.getNationTowns(nation.id()).size());
+            Component info = msg("nation_info", nation.name(), capital.name(), playerName(data.leader(nation)), data.getNationTowns(nation.id()).size());
+            if (!data.isPlayerCitizenOfNation(player.getUUID(), nation.id())) return info;
+            // Chat fallback for clients without the panel: clickable Military Command entry.
+            return info.copy().append(Component.literal(" ")).append(Component.translatable("hn.military.button_chat").withStyle(s -> s
+                    .withColor(net.minecraft.ChatFormatting.GOLD).withUnderlined(true)
+                    .withClickEvent(new net.minecraft.network.chat.ClickEvent(net.minecraft.network.chat.ClickEvent.Action.RUN_COMMAND, "/military"))));
         }
         Component claimStatus() {
             var dimension = player.serverLevel().dimension().location();

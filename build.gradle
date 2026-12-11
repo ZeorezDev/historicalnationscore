@@ -5,11 +5,16 @@ plugins {
 }
 
 group = 'dev.zeorez.historicalnations'
-version = '14.0.0-alpha.1'
+version = '14.2.0'
 java.toolchain.languageVersion = JavaLanguageVersion.of(17)
 
 sourceSets {
     integration {
+        compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
+    }
+    // Offline regression tests that need package access to main-mod classes; kept apart from the
+    // integration mod so the client test mod never splits a package with historical_nations.
+    offline {
         compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
     }
 }
@@ -32,6 +37,9 @@ minecraft {
                 if (project.hasProperty('hnElectionWidgetTest')) {
                     workingDirectory project.file("build/election-widget-client")
                     property 'hn.test.electionWidgets', 'true'
+                } else if (project.hasProperty('hnMilitaryVisualTest')) {
+                    workingDirectory project.file("build/military-visual-client")
+                    property 'hn.test.militaryVisual', 'true'
                 } else if (project.hasProperty('hnCityWidgetTest')) {
                     workingDirectory project.file("build/city-widget-client")
                     property 'hn.test.cityWidgets', 'true'
@@ -47,6 +55,8 @@ minecraft {
                 if (project.hasProperty('hnParliamentTest')) property 'hn.test.parliament', 'true'
                 if (project.hasProperty('hnChronicleTest')) {
                     property 'hn.test.chronicle', 'true'
+                    args '--username', testPlayer, '--width', '1280', '--height', '720'
+                } else if (project.hasProperty('hnMilitaryVisualTest')) {
                     args '--username', testPlayer, '--width', '1280', '--height', '720'
                 } else if (project.hasProperty('hnPartyVisualTest')) {
                     property 'hn.test.partyVisual', 'true'
@@ -124,7 +134,6 @@ tasks.named('check') { dependsOn 'atlasIndexTest' }
 // A separately packaged fixture exercises the release JAR on a stock dedicated server.
 tasks.register('integrationJar', Jar) {
     from sourceSets.integration.output
-    exclude 'dev/zeorez/historicalnations/population/**'
     manifest.attributes('MixinConfigs': 'hn_test.mixins.json')
     archiveBaseName = 'historical_nations-integration-tests'
     destinationDirectory = layout.buildDirectory.dir('integration')
@@ -136,8 +145,15 @@ if (project.hasProperty('hnTestClient')) {
 }
 
 tasks.register('populationPersistenceTest', JavaExec) {
-    dependsOn integrationClasses
-    classpath = sourceSets.integration.runtimeClasspath + sourceSets.main.output + sourceSets.main.compileClasspath
+    dependsOn offlineClasses
+    classpath = sourceSets.offline.runtimeClasspath + sourceSets.main.output + sourceSets.main.compileClasspath
     mainClass = 'dev.zeorez.historicalnations.population.PopulationPersistenceTest'
 }
 tasks.named('check') { dependsOn 'populationPersistenceTest' }
+
+tasks.register('militaryPersistenceTest', JavaExec) {
+    dependsOn offlineClasses
+    classpath = sourceSets.offline.runtimeClasspath + sourceSets.main.output + sourceSets.main.compileClasspath
+    mainClass = 'dev.zeorez.historicalnations.military.MilitaryPersistenceTest'
+}
+tasks.named('check') { dependsOn 'militaryPersistenceTest' }

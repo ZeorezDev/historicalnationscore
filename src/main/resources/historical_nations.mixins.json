@@ -7,8 +7,26 @@
     "FluidBoundary",
     "HopperBoundary",
     "VillagerBirth",
+    "WorkerTrade",
+    "WorkerBlocks",
+    "WorkerStorage",
+    "WorkerStorageTransfer",
+    "WorkerFarming",
+    "WorkerEmployment",
+    "WorkerPickup",
     "ShopChestCapabilityMixin",
-    "ShopInteractionMixin"
+    "ShopInteractionMixin",
+    "RecruitsFactionPackets",
+    "RecruitsFactionEvents",
+    "RecruitsDiplomacyLock",
+    "RecruitsTreatyLock",
+    "RecruitsClaimLock",
+    "RecruitsClaimEvents",
+    "RecruitsRelations",
+    "RecruitsTargeting",
+    "RecruitsConversion"
   ],
-  "injectors": { "defaultRequire": 1 }
+  "injectors": {
+    "defaultRequire": 1
+  }
 }

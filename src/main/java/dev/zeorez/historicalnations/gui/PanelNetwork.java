@@ -1,6 +1,7 @@
 package dev.zeorez.historicalnations.gui;
 
 import dev.zeorez.historicalnations.HistoricalNations;
+import dev.zeorez.historicalnations.population.WorkerOrders;
 import dev.zeorez.historicalnations.core.*;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.FriendlyByteBuf;
@@ -15,8 +16,8 @@ import static dev.zeorez.historicalnations.gui.PanelQuery.View;
 
 public final class PanelNetwork {
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
-            ResourceLocation.fromNamespaceAndPath(HistoricalNations.ID,"politics"),()->"6",
-            NetworkRegistry.acceptMissingOr("6"),NetworkRegistry.acceptMissingOr("6"));
+            ResourceLocation.fromNamespaceAndPath(HistoricalNations.ID,"politics"),()->"7",
+            NetworkRegistry.acceptMissingOr("7"),NetworkRegistry.acceptMissingOr("7"));
     private static final Map<ServerPlayer, Budget> limits=new WeakHashMap<>();
     private static final class Budget { int start, used, lastAction; }
     static boolean permit(ServerPlayer p) {
@@ -24,6 +25,23 @@ public final class PanelNetwork {
         int now=p.server.getTickCount();
         if (now-b.start>=20) { b.start=now; b.used=0; }
         return ++b.used<=12;
+    }
+    public record WorkOrder(PanelQuery q,UUID citizen,WorkerOrders.Order order) {
+        static WorkOrder read(FriendlyByteBuf b) {
+            return new WorkOrder(PanelQuery.read(b),b.readUUID(),b.readEnum(WorkerOrders.Order.class));
+        }
+        void write(FriendlyByteBuf b) { q.write(b); b.writeUUID(citizen); b.writeEnum(order); }
+        void apply(ServerPlayer player) {
+            if(player==null || player.hasDisconnected() || !permit(player) || q.target()==null
+                    || q.view()!=View.TOWN_WORKFORCE && q.view()!=View.NATION_WORKFORCE) return;
+            var budget=limits.get(player);
+            if(q.serial()<=budget.lastAction) return;
+            budget.lastAction=q.serial();
+            int count=WorkerOrders.execute(player,citizen,order);
+            var result=Component.translatable(count==0?"hn.workforce.failed":
+                    order==WorkerOrders.Order.DELIVER?"hn.workforce.delivered":"hn.workforce.done",count);
+            CHANNEL.sendTo(new Page(q,PoliticalPanel.page(player,q),result,count>0),player.connection.connection,PLAY_TO_CLIENT);
+        }
     }
     public record Action(PanelQuery q, OfficeActions operation,String value) {
         void write(FriendlyByteBuf b) { q.write(b); b.writeEnum(operation); b.writeUtf(value,256); }
@@ -48,6 +66,8 @@ public final class PanelNetwork {
                 .consumerMainThread((p,ctx)->net.minecraftforge.fml.DistExecutor.unsafeRunWhenOn(
                         net.minecraftforge.api.distmarker.Dist.CLIENT,
                         ()->()->dev.zeorez.historicalnations.client.PoliticalScreen.refreshTown(p.town()))).add();
+        CHANNEL.messageBuilder(WorkOrder.class,3,PLAY_TO_SERVER).encoder(WorkOrder::write).decoder(WorkOrder::read)
+            .consumerMainThread((order,ctx)->order.apply(ctx.get().getSender())).add();
         CHANNEL.messageBuilder(PanelQuery.class,0,PLAY_TO_SERVER).encoder(PanelQuery::write).decoder(PanelQuery::read)
             .consumerMainThread((q,ctx)->handle(ctx.get().getSender(),q,null)).add();
         CHANNEL.messageBuilder(Action.class,1,PLAY_TO_SERVER).encoder(Action::write).decoder(Action::read)
