@@ -41,3 +41,59 @@ Dedicated flat test world, Java 17, 2 GiB max heap, 3 active processors. Each st
 | 250 | 20.06 | 42.22 | 843 |
 
 Next population step: exercise scheduled migration, stock consumption, birth and recovery in the dedicated fixture. Validate two real clients when loopback is available. No change has been installed in a PrismLauncher profile.
+
+## 14.1.0-alpha.1 workforce development checkpoint
+
+The user requested starting 14.1 while 14.0 live multiplayer acceptance remains open. This is an opt-in development preview. The 14.0 alpha artifact remains in build/libs.
+
+- Added Workforce.java. PopulationData stores an optional job under each citizen with employer, municipal flag, parcel, occupation, start time and job UUID. Existing schema 1 citizens load without a job. PopulationService checks the expected worker type on rejoin. Interrupted reservations load quarantined.
+- PopulationPages, PopulationCommands and both language files expose workforce totals and /town workforce. PropertyBook resolves the effective workplace. The preview checks the registered private owner or current mayor. It does not grant work-area permissions.
+- Workers 2.1.0 from PrismLauncher registers RecruitsHireTrade entries and has an Allay path. Recruits 1.15.2 meets the declared 1.15.0 minimum. Discover registered AbstractWorkerEntity types from ModEntityTypes. No external mod included in the HNC artifact.
+- Updated build.gradle, README, CHANGELOG, PopulationPersistenceTest and PopulationServerTest. Offline Java 17 build passed including atlas, 10,001-record persistence, authorization, duplicate reservation, rollback, interrupted transfer, employment reload and death tests.
+- Next trace the native hire packet and payment order, verify the source villager, inventory and replacement with real native entities before calling Transfer.commit. Then implement dismissal, work area and storage enforcement, production, employment details and two-client testing. The registry tests simulate binding only. No assumption that a nearby worker belongs to a citizen.
+- Socketless Forge 47.4.28 with OPAC, Workers 2.1.0 and Recruits 1.15.2 passed populationSetup and populationRestart including member and non-member command checks. Logs under build/workforce-fixture include offline network errors and JNA temporary DLL access warnings. No live clients or exact profession-list assertions.
+
+## 14.1.0-alpha.2 continuation, December 11
+
+Supersedes the alpha.1 pending implementation notes. NativeWorkers connects the registered civilian trade boundary in MessageHireFromNobleVillager to the original Workers entity factory and Recruits payment/hiring. Native inventory, name, group, home, citizen ID and timestamps are retained. WorkerEmployment tracks dismissal, owner changes and re-hiring with a persistent EmploymentEnded field. No external mod is bundled.
+
+WorkerOrders implements pause, resume, reassignment, dismissal and explicit food donation. PopulationPages and PoliticalScreen implement searchable town/nation Workforce tabs, private employer details and confirmation actions. /town workforce gui opens the panel. Panel protocol is 7, so server and clients require the same build.
+
+WorkerBlocks and WorkerFarming validate action positions and property rights. The native harvest is attributed to the verified employer through a Forge fake player and a cancellable block event, retaining OPaC checks. WorkerStorage and WorkerStorageTransfer validate initial and cached inventory targets. WorkerPickup targets AbstractWorkerEntity's actual override. Checks deny inactive employment, foreign parcels, protected designations and shop storage. Double chests are intentionally excluded. Other professions' bespoke AI actions have not all been audited.
+
+Verified with Workers 2.1.0, Recruits 1.15.2 and OPaC 0.33.0 on Forge 47.4.28, Java 17. build/workforce-verified-dec11/populationSetup.log and populationRestart.log both report PASS. Tests cover failed payment, native conversion with a real trader and worker, single identity, owned crop harvesting, actual native pickup, foreign harvesting/pickup denial, cached chest denial, food conservation, GUI data privacy, pause/resume/reassignment, dismissal and re-hiring, restart and housing revocation. Native methods are invoked directly in fixtures. End-to-end client packets, visual layout and long-running autonomous AI cycles remain untested.
+
+Optional-mod absence setup and restart passed in build/workforce-pickup-absent-dec11 before the pickup hook target correction. The corrected target is also optional. Gradle build/check, atlas tests and 10,001-person NBT regression passed. Offline update checks and platform performance counters log environment errors but did not fail the fixtures. Loopback sockets now work, so live multiplayer must no longer be described as blocked by loopback.
+
+Remaining release acceptance includes real client UI/network tests and an audit of all supported professions' complete work cycles, including bespoke builder/animal/merchant actions. Next step is client fixture coverage and these profession-specific permissions, not reimplementing the native hiring or food transfer. This is still an alpha, not a completed stable v14.1.0 release. Nothing has been installed in the user's PrismLauncher profile or uploaded to GitHub in this continuation.
+
+## 14.2.0 — National Manpower, Military Recruitment & Unified Military Command (December 11)
+
+Version set to 14.2.0 in build.gradle, META-INF/mods.toml and the integration test mod. Built `build/libs/historical_nations-14.2.0.jar` with JDK 17 (`gradlew build`, offline cache). Nothing was committed, pushed, uploaded or installed into a PrismLauncher profile.
+
+### Implemented
+
+- `military` package: MilitaryConfig, ServiceLaw, MilitaryData (SavedData `hn_military`, schema 1, indexes by citizen/entity/nation, transient reservations, audit log, legacy mapping), Manpower (2 s per-nation cache), MilitaryAuthority, NativeRecruits (reflection adapter, no compile-time Recruits dependency), HncRecruitsNationBridge (faction lockdown, HNC friend-or-foe, legacy backup/preview/mapping), MilitaryService (recruit, discharge, assume command, commanders, laws, casualties, crash recovery, hire/dismiss gating), MilitaryNetwork (channel `historical_nations:military` v1, adaptive page size, rate limit, replay serials, HUD sync every 100 ticks), MilitaryCommands.
+- `population/PopulationMilitary` bridge with Enlistment/Discharge transactions; Citizen.militaryClass persisted; soldiers excluded from municipal food (native upkeep feeds them); entity-type check on rejoin quarantines mismatched soldiers.
+- Mixins (all `@Pseudo`, `require=0`): RecruitsFactionPackets, RecruitsFactionEvents, RecruitsDiplomacyLock, RecruitsTreatyLock, RecruitsClaimLock, RecruitsClaimEvents, RecruitsRelations, RecruitsTargeting, RecruitsConversion; WorkerTrade extended to route noble hiring of citizens into soldiers through HNC. Target signatures were checked against the Recruits 1.15.2 bytecode with javap.
+- Parliament: `BillType.MILITARY_SERVICE`, `EffectKind.SET_MILITARY_SERVICE_LAW` with validation, enactment and repeal recomputation in LawEffectEngine.
+- Client: MilitaryScreen (four tabs, compact layouts for small GUI scales), ClientMilitaryState, ManpowerHud, MilitaryClient (keybindings, faction-screen refusal, faction button removal); Military button in PoliticalScreen for the player's own nation; `/n info` chat link.
+- HOI4 assets converted locally from `D:\SteamLibrary\steamapps\common\Hearts of Iron IV` (install not modified): seven `gfx/interface/ideas/idea_<law>.dds` icons, `manpower_icon.dds`, `idea_entry_bg.dds`, `army_experience_20x20.dds`. Like the 30 earlier HOI4 textures they are inside the HNC jar, so the jar must stay a private build and must not be published.
+- 169 EN and 169 TR keys.
+
+### Verification actually performed
+
+- `gradlew build` / `check`: atlas index, 10,001-record population persistence, workforce unit checks and the new `militaryPersistenceTest` (formula edge cases, law parsing, registry NBT round trip, indexes, reservations, rebind/forget) all PASS. Offline tests moved to a separate `offline` source set so the client test mod no longer splits packages with the main mod.
+- Dedicated server, socketless, Forge 47.4.28 + Recruits 1.15.2 + Workers 2.1.0 + OPaC 0.33.0 (`build/run-military-check.ps1`, logs in `build/military-dec11`): `militarySetup` and `militaryRestart` PASS. Checked with real entities: faction creation, join request, independent diplomacy and treaty rejected; vanilla `/team add` still works and creates no faction; 5 adults + 1 child under Volunteer → quota 0 and refusal with Insufficient Manpower; executive change to Service by Requirement creates no entities; total mobilisation locked in peace; quota 2; foreign official, child and non-military class refused; bowman recruited (villager consumed, same citizen UUID, native owner, inventory carried, 6 emeralds charged once, no duplicate); double enlistment refused; quota exhaustion; native hire of an unregistered soldier and direct `spawnHiredRecruit` blocked; canHarmTeam protects own leader, fellow soldiers, stateless player and a neutral nation while monsters keep native combat; all four pages assembled and hidden from a stateless player; `/manpower`, admin status and migration preview; discharge back to a civilian with the same UUID and belongings; casualty counted exactly once; after restart law, casualties, totals, the active soldier and registry agree and the army page lists it.
+- Regression: `populationSetup`/`populationRestart` with Workers + Recruits PASS (native Workers hiring still works with the new noble routing), and PASS without Workers/Recruits installed.
+- Client visual capture (`-PhnTestClient=HnNetA -PhnMilitaryVisualTest`, 1280×720): 16 screenshots in `build/military-visual/screenshots` (EN/TR × GUI scale 2/3 × four tabs) rendered from page data shaped like the server's. Turkish glyphs render; layouts were corrected for overlap at scale 3. The dev client has no Recruits jar, so vanilla entity names stand in for class names.
+
+### Not verified / known limitations
+
+- No live two-client multiplayer run: packets from a real client, the HUD in a world, the Recruits faction screens being refused on a client with Recruits installed, and the native command-screen faction button removal are untested.
+- Not exercised on the server: packet-level `executeServerSide` rejection (the server sinks behind them are), claim/siege suspension, proactive targeting mixin, HOSTILE relation during an active war window, the parliamentary bill path for a law (executive path tested), noble-trade hiring of a citizen into a soldier, profession-block conversion backstop, Defence Minister and appointed-commander authority, legacy migration apply with real legacy data, fault injection during a conversion, large-scale manpower performance.
+- Noble-trade route: Recruits takes payment in a separate packet before `createRecruit`; if HNC then refuses (e.g. no manpower) that native payment is not refunded. The message tells the player to use Military Command.
+- A commander who leaves the nation keeps native ownership until an authorised official uses Take command (the soldier's nationality is fixed by its record). Soldiers dismissed by native systems (e.g. upkeep) stay national personnel shown as "No commander". The horse of a discharged horseman is not removed.
+- The "Hearts Of Steel I" profile contains Recruits 1.14.2.3 and Workers 1.7.9.1; the integration targets Recruits 1.15.2 / Workers 2.1.0 and was not tested with the older versions.
+- No Blockbench recruitment desk (optional in the brief); physical interaction is sneak + use on a citizen.
+- The 57-item acceptance list is only partly covered by the checks above; items not listed here as performed have not been run.

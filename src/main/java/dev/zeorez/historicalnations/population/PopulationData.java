@@ -28,6 +28,10 @@ public final class PopulationData extends SavedData {
         String name;
         long arrived, historicalDate, died, breedAfter;
         Site last, home;
+        Workforce.Job job;
+        boolean employmentEnded;
+        /** Registry id of the native military entity type while role is RECRUIT. */
+        String militaryClass;
         Role role;
         State state;
         Citizen(UUID id, UUID town) { this.id = id; this.town = town; }
@@ -36,6 +40,9 @@ public final class PopulationData extends SavedData {
             t.putUUID("Id",id); t.putUUID("Town",town); t.putUUID("Entity",entity);
             t.putString("Name",name); t.putLong("Arrival",arrived); t.putLong("HistoricalDate",historicalDate);
             t.putLong("BreedAfter",breedAfter); t.putLong("Death",died); t.put("Last",last.save());
+            if(job!=null) t.put("Employment",job.save());
+            t.putBoolean("EmploymentEnded",employmentEnded);
+            if(militaryClass!=null) t.putString("MilitaryClass",militaryClass);
             if (home != null) t.put("Home",home.save());
             t.putString("Role",role.name()); t.putString("State",state.name());
             return t;
@@ -47,6 +54,10 @@ public final class PopulationData extends SavedData {
             c.last=Site.read(t.getCompound("Last"));
             if(t.contains("Home")) c.home=Site.read(t.getCompound("Home"));
             c.role=Role.valueOf(t.getString("Role")); c.state=State.valueOf(t.getString("State"));
+            if(t.contains("Employment",Tag.TAG_COMPOUND)) c.job=Workforce.Job.read(t.getCompound("Employment"));
+            c.employmentEnded=t.getBoolean("EmploymentEnded");
+            if(t.contains("MilitaryClass",Tag.TAG_STRING)) c.militaryClass=t.getString("MilitaryClass");
+            if(c.state==State.CONVERSION_PENDING) c.state=State.QUARANTINED;
             if(c.state==State.LOADED) c.state=State.UNLOADED;
             return c;
         }

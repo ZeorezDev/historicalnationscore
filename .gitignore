@@ -13,3 +13,9 @@ logs/
 .vscode/
 *.log
 hs_err_pid*
+
+# Hearts of Iron IV textures added in v14.2.0: converted locally, not redistributed
+src/main/resources/assets/historical_nations/textures/gui/hoi4/army_experience.png
+src/main/resources/assets/historical_nations/textures/gui/hoi4/idea_entry_bg.png
+src/main/resources/assets/historical_nations/textures/gui/hoi4/manpower_icon.png
+src/main/resources/assets/historical_nations/textures/gui/hoi4/law_*.png

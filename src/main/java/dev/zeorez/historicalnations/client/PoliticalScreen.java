@@ -89,7 +89,7 @@ public final class PoliticalScreen extends Screen {
         if (minecraft != null) minecraft.setScreen(returnScreen);
     }
     private boolean directory() { return query.view()==View.TOWNS || query.view()==View.NATIONS || query.view()==View.MEMBER_TOWNS; }
-    private boolean national() { return switch(query.view()) { case NATION,NATIONS,NATION_OFFICE,MEMBER_TOWNS,NATION_INDUSTRY,NATION_POPULATION -> true; default -> false; }; }
+    private boolean national() { return switch(query.view()) { case NATION,NATIONS,NATION_OFFICE,MEMBER_TOWNS,NATION_INDUSTRY,NATION_POPULATION,NATION_WORKFORCE -> true; default -> false; }; }
     private void turnPage(int delta) {
         int p=data.getInt("page")+delta;
         if(p>=0 && p<data.getInt("pages")) send(request(query.view(),query.target(),query.sort(),query.descending(),search,p));
@@ -165,6 +165,9 @@ public final class PoliticalScreen extends Screen {
             boolean isNat=national();
             tab(left+panelWidth-132,top+5,83,Component.translatable("hn.map.view_on_map"),false,
                     ()->PoliticalMapScreen.openWithFocus(isNat?FocusKind.NATION:FocusKind.TOWN,subjectId,0,0,this));
+            if(isNat && data.getBoolean("ownNation"))
+                tab(left+panelWidth-222,top+5,88,Component.translatable("hn.military.button"),false,
+                        ()->MilitaryScreen.open(dev.zeorez.historicalnations.military.MilitaryNetwork.Tab.OVERVIEW));
         }
         for(int i=0;i<NAV.length;i++) {
             View v=NAV[i]; int a=x+w*i/NAV.length,b=x+w*(i+1)/NAV.length;
@@ -183,6 +186,7 @@ public final class PoliticalScreen extends Screen {
                 views.add(nation ? View.NATION_INDUSTRY : View.TOWN_INDUSTRY);
             }
             views.add(nation ? View.NATION_POPULATION : View.TOWN_POPULATION);
+            views.add(nation ? View.NATION_WORKFORCE : View.TOWN_WORKFORCE);
             if(data.getBoolean("office")) views.add(nation?View.NATION_OFFICE:View.TOWN_OFFICE);
             for(int i=0;i<views.size();i++) {
                 View v=views.get(i);
@@ -192,6 +196,7 @@ public final class PoliticalScreen extends Screen {
                     case TOWN_MARKET -> "market";
                     case TOWN_POPULATION,NATION_POPULATION -> "population";
                     case MEMBER_TOWNS -> "member_towns";
+                    case TOWN_WORKFORCE,NATION_WORKFORCE -> "workforce";
                     case TOWN_INDUSTRY, NATION_INDUSTRY -> "industry";
                     default -> "management";
                 };
@@ -201,7 +206,7 @@ public final class PoliticalScreen extends Screen {
         } else if(query.view()==View.MEMBER && data.hasUUID("parent")) {
             tab(x,y,w,tr("residents"),false,()->navigate(View.RESIDENTS,data.getUUID("parent"))); y+=20;
         }
-        if(directory() || query.view()==View.TOWN_MARKET || query.view()==View.TOWN_POPULATION || query.view()==View.NATION_POPULATION) {
+        if(directory() || query.view()==View.TOWN_MARKET || query.view()==View.TOWN_POPULATION || query.view()==View.NATION_POPULATION || query.view()==View.TOWN_WORKFORCE || query.view()==View.NATION_WORKFORCE) {
             Component searchHint = query.view()==View.TOWN_MARKET ? tr("search_product") : tr("search");
             editor=addRenderableWidget(new EditBox(font,x+1,y+1,w-2,15,searchHint));
             editor.setMaxLength(32); editor.setHint(searchHint); editor.setValue(search);
@@ -395,6 +400,19 @@ public final class PoliticalScreen extends Screen {
         int i=offset+(int)((y-body)/STEP);
         if(i>=rows().size()) return false;
         var r=rows().getCompound(i);
+        if(r.hasUUID("workerId") && r.contains("workerOrder")) {
+            var order=dev.zeorez.historicalnations.population.WorkerOrders.Order.valueOf(r.getString("workerOrder"));
+            var id=r.getUUID("workerId");
+            minecraft.setScreen(new ConfirmScreen(answer->{
+                minecraft.setScreen(this);
+                if(answer) {
+                    var next=request(query.view(),query.target(),query.sort(),query.descending(),query.search(),query.page());
+                    expected=next.serial();
+                    PanelNetwork.CHANNEL.sendToServer(new PanelNetwork.WorkOrder(next,id,order));
+                }
+            },tr("confirm"),label(r.getList("cells",Tag.TAG_STRING).getString(1))));
+            return true;
+        }
         if(query.view()==View.TOWN_MARKET && r.contains("shopX")) {
             PoliticalMapScreen.openWithFocus(FocusKind.COORDS, null, r.getInt("shopX"), r.getInt("shopZ"), this);
             return true;

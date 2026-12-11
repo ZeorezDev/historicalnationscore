@@ -55,6 +55,14 @@ public final class Hoi4Assets {
     public static final ResourceLocation ICON_INDUSTRY = tex("industrial_capacity_icon.png");    // 70 x 29 (2 frames)
 
     // Native dimensions of the HOI4 Date HUD widget
+    // Military Command (interface/ideas.gfx conscription ideas, topbar manpower icon, idea entry frame)
+    public static final ResourceLocation MANPOWER_ICON = tex("manpower_icon.png");               // 27 x 27
+    public static final ResourceLocation IDEA_ENTRY_BG = tex("idea_entry_bg.png");               // 337 x 75
+    public static final ResourceLocation ARMY_EXPERIENCE = tex("army_experience.png");           // 14 x 14
+    public static ResourceLocation lawIcon(String lawId) {                                        // 64 x 64
+        return tex("law_" + lawId.toLowerCase(java.util.Locale.ROOT) + ".png");
+    }
+
     public static final int DATE_HUD_W = 206;
     public static final int DATE_HUD_H = 38;
 

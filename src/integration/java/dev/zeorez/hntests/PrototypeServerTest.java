@@ -145,6 +145,7 @@ public final class PrototypeServerTest {
             return 1;
         }));
     }
+    private int fixtureReady;
     private void tick(TickEvent.ServerTickEvent event) {
         String phase = System.getProperty("hn.test.phase", "");
         MinecraftServer server = event.getServer();
@@ -159,10 +160,20 @@ public final class PrototypeServerTest {
             }
             return;
         }
-        if((phase.startsWith("geo") || phase.startsWith("population") || java.util.Set.of("shopSetup","travelSetup","warSetup","industrySetup","industryRestart","industryAbsent","industryNetwork","parliamentSetup","parliamentRestart","parliamentNetwork","notifySetup","notifyRestart","chronicleSetup","chronicleRestart","chronicleNetwork","partyVisualSetup","partyVisualRestart","partyVisualNetwork").contains(phase))
+        if((phase.startsWith("geo") || phase.startsWith("population") || phase.startsWith("military") || java.util.Set.of("shopSetup","travelSetup","warSetup","industrySetup","industryRestart","industryAbsent","industryNetwork","parliamentSetup","parliamentRestart","parliamentNetwork","notifySetup","notifyRestart","chronicleSetup","chronicleRestart","chronicleNetwork","partyVisualSetup","partyVisualRestart","partyVisualNetwork").contains(phase))
                 && server.getTickCount()<1200) {
             try { dev.zeorez.historicalnations.geography.Geography.get(server).atlas(); }
             catch(CommandSyntaxException loading){return;}
+        }
+        if((phase.startsWith("population") || phase.startsWith("military")) && server.getTickCount()<1200) {
+            if(fixtureReady==0) {
+                try {
+                    var city=dev.zeorez.historicalnations.geography.Geography.get(server).atlas().byId(788886);
+                    server.overworld().setChunkForced(city.x()>>4,city.z()>>4,true);
+                    fixtureReady=server.getTickCount()+40;
+                } catch(CommandSyntaxException loading) { return; }
+            }
+            if(server.getTickCount()<fixtureReady) return;
         }
         if (phase.equals("industryNetwork")) {
             try {
@@ -851,6 +862,15 @@ public final class PrototypeServerTest {
                         suite.found(suite.a,city.name());
                     }
                     PopulationServerTest.verify(suite,phase);
+                }
+                case "militarySetup","militaryRestart" -> {
+                    if(phase.equals("militarySetup")) {
+                        var city=dev.zeorez.historicalnations.geography.Geography.get(server).atlas().byId(788886);
+                        dev.zeorez.historicalnations.core.GoldCosts.giveGold(suite.a,400);
+                        suite.a.setPos(city.x(),80,city.z());
+                        suite.found(suite.a,city.name());
+                    }
+                    MilitaryServerTest.verify(suite,phase);
                 }
                 case "goldSetup" -> new GoldSettlementTest(suite).setup();
                 case "goldVerify" -> new GoldSettlementTest(suite).verify();

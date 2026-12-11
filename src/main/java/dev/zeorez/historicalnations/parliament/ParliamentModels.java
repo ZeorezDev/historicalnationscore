@@ -57,7 +57,8 @@ public final class ParliamentModels {
         ELECTORAL_REFORM,
         DIPLOMATIC_RESOLUTION,
         CONSTITUTIONAL_AMENDMENT,
-        DECLARATIVE_ROLEPLAY
+        DECLARATIVE_ROLEPLAY,
+        MILITARY_SERVICE
     }
 
     public enum BillStatus {
@@ -98,7 +99,8 @@ public final class ParliamentModels {
         APPROVE_ALLIANCE,
         APPROVE_PEACE_TREATY,
         AMEND_CONSTITUTION,
-        REPEAL_LAW
+        REPEAL_LAW,
+        SET_MILITARY_SERVICE_LAW
     }
 
     public static final class LawEffect {
@@ -171,6 +173,7 @@ public final class ParliamentModels {
                 case APPROVE_PEACE_TREATY -> "Parliamentary Peace Treaty Approval with " + (stringValue.isBlank() ? String.valueOf(targetId) : stringValue);
                 case AMEND_CONSTITUTION -> "Constitutional Amendment (" + ruleKey + " = " + ruleValue + ")";
                 case REPEAL_LAW -> "Repeal Enacted Law #" + intValue + (stringValue.isBlank() ? "" : " (" + stringValue + ")");
+                case SET_MILITARY_SERVICE_LAW -> "Set Military Service Law to " + stringValue;
             };
         }
     }

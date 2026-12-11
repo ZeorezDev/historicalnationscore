@@ -119,7 +119,8 @@ public final class PopulationService {
             }
         }
         var rates=new HashMap<UUID,Double>();
-        for(var c:data.citizens.values()) if(c.state!=State.DECEASED)
+        // Soldiers are supplied by native Recruits upkeep, never by municipal stores as well.
+        for(var c:data.citizens.values()) if(c.state!=State.DECEASED && c.role!=Role.RECRUIT)
             rates.merge(c.town,c.role==Role.CHILD?PopulationConfig.CHILD.get():PopulationConfig.ADULT.get(),Double::sum);
         for(var town:WorldRegistry.get(server).towns()) {
             UUID id=town.id();
@@ -189,16 +190,31 @@ public final class PopulationService {
         return true;
     }
     @SubscribeEvent public static void join(EntityJoinLevelEvent e) {
-        if(!(e.getLevel() instanceof ServerLevel level) || !(e.getEntity() instanceof Villager v)) return;
+        if(!(e.getLevel() instanceof ServerLevel level) || !(e.getEntity() instanceof LivingEntity v)
+                || !v.getPersistentData().hasUUID("HncCitizen")) return;
         var data=PopulationData.get(level.getServer());
         var tag=v.getPersistentData();
-        if(tag.hasUUID("HncCitizen")) {
-            var c=data.citizens.get(tag.getUUID("HncCitizen"));
-            if(c==null || !c.entity.equals(v.getUUID()) || c.state==State.DECEASED) { e.setCanceled(true); return; }
-            c.state=State.LOADED; c.last=PopulationSites.site(level,v.blockPosition());
-            if(c.home==null) v.getBrain().eraseMemory(MemoryModuleType.HOME);
-            data.setDirty();
-        }
+        var c=data.citizens.get(tag.getUUID("HncCitizen"));
+        if(c==null || !c.entity.equals(v.getUUID()) || c.state==State.DECEASED) { e.setCanceled(true); return; }
+        if(c.state==State.QUARANTINED || c.state==State.CONVERSION_PENDING) return;
+        if(c.role==Role.WORKER) {
+            var type=net.minecraftforge.registries.ForgeRegistries.ENTITY_TYPES.getKey(v.getType());
+            if(c.job==null || type==null || !c.job.profession().equals(type.toString())) {
+                c.state=State.QUARANTINED;
+                data.setDirty();
+                return;
+            }
+        } else if(c.role==Role.RECRUIT) {
+            var type=net.minecraftforge.registries.ForgeRegistries.ENTITY_TYPES.getKey(v.getType());
+            if(c.militaryClass==null || type==null || !c.militaryClass.equals(type.toString())) {
+                c.state=State.QUARANTINED;
+                data.setDirty();
+                return;
+            }
+        } else if(!(v instanceof Villager)) return;
+        c.state=State.LOADED; c.last=PopulationSites.site(level,v.blockPosition());
+        if(v instanceof Villager && c.home==null) v.getBrain().eraseMemory(MemoryModuleType.HOME);
+        data.setDirty();
     }
     @SubscribeEvent public static void leave(EntityLeaveLevelEvent e) {
         if(!(e.getLevel() instanceof ServerLevel level) || !e.getEntity().getPersistentData().hasUUID("HncCitizen")) return;

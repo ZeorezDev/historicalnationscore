@@ -418,3 +418,30 @@ The Population tab in town and nation dossiers separates player and NPC populati
 For a trial town, use a residential plot or apartment Quarter. Look at a bed and run `/plot housing register` or `/quarter housing register` as its owner (the mayor for municipal land). Use the corresponding `revoke` command to withdraw a designation. A mayor can look at a chest or barrel and use `/town food register`. Stock it with items from the `historical_nations:municipal_food` tag. Stand at a safe arrival point and run `/town immigration setspawn`. A meeting point can be designated on public land with `/town gathering set`.
 
 The server configuration `historical_nations-population.toml` controls the online immigration interval (720 minutes), batch size (2), town/server quotas, hourly adult/child consumption, food unit overrides, breeding cooldown and maturation. Tagged food uses vanilla nutrition unless an item override is set. Unloaded warehouses do not supply food until loaded. Administrators can inspect an existing villager using `/hnpopulation migrate preview <entity>` and register it using `register` in place of `preview`. The server checks housing and quotas again at registration.
+
+### Workforce integration (14.1.0-alpha.2)
+
+Tested with Workers 2.1.0, Recruits 1.15.2, Forge 47.4.28 and Java 17. Install the same HNC build on clients and server because the panel protocol changed. Workers and Recruits remain separate downloads.
+
+Use the native noble trader's Workers hiring screen with a registered adult citizen nearby. Stand with the citizen in an owned parcel or Quarter in their home town. The mayor can hire on municipal property. The native payment, group and unit limits apply. The transfer retains citizen identity, home, town, name, arrival date and carried items. Failed insertion or payment retains the villager.
+
+Open the town or nation Workforce tab, or run `/town workforce gui`. Search for the worker's name or profession to see employment, workplace, date and status. Employers can pause, resume, reassign and dismiss nearby workers. Reassignment uses the parcel containing the employer and worker. Dismissal keeps the native worker and their items. Native re-hiring creates a new employment record. Original Workers screens still configure tools, inventories, tasks and work areas.
+
+For food delivery, register and stock a municipal barrel using `/town food register`. Keep the worker within four blocks of its centre and the employer nearby. Select the worker's Donate action and confirm to transfer up to one stack of eligible food. This is an explicit donation of real inventory. Warehouse capacity, ownership, shop exclusions and distance are checked on the server. Native storage operates within the assigned parcel. Double chests are excluded from worker storage access in this preview.
+
+Mining and farming hooks check the target parcel, active employment and HNC permissions. Crop harvests use employer attribution for OPaC. Native storage transfers recheck cached targets. This alpha has dedicated fixture coverage for hiring, crop breaking, item conservation, dismissal, re-hiring and persistence. Live client layout, every profession's full work cycle and every third-party automation path still require acceptance testing.
+
+### Military Command (14.2.0)
+
+Requires Villager Recruits 1.15.2 (and optionally Workers 2.1.0) on both server and clients; both remain separate downloads. Without Recruits the module stays inactive and the rest of HNC works unchanged.
+
+Open Military Command with `/military`, the **Military** button in your own nation's dossier (`/n info`), the optional keybinding, or by clicking the manpower indicator while chat is open. `/manpower` prints a one-line summary. Sneak and use an empty hand on one of your nation's registered citizens to open Recruitment with that person selected.
+
+- **Overview** — current conscription law, available manpower and the full calculation: adults, children, civilians, employed workers, active soldiers, quota, recruitments in progress, eligible civilians, casualties.
+- **Recruitment** — choose a military class from the installed Recruits registry, see the native cost, search the citizens of your towns and recruit an eligible adult. The citizen keeps their identity, home town and belongings. Children, employed workers and unloaded citizens are listed with the reason they cannot enlist.
+- **Army** — national soldiers with class, commander, status and home town. Discharge returns the same person as a civilian; Take command transfers native control to you; Open Army Controls opens the native Recruits command screen for formations, groups and orders. The head of state, Prime Minister and Defence Minister can appoint commanders.
+- **Laws** — the seven conscription laws with their original icons. With a parliament the selected law is submitted as a bill; without one the head of state enacts it directly.
+
+Manpower = floor(adult NPC citizens × law percentage / 100) − active soldiers − recruitments in progress, limited by the number of eligible civilians. Players are never counted.
+
+Independent Recruits factions, their diplomacy, treaties, embargoes and claims are disabled: nationality, alliances and wars come from HNC. Soldiers do not attack their own nation, allies, neutral nations or stateless players, and only fight enemies during an active HNC war. Server configuration: `historical_nations-military.toml`. Administrators: `/hnc admin military status|audit|setlaw|migration preview|migration apply`.

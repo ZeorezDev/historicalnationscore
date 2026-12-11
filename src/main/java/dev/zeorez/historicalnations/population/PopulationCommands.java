@@ -17,6 +17,13 @@ public final class PopulationCommands {
         net.minecraftforge.common.MinecraftForge.EVENT_BUS.register(PopulationService.class);
     }
     public static void register(CommandDispatcher<CommandSourceStack> commands) {
+        commands.register(literal("town").then(literal("workforce").executes(c->workforce(c.getSource()))
+                .then(literal("gui").executes(c->{
+                    var player=c.getSource().getPlayerOrException();
+                    var town=WorldRegistry.get(player.server).getPlayerTown(player.getUUID()).orElse(null);
+                    return town!=null && dev.zeorez.historicalnations.gui.PanelNetwork.open(player,
+                            dev.zeorez.historicalnations.gui.PanelQuery.View.TOWN_WORKFORCE,town.id())?1:0;
+                }))));
         for(boolean apply:new boolean[]{false,true}) {
             commands.register(literal("hnpopulation").requires(s->s.hasPermission(3)).then(literal("migrate")
                     .then(literal(apply?"register":"preview").then(net.minecraft.commands.Commands.argument("villager",
@@ -37,6 +44,20 @@ public final class PopulationCommands {
                         .then(literal("register").executes(c->site(c.getSource(),Use.FOOD,false,false)))
                         .then(literal("revoke").executes(c->site(c.getSource(),Use.FOOD,true,false)))));
         commands.register(literal("nation").then(literal("population").executes(c->overview(c.getSource(),true))));
+    }
+    private static int workforce(CommandSourceStack source) throws CommandSyntaxException {
+        var player=source.getPlayerOrException();
+        var town=WorldRegistry.get(player.server).getPlayerTown(player.getUUID()).orElse(null);
+        if(town==null) { source.sendFailure(Component.translatable("hn.population.membership")); return 0; }
+        var summary=new Workforce.Summary();
+        PopulationData.get(player.server).byTown.getOrDefault(town.id(),java.util.List.of()).forEach(summary::count);
+        var site=Workforce.workplace(player,town.id());
+        var access=Component.translatable("hn.workforce."+(site==null?"denied":site.municipal()?"municipal":"private"));
+        var types=Workforce.professions();
+        var jobs=types.isEmpty()?Component.translatable("hn.workforce.none"):Component.literal(String.join(", ",types));
+        source.sendSuccess(()->Component.translatable("hn.workforce.summary",town.name(),summary.adult,
+                summary.available,summary.unemployed,summary.employed,access,jobs),false);
+        return 1;
     }
     private static int migrate(CommandSourceStack source,net.minecraft.world.entity.Entity entity,boolean apply) {
         if(!(entity instanceof net.minecraft.world.entity.npc.Villager villager) || !villager.isAlive()
