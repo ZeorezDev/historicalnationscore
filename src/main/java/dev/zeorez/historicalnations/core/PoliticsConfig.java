@@ -81,6 +81,23 @@ public final class PoliticsConfig {
     public static final ForgeConfigSpec.BooleanValue ENABLE_LIVE_COLOR_PREVIEW;
     public static final ForgeConfigSpec.IntValue MAX_CLIENT_CACHED_LOGOS;
 
+    // v14.4.0 Comprehensive Ideology, Government, Modifier & Political Simulation Configuration
+    public static final ForgeConfigSpec.BooleanValue IDEOLOGY_MODIFIERS_ENABLED;
+    public static final ForgeConfigSpec.BooleanValue STABILITY_SYSTEM_ENABLED;
+    public static final ForgeConfigSpec.BooleanValue NPC_POPULARITY_SIMULATION_ENABLED;
+    public static final ForgeConfigSpec.BooleanValue ENFORCE_IDEOLOGY_GOV_COMPATIBILITY;
+    public static final ForgeConfigSpec.BooleanValue USE_NEUTRAL_IDEOLOGY_ICONS;
+    public static final ForgeConfigSpec.IntValue MAX_MODIFIER_ABSOLUTE_PERCENT;
+    public static final ForgeConfigSpec.IntValue MAX_DEMOCRATIC_TERM_DAYS;
+    public static final ForgeConfigSpec.IntValue DEFAULT_REFORM_DURATION_HIST_DAYS;
+    public static final ForgeConfigSpec.IntValue IDEOLOGY_REFORM_COOLDOWN_HIST_DAYS;
+    public static final ForgeConfigSpec.BooleanValue REQUIRE_PARLIAMENT_APPROVAL_FOR_REFORMS;
+    public static final ForgeConfigSpec.BooleanValue ALLOW_DEFERRED_REFORM_DURING_ELECTION;
+    public static final ForgeConfigSpec.IntValue BASE_MAX_ALLIANCES_PER_NATION;
+    public static final ForgeConfigSpec.BooleanValue ENFORCE_IDEOLOGICAL_ALLIANCE_RESTRICTIONS;
+    public static final ForgeConfigSpec.IntValue DAILY_SOLDIER_TREASURY_UPKEEP;
+    public static final ForgeConfigSpec.ConfigValue<java.util.List<? extends String>> DISABLED_IDEOLOGIES;
+
     static {
         B.push("parliament");
         PARLIAMENT_ENABLED = B.define("enabled", true);
@@ -151,6 +168,39 @@ public final class PoliticsConfig {
         ENABLE_LIVE_COLOR_PREVIEW = B.define("enableLiveColorPreview", true);
         MAX_CLIENT_CACHED_LOGOS = B.defineInRange("maxClientCachedLogos", 128, 16, 1024);
         B.pop();
+        B.pop();
+
+        B.push("ideology");
+        IDEOLOGY_MODIFIERS_ENABLED = B.comment("Enable functional national gameplay modifiers from ideologies and national policies.")
+                .define("enableModifiers", true);
+        STABILITY_SYSTEM_ENABLED = B.comment("Enable dynamic National Stability (0-100) and Government Legitimacy (0-100) effects.")
+                .define("enableStabilitySystem", true);
+        NPC_POPULARITY_SIMULATION_ENABLED = B.comment("Blend clearly labeled simulated NPC population support with real player political data.")
+                .define("enableNpcPopularitySimulation", true);
+        ENFORCE_IDEOLOGY_GOV_COMPATIBILITY = B.comment("Enforce ideology-to-government compatibility rules unless overridden by an administrator.")
+                .define("enforceGovernmentCompatibility", true);
+        USE_NEUTRAL_IDEOLOGY_ICONS = B.comment("Use the neutral icon pack instead of historical Wikimedia emblems (recommended for restricted regions).")
+                .define("useNeutralIconPack", false);
+        MAX_MODIFIER_ABSOLUTE_PERCENT = B.comment("Hard server-wide cap on any single percentage national modifier (percent, e.g. 25 = +/-25%).")
+                .defineInRange("maxModifierAbsolutePercent", 25, 5, 50);
+        MAX_DEMOCRATIC_TERM_DAYS = B.comment("Maximum term length in days for democratic governments so leaders cannot indefinitely postpone elections.")
+                .defineInRange("maxDemocraticTermDays", 30, 3, 90);
+        DEFAULT_REFORM_DURATION_HIST_DAYS = B.comment("Default political transition duration in HNC historical calendar days.")
+                .defineInRange("defaultReformDurationHistoricalDays", 14, 1, 180);
+        IDEOLOGY_REFORM_COOLDOWN_HIST_DAYS = B.comment("Cooldown in HNC historical calendar days between ideology reforms to prevent bonus-switching exploits.")
+                .defineInRange("ideologyReformCooldownHistoricalDays", 90, 0, 730);
+        REQUIRE_PARLIAMENT_APPROVAL_FOR_REFORMS = B.comment("Require parliamentary bill approval for ideology changes when a non-advisory Parliament exists.")
+                .define("requireParliamentApprovalForReforms", true);
+        ALLOW_DEFERRED_REFORM_DURING_ELECTION = B.comment("Allow a reform initiated during an active election to queue safely until ballots conclude instead of failing.")
+                .define("allowDeferredReformDuringElection", true);
+        BASE_MAX_ALLIANCES_PER_NATION = B.comment("Base diplomatic alliance slot count before Diplomatic Flexibility modifiers apply (0 = unlimited).")
+                .defineInRange("baseMaxAlliancesPerNation", 4, 0, 50);
+        ENFORCE_IDEOLOGICAL_ALLIANCE_RESTRICTIONS = B.comment("Apply diplomatic restrictions between incompatible authoritarian/revolutionary ideologies unless allied by treaty.")
+                .define("enforceIdeologicalAllianceRestrictions", true);
+        DAILY_SOLDIER_TREASURY_UPKEEP = B.comment("Optional daily treasury upkeep per active recruited soldier (0 = disabled, preserving legacy economy; scaled by Military Maintenance modifier).")
+                .defineInRange("dailySoldierTreasuryUpkeep", 0, 0, 100_000);
+        DISABLED_IDEOLOGIES = B.comment("List of ideology IDs disabled on this server (e.g. [\"FASCISM\"]).")
+                .defineListAllowEmpty("disabledIdeologies", java.util.List.of(), o -> o instanceof String s && !s.isBlank());
         B.pop();
     }
 
@@ -240,6 +290,88 @@ public final class PoliticsConfig {
 
     public static int maxClientCachedLogos() {
         try { return MAX_CLIENT_CACHED_LOGOS.get(); } catch (IllegalStateException e) { return 128; }
+    }
+
+    public static boolean electionsEnabled() {
+        try { return ELECTIONS.get(); } catch (IllegalStateException e) { return true; }
+    }
+
+    public static boolean localElectionsEnabled() {
+        try { return LOCAL.get(); } catch (IllegalStateException e) { return false; }
+    }
+
+    public static boolean allowElectionsDuringWar() {
+        try { return WAR.get(); } catch (IllegalStateException e) { return true; }
+    }
+
+    public static boolean ideologyModifiersEnabled() {
+        try { return IDEOLOGY_MODIFIERS_ENABLED.get(); } catch (IllegalStateException e) { return true; }
+    }
+
+    public static boolean stabilitySystemEnabled() {
+        try { return STABILITY_SYSTEM_ENABLED.get(); } catch (IllegalStateException e) { return true; }
+    }
+
+    public static boolean npcPopularitySimulationEnabled() {
+        try { return NPC_POPULARITY_SIMULATION_ENABLED.get(); } catch (IllegalStateException e) { return true; }
+    }
+
+    public static boolean enforceIdeologyGovernmentCompatibility() {
+        try { return ENFORCE_IDEOLOGY_GOV_COMPATIBILITY.get(); } catch (IllegalStateException e) { return true; }
+    }
+
+    public static boolean useNeutralIdeologyIcons() {
+        try { return USE_NEUTRAL_IDEOLOGY_ICONS.get(); } catch (IllegalStateException e) { return false; }
+    }
+
+    public static int maxModifierAbsolutePercent() {
+        try { return MAX_MODIFIER_ABSOLUTE_PERCENT.get(); } catch (IllegalStateException e) { return 25; }
+    }
+
+    public static int maxDemocraticTermDays() {
+        try { return MAX_DEMOCRATIC_TERM_DAYS.get(); } catch (IllegalStateException e) { return 30; }
+    }
+
+    public static int defaultReformDurationHistDays() {
+        try { return DEFAULT_REFORM_DURATION_HIST_DAYS.get(); } catch (IllegalStateException e) { return 14; }
+    }
+
+    public static int ideologyReformCooldownHistDays() {
+        try { return IDEOLOGY_REFORM_COOLDOWN_HIST_DAYS.get(); } catch (IllegalStateException e) { return 90; }
+    }
+
+    public static boolean requireParliamentApprovalForReforms() {
+        try { return REQUIRE_PARLIAMENT_APPROVAL_FOR_REFORMS.get(); } catch (IllegalStateException e) { return true; }
+    }
+
+    public static boolean allowDeferredReformDuringElection() {
+        try { return ALLOW_DEFERRED_REFORM_DURING_ELECTION.get(); } catch (IllegalStateException e) { return true; }
+    }
+
+    public static int baseMaxAlliancesPerNation() {
+        try { return BASE_MAX_ALLIANCES_PER_NATION.get(); } catch (IllegalStateException e) { return 4; }
+    }
+
+    public static boolean enforceIdeologicalAllianceRestrictions() {
+        try { return ENFORCE_IDEOLOGICAL_ALLIANCE_RESTRICTIONS.get(); } catch (IllegalStateException e) { return true; }
+    }
+
+    public static int dailySoldierTreasuryUpkeep() {
+        try { return DAILY_SOLDIER_TREASURY_UPKEEP.get(); } catch (IllegalStateException e) { return 0; }
+    }
+
+    public static boolean isIdeologyDisabled(String ideologyId) {
+        if (ideologyId == null || ideologyId.isBlank()) return false;
+        try {
+            var list = DISABLED_IDEOLOGIES.get();
+            if (list == null) return false;
+            for (String s : list) {
+                if (s != null && s.trim().equalsIgnoreCase(ideologyId.trim())) return true;
+            }
+            return false;
+        } catch (IllegalStateException e) {
+            return false;
+        }
     }
 
     public static final ForgeConfigSpec SPEC = B.build();

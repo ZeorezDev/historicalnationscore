@@ -49,7 +49,8 @@ public final class NationCommands {
                 .then(literal("cities").requires(s -> s.hasPermission(4))
                         .executes(run(c -> dev.zeorez.historicalnations.gui.CityNetwork.open(c.player)
                                 ? null : msg("panel_help"))))
-                .then(buildPartyLogoAdminBranch())));
+                .then(buildPartyLogoAdminBranch())
+                .then(buildIdeologyAdminBranch())));
         var mapCmd = literal("map").executes(run(c -> {
             if (!TerritoryConfig.MAP_ENABLED.get()) return msg("map_disabled");
             return MapNetwork.requestClientOpen(c.player, FocusKind.PLAYER, null, 0, 0) ? null : msg("map_client_required");
@@ -73,6 +74,7 @@ public final class NationCommands {
 
         var town = literal("town");
         GeographyCommands.register(dispatcher,town);
+        JusticeCommands.register(dispatcher, town);
         town.then(literal("invite").then(argument("player", GameProfileArgument.gameProfile()).executes(run(c -> {
             GameProfile target = c.target();
             Town home = c.data.invitePlayer(c.id(), target.getId());
@@ -110,7 +112,9 @@ public final class NationCommands {
         })));
         town.then(literal("claims").executes(run(c -> {
             Town home = c.data.home(c.id());
-            return msg("land_count", home.name(), c.land().count(home.id()));
+            int level = c.data.townLevel(home.id());
+            return msg("land_count", home.name(), c.land().count(home.id()),
+                    c.data.townClaimLimit(home.id()), Component.translatable("hn.panel.level_" + level));
         })));
         town.then(literal("claiminfo").executes(run(c -> {
             var pos = TownTerritories.location(c.player);
@@ -175,7 +179,35 @@ public final class NationCommands {
         dispatcher.register(town);
 
         var nation = literal("nation");
-        nation.then(named("create", (c, name) -> msg("nation_created", c.createNation(name).name())));
+        nation.then(named("create", (c, name) -> {
+            Nation created = c.createNation(name);
+            c.player.sendSystemMessage(Component.translatable("hn.ideology.msg.founding_hint", created.name()));
+            return msg("nation_created", created.name());
+        }));
+        nation.then(literal("createwith")
+                .then(argument("ideology", StringArgumentType.word())
+                .then(argument("government", StringArgumentType.word())
+                .then(argument("name", StringArgumentType.greedyString()).executes(run(c -> {
+                    String ideoArg = StringArgumentType.getString(c.command, "ideology").toUpperCase(java.util.Locale.ROOT);
+                    String govArg = StringArgumentType.getString(c.command, "government").toUpperCase(java.util.Locale.ROOT);
+                    String name = StringArgumentType.getString(c.command, "name");
+                    dev.zeorez.historicalnations.core.Politics.Government gov;
+                    try {
+                        gov = dev.zeorez.historicalnations.core.Politics.Government.valueOf(govArg);
+                    } catch (IllegalArgumentException ex) {
+                        throw new RuleViolation("invalid_government");
+                    }
+                    if (!dev.zeorez.historicalnations.ideology.IdeologyRegistry.isEnabledForServer(c.data, ideoArg)) {
+                        throw new RuleViolation("invalid_ideology");
+                    }
+                    if (!dev.zeorez.historicalnations.ideology.ElectionPolicyResolver.isGovernmentCompatible(c.data, ideoArg, gov)) {
+                        throw new RuleViolation("incompatible_government");
+                    }
+                    Nation created = c.createNation(name);
+                    dev.zeorez.historicalnations.ideology.PoliticalReformService.initialConfigure(
+                            c.server(), c.data, created, c.id(), ideoArg, gov, null);
+                    return msg("nation_created", created.name());
+                }))))));
         nation.then(named("invite", (c, name) -> {
             Town target = c.data.namedTown(name);
             Nation country = c.data.inviteTown(c.id(), target);
@@ -390,6 +422,12 @@ public final class NationCommands {
             if (PanelNetwork.open(player, View.NATION, nation.id())) return null;
             Town capital = data.getTownById(nation.capitalTown()).orElseThrow();
             Component info = msg("nation_info", nation.name(), capital.name(), playerName(data.leader(nation)), data.getNationTowns(nation.id()).size());
+            // rows added by companion mods (e.g. the navy from Historical Nations Arsenal)
+            for (var extra : dev.zeorez.historicalnations.api.NationInfoRegistry.collect(server(), nation)) {
+                String v = extra.value();
+                info = info.copy().append(Component.literal("\n").append(Component.translatable("hn.panel." + extra.key())).append(": ")
+                        .append(v.startsWith("@@") ? Component.literal(v.substring(1)) : v.startsWith("@") ? Component.translatable("hn.panel." + v.substring(1)) : Component.literal(v)));
+            }
             if (!data.isPlayerCitizenOfNation(player.getUUID(), nation.id())) return info;
             // Chat fallback for clients without the panel: clickable Military Command entry.
             return info.copy().append(Component.literal(" ")).append(Component.translatable("hn.military.button_chat").withStyle(s -> s
@@ -558,5 +596,130 @@ public final class NationCommands {
     private static java.util.Map.Entry<UUID, net.minecraft.nbt.CompoundTag> resolveSinglePartyAdmin(WorldRegistry w, String query) {
         var list = w.politics.findPartiesMatching(query);
         return list.size() == 1 ? list.get(0) : null;
+    }
+
+    private static LiteralArgumentBuilder<CommandSourceStack> buildIdeologyAdminBranch() {
+        var root = literal("ideology").requires(s -> s.hasPermission(3));
+
+        root.executes(ctx -> {
+            ServerPlayer sp = ctx.getSource().getPlayerOrException();
+            return dev.zeorez.historicalnations.ideology.IdeologyNetwork.openOnClient(
+                    sp, dev.zeorez.historicalnations.ideology.IdeologyNetwork.ScreenMode.ADMIN, null) ? 1 : 0;
+        });
+
+        root.then(literal("reload").executes(ctx -> {
+            MinecraftServer server = ctx.getSource().getServer();
+            var rep = dev.zeorez.historicalnations.ideology.IdeologyRegistry.reload(server);
+            UUID actorId = ctx.getSource().getEntity() instanceof ServerPlayer sp ? sp.getUUID() : null;
+            WorldRegistry.get(server).politics.recordAdminPoliticalAudit(actorId, "CLI_RELOAD_JSON",
+                    "loaded=" + rep.loadedCount() + " custom=" + rep.customCount() + " errors=" + rep.errors().size());
+            ctx.getSource().sendSuccess(() -> Component.translatable(
+                    "hn.ideology.admin.reloaded", rep.loadedCount(), rep.errors().size()), true);
+            for (String err : rep.errors()) {
+                ctx.getSource().sendFailure(Component.literal(err));
+            }
+            return 1;
+        }));
+
+        root.then(literal("export").executes(ctx -> {
+            try {
+                int written = dev.zeorez.historicalnations.ideology.IdeologyRegistry.exportDefaultTemplates(ctx.getSource().getServer());
+                ctx.getSource().sendSuccess(() -> Component.translatable("hn.ideology.admin.exported", written), true);
+                return 1;
+            } catch (Exception ex) {
+                ctx.getSource().sendFailure(Component.literal("Export failed: " + ex.getMessage()));
+                return 0;
+            }
+        }));
+
+        root.then(literal("enable").then(argument("ideology", StringArgumentType.word()).executes(ctx -> {
+            String id = StringArgumentType.getString(ctx, "ideology").toUpperCase(java.util.Locale.ROOT);
+            UUID actorId = ctx.getSource().getEntity() instanceof ServerPlayer sp ? sp.getUUID() : null;
+            WorldRegistry.get(ctx.getSource().getServer()).politics.setAdminIdeologyEnabled(id, true, actorId, "CLI");
+            ctx.getSource().sendSuccess(() -> Component.translatable("hn.ideology.admin.updated", id), true);
+            return 1;
+        })));
+
+        root.then(literal("disable").then(argument("ideology", StringArgumentType.word()).executes(ctx -> {
+            String id = StringArgumentType.getString(ctx, "ideology").toUpperCase(java.util.Locale.ROOT);
+            UUID actorId = ctx.getSource().getEntity() instanceof ServerPlayer sp ? sp.getUUID() : null;
+            WorldRegistry.get(ctx.getSource().getServer()).politics.setAdminIdeologyEnabled(id, false, actorId, "CLI");
+            ctx.getSource().sendSuccess(() -> Component.translatable("hn.ideology.admin.updated", id), true);
+            return 1;
+        })));
+
+        root.then(literal("neutralicons").then(argument("mode", StringArgumentType.word()).executes(ctx -> {
+            String mode = StringArgumentType.getString(ctx, "mode").toUpperCase(java.util.Locale.ROOT);
+            Boolean val = "DEFAULT".equals(mode) ? null : Boolean.parseBoolean(mode);
+            UUID actorId = ctx.getSource().getEntity() instanceof ServerPlayer sp ? sp.getUUID() : null;
+            WorldRegistry.get(ctx.getSource().getServer()).politics.setAdminNeutralIconsOverride(val, actorId, "CLI");
+            ctx.getSource().sendSuccess(() -> Component.translatable("hn.ideology.admin.updated", "neutralIcons=" + mode), true);
+            return 1;
+        })));
+
+        root.then(literal("modifier")
+                .then(argument("ideology", StringArgumentType.word())
+                .then(argument("modifierKey", StringArgumentType.word())
+                .then(argument("value", StringArgumentType.word()).executes(ctx -> {
+                    String ideo = StringArgumentType.getString(ctx, "ideology").toUpperCase(java.util.Locale.ROOT);
+                    var mt = dev.zeorez.historicalnations.ideology.ModifierType.parse(StringArgumentType.getString(ctx, "modifierKey"));
+                    if (mt == null) {
+                        ctx.getSource().sendFailure(Component.literal("Unknown modifier key."));
+                        return 0;
+                    }
+                    String rawVal = StringArgumentType.getString(ctx, "value");
+                    Double parsed = "RESET".equalsIgnoreCase(rawVal) ? null : Double.parseDouble(rawVal);
+                    UUID actorId = ctx.getSource().getEntity() instanceof ServerPlayer sp ? sp.getUUID() : null;
+                    WorldRegistry.get(ctx.getSource().getServer()).politics.setAdminModifierOverride(ideo, mt, parsed, actorId, "CLI");
+                    ctx.getSource().sendSuccess(() -> Component.translatable("hn.ideology.admin.updated", ideo + "." + mt.jsonKey), true);
+                    return 1;
+                })))));
+
+        root.then(literal("election")
+                .then(argument("ideology", StringArgumentType.word())
+                .then(argument("government", StringArgumentType.word())
+                .then(argument("mode", StringArgumentType.word()).executes(ctx -> {
+                    String ideo = StringArgumentType.getString(ctx, "ideology").toUpperCase(java.util.Locale.ROOT);
+                    var gov = dev.zeorez.historicalnations.core.Politics.Government.valueOf(
+                            StringArgumentType.getString(ctx, "government").toUpperCase(java.util.Locale.ROOT));
+                    String raw = StringArgumentType.getString(ctx, "mode").toUpperCase(java.util.Locale.ROOT);
+                    var mode = "DEFAULT".equals(raw) ? null : dev.zeorez.historicalnations.ideology.IdeologyModels.ElectionPolicyMode.valueOf(raw);
+                    UUID actorId = ctx.getSource().getEntity() instanceof ServerPlayer sp ? sp.getUUID() : null;
+                    WorldRegistry.get(ctx.getSource().getServer()).politics.setAdminElectionPolicyOverride(ideo, gov, mode, actorId, "CLI");
+                    ctx.getSource().sendSuccess(() -> Component.translatable("hn.ideology.admin.updated", ideo + "/" + gov.name()), true);
+                    return 1;
+                })))));
+
+        root.then(literal("compat")
+                .then(argument("ideology", StringArgumentType.word())
+                .then(argument("government", StringArgumentType.word())
+                .then(argument("allow", StringArgumentType.word()).executes(ctx -> {
+                    String ideo = StringArgumentType.getString(ctx, "ideology").toUpperCase(java.util.Locale.ROOT);
+                    var gov = dev.zeorez.historicalnations.core.Politics.Government.valueOf(
+                            StringArgumentType.getString(ctx, "government").toUpperCase(java.util.Locale.ROOT));
+                    String raw = StringArgumentType.getString(ctx, "allow").toUpperCase(java.util.Locale.ROOT);
+                    Boolean allow = "DEFAULT".equals(raw) ? null : Boolean.parseBoolean(raw);
+                    UUID actorId = ctx.getSource().getEntity() instanceof ServerPlayer sp ? sp.getUUID() : null;
+                    WorldRegistry.get(ctx.getSource().getServer()).politics.setAdminGovCompatibilityOverride(ideo, gov, allow, actorId, "CLI");
+                    ctx.getSource().sendSuccess(() -> Component.translatable("hn.ideology.admin.updated", ideo + "/" + gov.name()), true);
+                    return 1;
+                })))));
+
+        root.then(literal("audit").executes(ctx -> {
+            var log = WorldRegistry.get(ctx.getSource().getServer()).politics.adminPoliticalAuditLog();
+            if (log.isEmpty()) {
+                ctx.getSource().sendSuccess(() -> Component.literal("No ideology admin audit entries recorded."), false);
+            } else {
+                int start = Math.max(0, log.size() - 12);
+                for (int i = start; i < log.size(); i++) {
+                    var row = log.get(i);
+                    String line = "[" + row.getString("Action") + "] " + row.getString("Detail");
+                    ctx.getSource().sendSuccess(() -> Component.literal(line), false);
+                }
+            }
+            return 1;
+        }));
+
+        return root;
     }
 }

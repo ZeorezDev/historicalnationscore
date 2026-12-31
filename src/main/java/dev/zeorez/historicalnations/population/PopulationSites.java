@@ -73,6 +73,12 @@ final class PopulationSites {
                 || level.getBlockState(pos).getValue(BedBlock.OCCUPIED))) return false;
         if(use!=Use.BED && !WorldRegistry.get(level.getServer()).getTownById(land.town()).orElseThrow().mayor().equals(actor)) return false;
         if(use==Use.MEETING && !land.type().equals("PUBLIC")) return false;
+        if(use==Use.FOOD) {
+            long currentDepots = data.sites.values().stream()
+                    .filter(existing -> existing.town().equals(land.town()) && existing.use()==Use.FOOD).count();
+            int maxDepots = PopulationService.maxFoodDepotsForTown(WorldRegistry.get(level.getServer()), land.town());
+            if(currentDepots >= maxDepots) return false;
+        }
         if(use==Use.ARRIVAL || use==Use.MEETING)
             data.sites.entrySet().removeIf(e->e.getValue().town().equals(land.town()) && e.getValue().use()==use);
         data.sites.put(site,d); WorldRegistry.get(level.getServer()).demographicsChanged();

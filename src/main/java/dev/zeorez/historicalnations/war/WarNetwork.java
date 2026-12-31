@@ -221,7 +221,7 @@ public final class WarNetwork {
                 .encoder(PeaceActionPacket::write).decoder(PeaceActionPacket::read)
                 .consumerMainThread((pkt, ctx) -> {
                     ServerPlayer sp = ctx.get().getSender();
-                    if (sp != null && sp.server != null) {
+                    if (sp != null && sp.server != null && !dev.zeorez.historicalnations.property.Justice.refuse(sp)) {
                         handlePeaceAction(sp, pkt);
                     }
                 }).add();

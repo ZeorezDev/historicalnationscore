@@ -206,7 +206,15 @@ public final class WarService {
             throw new RuleViolation("unknown_nation");
         }
 
-        int prepHours = Math.max(0, TerritoryConfig.WAR_PREPARATION_HOURS.get());
+        int basePrepHours = Math.max(0, TerritoryConfig.WAR_PREPARATION_HOURS.get());
+        int prepHours = basePrepHours;
+        if (basePrepHours > 0) {
+            double dipFlex = dev.zeorez.historicalnations.ideology.NationalModifierEngine.get(data, attacker.id())
+                    .value(dev.zeorez.historicalnations.ideology.ModifierType.DIPLOMATIC_FLEXIBILITY);
+            if (Math.abs(dipFlex) >= 1e-6) {
+                prepHours = Math.max(1, (int) Math.round(basePrepHours * Math.max(0.75, Math.min(1.35, 1.0 - dipFlex * 0.5))));
+            }
+        }
         long prepEndMs = nowMs + prepHours * 3_600_000L;
         WarState initialState = prepHours == 0 ? WarState.ACTIVE : WarState.PREPARING;
 

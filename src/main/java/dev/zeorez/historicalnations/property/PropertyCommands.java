@@ -65,6 +65,7 @@ public final class PropertyCommands {
         String word(String key) { return StringArgumentType.getString(cmd, key); }
         Component changed() {
             dev.zeorez.historicalnations.industry.IndustryBridge.onChunkPropertyChanged(player.serverLevel(), data, loc);
+            dev.zeorez.historicalnations.agriculture.AgricultureBridge.onChunkPropertyChanged(player.serverLevel(), data, loc);
             data.setDirty();
             return msg("updated");
         }
@@ -157,6 +158,7 @@ public final class PropertyCommands {
                     p.price = null;
                 }
                 p.kind = kind;
+                if (kind == Parcel.Kind.JAIL) Justice.markCell(c.player, c.data);
                 dev.zeorez.historicalnations.shop.ShopService.revalidateChunkShops(c.player.serverLevel(), c.data, c.loc);
                 return c.changed();
             };

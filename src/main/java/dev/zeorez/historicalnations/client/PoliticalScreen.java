@@ -40,8 +40,36 @@ public final class PoliticalScreen extends Screen {
     private Button submit;
     private PoliticalScreen(Screen returnScreen) { super(tr("home")); this.returnScreen=returnScreen; }
     private static Component tr(String key) { return Component.translatable("hn.panel."+key); }
-    private static Component label(String value) { return value.startsWith("@@") ? Component.literal(value.substring(1)) : value.startsWith("@") ? tr(value.substring(1)) : Component.literal(value); }
+    private static Component label(String value) {
+        if (value.startsWith("@@")) return Component.literal(value.substring(1));
+        if (value.startsWith("@tr:")) {
+            String[] parts = value.substring(4).split("\\|");
+            var out = Component.empty();
+            for (int i = 0; i < parts.length; i++) {
+                if (i > 0) out.append(Component.literal(" · "));
+                String p = parts[i];
+                if (p.startsWith("=")) out.append(Component.literal(p.substring(1)));
+                else if (p.contains("=")) {
+                    int eq = p.indexOf('=');
+                    out.append(Component.translatable(p.substring(0, eq), p.substring(eq + 1)));
+                } else {
+                    out.append(Component.translatable(p));
+                }
+            }
+            return out;
+        }
+        return value.startsWith("@") ? tr(value.substring(1)) : Component.literal(value);
+    }
+    Screen returnScreen() { return returnScreen; }
+    private static void openIdeologyScreen(dev.zeorez.historicalnations.ideology.IdeologyNetwork.ScreenMode mode, UUID nationId) {
+        dev.zeorez.historicalnations.ideology.IdeologyNetwork.sendToServer(
+                dev.zeorez.historicalnations.ideology.IdeologyNetwork.Request.open(mode, nationId));
+    }
     public static void openDossier(View view, UUID targetId, Screen returnTo) {
+        if (view == View.GOVERNMENT) {
+            openIdeologyScreen(dev.zeorez.historicalnations.ideology.IdeologyNetwork.ScreenMode.OVERVIEW, targetId);
+            return;
+        }
         pendingReturnScreen = returnTo;
         PanelNetwork.CHANNEL.sendToServer(PanelQuery.open(view, targetId));
     }
@@ -76,6 +104,11 @@ public final class PoliticalScreen extends Screen {
         expected=q.serial(); debounce=0; PanelNetwork.CHANNEL.sendToServer(q);
     }
     private void navigate(View view,UUID target) {
+        if (view == View.GOVERNMENT) {
+            UUID natId = target != null ? target : (national() && data.hasUUID("subject") ? data.getUUID("subject") : null);
+            openIdeologyScreen(dev.zeorez.historicalnations.ideology.IdeologyNetwork.ScreenMode.OVERVIEW, natId);
+            return;
+        }
         history.push(query); focusSearch=false;
         send(request(view,target,Sort.NAME,false,"",0));
     }
@@ -154,6 +187,7 @@ public final class PoliticalScreen extends Screen {
         tab(left+panelWidth-46,top+5,39,tr("back"),false,this::previous);
         UUID subjectId=data.hasUUID("subject")?data.getUUID("subject"):null;
         if(query.view()==View.HOME) {
+            tab(left+panelWidth-193,top+5,66,Component.translatable("hn.rtp.menu"),false,ContinentScreen::request);
             tab(left+panelWidth-124,top+5,75,Component.translatable("hn.map.open_btn"),false,
                     ()->PoliticalMapScreen.openWithFocus(FocusKind.PLAYER,null,0,0,this));
             homeCards(x,w); return;
@@ -165,9 +199,21 @@ public final class PoliticalScreen extends Screen {
             boolean isNat=national();
             tab(left+panelWidth-132,top+5,83,Component.translatable("hn.map.view_on_map"),false,
                     ()->PoliticalMapScreen.openWithFocus(isNat?FocusKind.NATION:FocusKind.TOWN,subjectId,0,0,this));
-            if(isNat && data.getBoolean("ownNation"))
+            if(isNat && data.getBoolean("ownNation")) {
                 tab(left+panelWidth-222,top+5,88,Component.translatable("hn.military.button"),false,
                         ()->MilitaryScreen.open(dev.zeorez.historicalnations.military.MilitaryNetwork.Tab.OVERVIEW));
+                tab(left+panelWidth-304,top+5,80,Component.translatable("hn.politics.tab.ideology"),false,
+                        ()->openIdeologyScreen(dev.zeorez.historicalnations.ideology.IdeologyNetwork.ScreenMode.IDEOLOGY_SELECTOR, subjectId));
+            } else if(isNat) {
+                tab(left+panelWidth-224,top+5,89,Component.translatable("hn.politics.btn.dashboard"),false,
+                        ()->openIdeologyScreen(dev.zeorez.historicalnations.ideology.IdeologyNetwork.ScreenMode.OVERVIEW, subjectId));
+            }
+        }
+        if(query.view()==View.GOVERNMENT) {
+            tab(left+panelWidth-140,top+5,91,Component.translatable("hn.politics.btn.dashboard"),false,
+                    ()->openIdeologyScreen(dev.zeorez.historicalnations.ideology.IdeologyNetwork.ScreenMode.OVERVIEW, subjectId));
+            tab(left+panelWidth-224,top+5,81,Component.translatable("hn.politics.tab.ideology"),false,
+                    ()->openIdeologyScreen(dev.zeorez.historicalnations.ideology.IdeologyNetwork.ScreenMode.IDEOLOGY_SELECTOR, subjectId));
         }
         for(int i=0;i<NAV.length;i++) {
             View v=NAV[i]; int a=x+w*i/NAV.length,b=x+w*(i+1)/NAV.length;
@@ -205,6 +251,10 @@ public final class PoliticalScreen extends Screen {
             y+=20;
         } else if(query.view()==View.MEMBER && data.hasUUID("parent")) {
             tab(x,y,w,tr("residents"),false,()->navigate(View.RESIDENTS,data.getUUID("parent"))); y+=20;
+        }
+        if(data.getBoolean("editFlag")) {
+            tab(x,y,w,Component.translatable("hn.flag.edit"),false,()->minecraft.setScreen(new FlagScreen(this,id,national(),data)));
+            y+=19;
         }
         if(directory() || query.view()==View.TOWN_MARKET || query.view()==View.TOWN_POPULATION || query.view()==View.NATION_POPULATION || query.view()==View.TOWN_WORKFORCE || query.view()==View.NATION_WORKFORCE) {
             Component searchHint = query.view()==View.TOWN_MARKET ? tr("search_product") : tr("search");
@@ -314,8 +364,11 @@ public final class PoliticalScreen extends Screen {
             case MEMBER,PLAYER,RESIDENTS -> 4; default -> 0;
         };
         g.renderOutline(left+7,top+5,17,16,BORDER);
-        g.blit(SEALS,left+11,top+8,(float)(seal*10),0,10,10,50,10);
-        g.drawString(font,trim(label(data.getString("title")).getString(),panelWidth-168),left+30,top+9,GOLD,false);
+        boolean flagDrawn=data.hasUUID("flagNation")
+                ? FlagRenderer.draw(g,true,data.getUUID("flagNation"),left+8,top+6,15,14)
+                : data.hasUUID("subject") && FlagRenderer.draw(g,national(),data.getUUID("subject"),left+8,top+6,15,14);
+        if (!flagDrawn) g.blit(SEALS,left+11,top+8,(float)(seal*10),0,10,10,50,10);
+        g.drawString(font,trim(label(data.getString("title")).getString(),panelWidth-(query.view()==View.HOME?228:168)),left+30,top+9,GOLD,false);
         g.fill(left+5,bottom-24,left+panelWidth-5,bottom-23,0xff4a5350);
         if(editing==null && data.contains("total")) {
             int start=left+(rows().size()>visible?70:10);
@@ -363,9 +416,12 @@ public final class PoliticalScreen extends Screen {
                 int at=x+w*used/100,end;
                 if(cells.size()==1) end=x+w; else { used+=widths[j]; end=x+w*used/100; }
                 int start=at+4;
+                if (j==0 && directory() && r.hasUUID("id") &&
+                        FlagRenderer.draw(g,query.view()==View.NATIONS,r.getUUID("id"),start,y+2,19,13)) start+=23;
                 if(j==0 && r.hasUUID("head")) {
-                    var id=r.getUUID("head"); var info=minecraft.getConnection().getPlayerInfo(id);
-                    PlayerFaceRenderer.draw(g,info==null?DefaultPlayerSkin.getDefaultSkin(id):info.getSkinLocation(),start,y+2,13);
+                    var id=r.getUUID("head");
+                    String rowName = cells.size() > 0 ? cells.getString(0) : "";
+                    PlayerSkinResolver.drawFace(g, minecraft, id, rowName.startsWith("@") ? "" : rowName, start, y + 2, 13);
                     start+=17;
                 } else if (j==0 && (r.contains("partyLogoHash") || r.contains("openPartyProfile") || r.contains("openPartyCustomize"))) {
                     PartyLogoRenderer.drawPartyLogoOrFallback(
@@ -415,6 +471,14 @@ public final class PoliticalScreen extends Screen {
         }
         if(query.view()==View.TOWN_MARKET && r.contains("shopX")) {
             PoliticalMapScreen.openWithFocus(FocusKind.COORDS, null, r.getInt("shopX"), r.getInt("shopZ"), this);
+            return true;
+        }
+        if(r.hasUUID("openIdeologySelector")) {
+            openIdeologyScreen(dev.zeorez.historicalnations.ideology.IdeologyNetwork.ScreenMode.IDEOLOGY_SELECTOR, r.getUUID("openIdeologySelector"));
+            return true;
+        }
+        if(r.hasUUID("openPoliticsOverview")) {
+            openIdeologyScreen(dev.zeorez.historicalnations.ideology.IdeologyNetwork.ScreenMode.OVERVIEW, r.getUUID("openPoliticsOverview"));
             return true;
         }
         if(r.contains("openPartyCustomize")) {

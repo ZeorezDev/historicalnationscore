@@ -593,13 +593,7 @@ public final class PartyCustomizationScreen extends Screen {
 
             PartyBrandingNetwork.CHANNEL.sendToServer(
                     new PartyBrandingNetwork.LogoUploadBeginPacket(sid, nationId, partyId, payload.length, totalChunks, sha));
-            for (int i = 0; i < totalChunks; i++) {
-                int st = i * chunkMax;
-                int len = Math.min(chunkMax, payload.length - st);
-                byte[] slice = Arrays.copyOfRange(payload, st, st + len);
-                PartyBrandingNetwork.CHANNEL.sendToServer(
-                        new PartyBrandingNetwork.LogoUploadChunkPacket(sid, i, slice));
-            }
+            PartyBrandingNetwork.sendUploadChunks(sid,payload,chunkMax);
         } else {
             sendIdentitySavePacket(markLogoRemoved);
         }
@@ -981,7 +975,9 @@ public final class PartyCustomizationScreen extends Screen {
                 gg.drawCenteredString(this.font, this.font.plainSubstrByWidth(pvAbbr, colW - 6),
                         cx + colW / 2, y + 8 + lsz, 0xFF2B2721);
                 if (this.minecraft != null && this.minecraft.player != null && y + 18 + lsz + 12 < y + h) {
-                    PlayerFaceRenderer.draw(gg, this.minecraft.player.getSkinTextureLocation(),
+                    PlayerSkinResolver.drawFace(gg, this.minecraft,
+                            this.minecraft.player.getUUID(),
+                            this.minecraft.player.getGameProfile().getName(),
                             cx + (colW - 10) / 2, y + 17 + lsz, 10);
                 }
                 int ringSz = Math.min(12, Math.max(8, h / 5));

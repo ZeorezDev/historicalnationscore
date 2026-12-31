@@ -63,6 +63,42 @@ public final class PopulationData extends SavedData {
         }
     }
     final Map<UUID,Citizen> citizens = new LinkedHashMap<>();
+
+    public record WorkerSnapshot(UUID id, UUID town, String name, String profession, String state, boolean livingWorker) {}
+
+    public WorkerSnapshot workerSnapshot(UUID citizenId) {
+        if (citizenId == null) return null;
+        Citizen c = citizens.get(citizenId);
+        if (c == null) return null;
+        String prof = c.job != null ? c.job.profession() : "worker";
+        boolean livingWorker = c.role == Role.WORKER && c.state != State.DECEASED;
+        return new WorkerSnapshot(c.id, c.town, c.name == null ? "" : c.name, prof, c.state.name(), livingWorker);
+    }
+
+    public List<WorkerSnapshot> livingTownWorkers(UUID townId) {
+        if (townId == null) return List.of();
+        List<WorkerSnapshot> out = new ArrayList<>();
+        for (Citizen c : citizens.values()) {
+            if (!townId.equals(c.town) || c.role != Role.WORKER || c.state == State.DECEASED) continue;
+            String prof = c.job != null ? c.job.profession() : "worker";
+            out.add(new WorkerSnapshot(c.id, c.town, c.name == null ? "" : c.name, prof, c.state.name(), true));
+        }
+        return out;
+    }
+
+    /** Test-only helper for creating a citizen worker record cleanly inside disposable integration fixtures. */
+    public UUID registerSyntheticWorkerForTest(UUID townId, String name, Site site) {
+        UUID cid = UUID.randomUUID();
+        Citizen c = new Citizen(cid, townId);
+        c.entity = UUID.randomUUID();
+        c.name = name;
+        c.role = Role.WORKER;
+        c.state = State.LOADED;
+        c.last = site;
+        c.arrived = System.currentTimeMillis();
+        add(c);
+        return cid;
+    }
     final Map<UUID,List<Citizen>> byTown = new HashMap<>();
     final Map<UUID,Integer> livingByTown = new HashMap<>();
     int livingTotal;
@@ -80,6 +116,7 @@ public final class PopulationData extends SavedData {
     final Map<UUID,Long> nextArrival = new HashMap<>();
     final Map<UUID,Double> foodDebt = new HashMap<>();
     final Set<UUID> shortages = new HashSet<>();
+    public boolean hasShortage(UUID town) { return town != null && shortages.contains(town); }
     long onlineMillis;
     transient long lastNanos;
     public static PopulationData get(MinecraftServer server) {

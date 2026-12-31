@@ -6,7 +6,7 @@ import java.util.Locale;
 
 /**
  * Server- and client-safe unrestricted RGB/HEX party color parsing, normalization (#RRGGBB),
- * HSV <-> RGB conversions, WCAG luminance contrast helpers, and visual metadata for all 9
+ * HSV <-> RGB conversions, WCAG luminance contrast helpers, and visual metadata for all 10
  * existing {@link Politics.Ideology} categories.
  *
  * Party colors support all 16,777,216 RGB values (#000000 - #FFFFFF) independently of
@@ -221,6 +221,8 @@ public final class PartyColorUtil {
                     "hn.party.ideology.monarchism.title", "hn.party.ideology.monarchism.desc");
             case NATIONALISM -> new IdeologyVisual(id, 7, "#4D6B53", 0x4D6B53,
                     "hn.party.ideology.nationalism.title", "hn.party.ideology.nationalism.desc");
+            case AGRARIANISM -> new IdeologyVisual(id, 9, "#5D7A32", 0x5D7A32,
+                    "hn.party.ideology.agrarianism.title", "hn.party.ideology.agrarianism.desc");
             case NON_ALIGNED -> new IdeologyVisual(id, 8, "#7D848A", 0x7D848A,
                     "hn.party.ideology.non_aligned.title", "hn.party.ideology.non_aligned.desc");
         };

@@ -101,6 +101,7 @@ public final class MilitaryNetwork {
         Component feedback = Component.empty();
         boolean success = true;
         if (r.op() != Op.NONE) {
+            if (dev.zeorez.historicalnations.property.Justice.refuse(player)) return;
             var b = BUDGET.get(player);
             if (r.serial() <= b[2]) return;      // stale or replayed action
             b[2] = r.serial();
@@ -178,7 +179,7 @@ public final class MilitaryNetwork {
         var server = player.server;
         var world = WorldRegistry.get(server);
         var classes = new ListTag();
-        for (var c : MilitaryService.classes(player.serverLevel())) {
+        for (var c : MilitaryService.classes(player.serverLevel(), nation.id())) {
             var t = new CompoundTag(); t.putString("key", c.key()); t.putString("name", c.descriptionId()); t.putInt("cost", c.cost()); t.putString("currency", c.currencyId());
             classes.add(t);
         }

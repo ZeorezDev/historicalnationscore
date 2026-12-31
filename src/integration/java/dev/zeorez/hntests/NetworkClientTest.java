@@ -25,7 +25,7 @@ public final class NetworkClientTest {
 
     @SubscribeEvent
     public static void tick(TickEvent.ClientTickEvent event) {
-        if (ACTOR.isEmpty() || Boolean.getBoolean("hn.test.cityWidgets") || event.phase != TickEvent.Phase.END) return;
+        if (Boolean.getBoolean("hn.test.flagLocal") || ACTOR.isEmpty() || Boolean.getBoolean("hn.test.cityWidgets") || event.phase != TickEvent.Phase.END) return;
         var minecraft = Minecraft.getInstance();
         boolean ready = minecraft.getOverlay() == null && (minecraft.screen instanceof TitleScreen
                 || minecraft.screen instanceof DisconnectedScreen);
@@ -39,7 +39,7 @@ public final class NetworkClientTest {
         }
         var connection = minecraft.getConnection();
         if (connection == null || minecraft.player == null) return;
-        if (Boolean.getBoolean("hn.test.panel") || Boolean.getBoolean("hn.test.map") || Boolean.getBoolean("hn.test.shop") || Boolean.getBoolean("hn.test.industry") || Boolean.getBoolean("hn.test.parliament") || Boolean.getBoolean("hn.test.chronicle") || Boolean.getBoolean("hn.test.partyVisual")) return;
+        if (System.getProperty("hn.test.flags")!=null || Boolean.getBoolean("hn.test.bulk") || Boolean.getBoolean("hn.test.panel") || Boolean.getBoolean("hn.test.map") || Boolean.getBoolean("hn.test.shop") || Boolean.getBoolean("hn.test.industry") || Boolean.getBoolean("hn.test.parliament") || Boolean.getBoolean("hn.test.chronicle") || Boolean.getBoolean("hn.test.partyVisual")) return;
         if (ACTOR.equals("HnNetA") && !created && connection.getPlayerInfo("HnNetB") != null) {
             created = true;
             pending = "town create Bursa";

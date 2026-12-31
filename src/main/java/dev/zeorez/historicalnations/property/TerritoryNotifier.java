@@ -399,11 +399,20 @@ public final class TerritoryNotifier {
 
         // 1. Border Title & Subtitle (ONLY on Town UUID change!)
         boolean townChanged = !Objects.equals(from.townId, to.townId);
+        if (townChanged && to.townId == null) {
+            dev.zeorez.historicalnations.party.FlagPackets.send(player,
+                    new dev.zeorez.historicalnations.party.FlagPackets.Entry(null,null,0,0,0));
+        }
         if (townChanged && prefs.borderTitles()) {
             boolean titlesEnabled = !strict && TerritoryConfig.NOTIFY_SHOW_BORDER_TITLES.get();
             boolean wildTitlesEnabled = !strict && TerritoryConfig.NOTIFY_SHOW_WILDERNESS_TITLES.get();
             if (to.townId != null && titlesEnabled) {
                 dispatchTownTitle(player, data, to, strict);
+                dev.zeorez.historicalnations.party.FlagPackets.send(player,
+                        new dev.zeorez.historicalnations.party.FlagPackets.Entry(to.townId, to.nationId,
+                                TerritoryConfig.NOTIFY_TITLE_FADE_IN_TICKS.get(),
+                                TerritoryConfig.NOTIFY_TITLE_DURATION_TICKS.get(),
+                                TerritoryConfig.NOTIFY_TITLE_FADE_OUT_TICKS.get()));
             } else if (to.townId == null && from.townId != null && wildTitlesEnabled) {
                 dispatchWildernessTitle(player, from, strict);
             }

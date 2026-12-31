@@ -127,7 +127,7 @@ public final class ParliamentNetwork {
                 .decoder(ActionPacket::decode)
                 .consumerMainThread((pkt, ctx) -> {
                     ServerPlayer sp = ctx.get().getSender();
-                    if (sp == null || !allowRate(sp)) return;
+                    if (sp == null || !allowRate(sp) || dev.zeorez.historicalnations.property.Justice.refuse(sp)) return;
                     handleAction(sp, pkt);
                 }).add();
 

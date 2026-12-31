@@ -39,6 +39,7 @@ final class CityEvaluationTest {
         rejected(()->data.evaluate(admin,id,0,new CityEvaluation.Draft(31,0,0,0,0,1,2,"","","")),"city_invalid");
         rejected(()->data.evaluate(admin,id,0,new CityEvaluation.Draft(30,20,20,20,10,1,4,"  ","","")),"city_reason");
         data.evaluate(admin,id,0,first);
+        check(data.townLevel(id)==2 && data.townClaimLimit(id)==dev.zeorez.historicalnations.TerritoryConfig.CLAIM_LIMIT_LEVEL_2.get(),"level 2 claim limit");
         var after=mgr.ensureSnapshot();
         var delta=PoliticalMapServer.computeDelta(before,after);
         check(delta.upsertedTowns().size()==1 && delta.changedClaims().isEmpty() && before.claims()==after.claims(),"town-only delta");

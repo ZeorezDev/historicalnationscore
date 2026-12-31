@@ -69,7 +69,8 @@ public final class ShopProtection {
             InteractionHand hand,
             BlockHitResult hit
     ) {
-        if (player == null || level == null || hit == null || player.isSpectator()) return null;
+        if (player == null || level == null || hit == null || player.isSpectator()
+                || dev.zeorez.historicalnations.property.Justice.isPrisoner(player)) return null;
         WorldRegistry data = WorldRegistry.get(level.getServer());
         ResourceLocation dim = level.dimension().location();
         BlockPos pos = hit.getBlockPos();
@@ -149,7 +150,7 @@ public final class ShopProtection {
     public static void onLeftClickBlock(PlayerInteractEvent.LeftClickBlock e) {
         if (!(e.getLevel() instanceof ServerLevel level)) return;
         if (!(e.getEntity() instanceof ServerPlayer player)) return;
-        if (e.getHand() != InteractionHand.MAIN_HAND) return;
+        if (e.getHand() != InteractionHand.MAIN_HAND || dev.zeorez.historicalnations.property.Justice.isPrisoner(player)) return;
 
         WorldRegistry data = WorldRegistry.get(level.getServer());
         ResourceLocation dim = level.dimension().location();

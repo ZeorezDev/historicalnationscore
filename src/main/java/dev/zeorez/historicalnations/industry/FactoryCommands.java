@@ -65,9 +65,11 @@ public final class FactoryCommands {
         var data = WorldRegistry.get(p.server);
         var book = FactoryRegistry.get(p.server);
         boolean requireInd = INDUSTRY_REQUIRE_INDUSTRIAL_PLOT.get();
-        if ((requireInd && !"INDUSTRIAL".equals(land.type())) || !holdsTitle(p, land) || book.at(land) != null) {
+        if ((requireInd && !"INDUSTRIAL".equals(land.type())) || !holdsTitle(p, land)) {
             throw error("land");
         }
+        Factory previous = book.at(land);
+        if (previous != null && !landPassedOn(previous, land)) throw error("land");
         UUID owner;
         switch (kind) {
             case PRIVATE -> {
@@ -93,12 +95,85 @@ public final class FactoryCommands {
             throw error("limit");
         }
         String factoryName = cleanText(StringArgumentType.getString(c, "name"), 64);
+        if (previous != null) {
+            // The plot was sold or annexed: its old registration would otherwise lock out the new owner.
+            if (!book.unlink(previous, land.id())) book.remove(previous);
+            book.logAdminAction(p.getGameProfile().getName(), "REPLACE", previous.name + " (" + previous.id + ")");
+        }
         Factory f = new Factory(UUID.randomUUID(), land.town(), owner, kind, factoryName, System.currentTimeMillis(), new CompoundTag());
         book.link(f, land);
         CreateCompat.refreshFactoryMachines(p.server, f);
         p.sendSystemMessage(Component.literal(f.name + " • " + f.id));
+        if (FactoryApproval.required()) p.sendSystemMessage(Component.translatable("hn.industry.approval.needed"));
         return 1;
     }
+
+    private static boolean landPassedOn(Factory f, ParcelView land) {
+        String title = land.owner() == null ? "municipal" : land.owner().toString();
+        return !f.town.equals(land.town()) || !title.equals(f.land.get(land.id()));
+    }
+
+    private static int requestApproval(CommandContext<CommandSourceStack> c) throws CommandSyntaxException {
+        var p = c.getSource().getPlayerOrException();
+        Factory f = here(p);
+        if (!FactoryApproval.required()) throw error("approval.disabled");
+        if (!f.hasPermission(WorldRegistry.get(p.server), p.getUUID(), Permission.MANAGE_FACTORY_SETTINGS)) throw error("permission");
+        if (f.suspended) throw error("approval.suspended");
+        if (f.approval == Approval.PENDING) throw error("approval.already_pending");
+        if (f.approvedLand.containsAll(f.land.keySet())) throw error("approval.already_approved");
+        CreateCompat.refreshFactoryMachines(p.server, f);
+        if (INDUSTRY_ENABLE_MACHINE_TRACKING.get() && f.machines.isEmpty()) throw error("approval.no_machines");
+        FactoryApproval.request(p, f);
+        p.sendSystemMessage(Component.translatable("hn.industry.approval.requested", f.name));
+        return 1;
+    }
+
+    /** Factory named in the command, or the one the admin is standing in. */
+    private static Factory reviewTarget(CommandContext<CommandSourceStack> c, boolean named) throws CommandSyntaxException {
+        return named ? resolveFactoryArg(c) : here(c.getSource().getPlayerOrException());
+    }
+
+    private static int review(CommandContext<CommandSourceStack> c, boolean named, boolean approve, String reason) throws CommandSyntaxException {
+        Factory f = reviewTarget(c, named);
+        var server = c.getSource().getServer();
+        String admin = c.getSource().getTextName();
+        if (approve) FactoryApproval.approve(server, f, admin);
+        else FactoryApproval.reject(server, f, admin, reason.isEmpty() ? "" : cleanText(reason, 256));
+        CreateCompat.refreshFactoryMachines(server, f);
+        c.getSource().sendSuccess(() -> Component.translatable("hn.industry.approval." + (approve ? "admin_approved" : "admin_rejected"), f.name), false);
+        return 1;
+    }
+
+    private static int listRequests(CommandContext<CommandSourceStack> c) {
+        var server = c.getSource().getServer();
+        var pending = FactoryApproval.pending(server);
+        if (pending.isEmpty()) c.getSource().sendSuccess(() -> Component.translatable("hn.industry.approval.none"), false);
+        for (Factory f : pending) c.getSource().sendSuccess(() -> FactoryApproval.adminLine(server, f), false);
+        return pending.size();
+    }
+
+    private static int visit(CommandContext<CommandSourceStack> c) throws CommandSyntaxException {
+        ServerPlayer p = c.getSource().getPlayerOrException();
+        Factory f = resolveFactoryArg(c);
+        var properties = WorldRegistry.get(p.server).properties;
+        // Prefer land that still needs a review, e.g. a new extension of a running factory.
+        ParcelView land = f.land.keySet().stream()
+                .sorted(Comparator.comparing(f.approvedLand::contains))
+                .flatMap(id -> properties.parcelById(p.server, id).stream())
+                .findFirst().orElseThrow(() -> error("land"));
+        var level = p.server.getLevel(net.minecraft.resources.ResourceKey.create(
+                net.minecraft.core.registries.Registries.DIMENSION, land.dimension()));
+        if (level == null) throw error("land");
+        int x = (land.chunkX() << 4) + 8, z = (land.chunkZ() << 4) + 8;
+        level.getChunk(land.chunkX(), land.chunkZ());
+        int y = level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING, x, z);
+        p.teleportTo(level, x + 0.5, y, z + 0.5, p.getYRot(), p.getXRot());
+        return 1;
+    }
+
+    private static final com.mojang.brigadier.suggestion.SuggestionProvider<CommandSourceStack> PENDING_IDS = (c, b) ->
+            net.minecraft.commands.SharedSuggestionProvider.suggest(
+                    FactoryApproval.pending(c.getSource().getServer()).stream().map(f -> f.id.toString()), b);
 
     public static Factory here(ServerPlayer p) throws CommandSyntaxException {
         Factory f = FactoryRegistry.get(p.server).at(parcel(p));
@@ -514,6 +589,7 @@ public final class FactoryCommands {
                     .then(argument("name", StringArgumentType.greedyString()).executes(c -> create(c, kind))));
         }
         root.then(create);
+        root.then(literal("request").executes(FactoryCommands::requestApproval));
         root.then(literal("list").executes(c -> openPanel(c, View.FACTORIES, null)));
         root.then(literal("info").then(argument("factory", StringArgumentType.greedyString()).executes(c -> {
             ServerPlayer p = c.getSource().getPlayerOrException();
@@ -576,6 +652,18 @@ public final class FactoryCommands {
         for (String op : List.of("suspend", "resume", "repair")) {
             admin.then(literal(op).then(argument("factory", StringArgumentType.greedyString()).executes(c -> edit(c, op))));
         }
+        admin.then(literal("requests").executes(FactoryCommands::listRequests));
+        admin.then(literal("visit").then(argument("factory", StringArgumentType.greedyString())
+                .suggests(PENDING_IDS).executes(FactoryCommands::visit)));
+        admin.then(literal("approve").executes(c -> review(c, false, true, ""))
+                .then(argument("factory", StringArgumentType.greedyString())
+                        .suggests(PENDING_IDS).executes(c -> review(c, true, true, ""))));
+        // Not greedy, because a reason may follow: names with spaces need quotes here.
+        admin.then(literal("reject").executes(c -> review(c, false, false, ""))
+                .then(argument("factory", StringArgumentType.string())
+                        .suggests(PENDING_IDS).executes(c -> review(c, true, false, ""))
+                        .then(argument("reason", StringArgumentType.greedyString())
+                                .executes(c -> review(c, true, false, StringArgumentType.getString(c, "reason"))))));
         admin.then(literal("rescan").executes(c -> {
             ServerPlayer p = c.getSource().getPlayerOrException();
             int chunks = CreateCompat.rescanLoadedFactoryChunks(p.server);

@@ -108,6 +108,13 @@ public final class ParcelProtection {
         if (Boolean.FALSE.equals(factoryAccess)) return false;
         if (Boolean.TRUE.equals(factoryAccess)) return true;
 
+        if (p.kind == Kind.FARM) {
+            Boolean farmAccess = dev.zeorez.historicalnations.agriculture.AgricultureBridge
+                    .evaluateFarmParcelAccess(level, s.data, s.town, p.id, pos, id, action.name(), state);
+            if (Boolean.FALSE.equals(farmAccess)) return false;
+            if (Boolean.TRUE.equals(farmAccess)) return true;
+        }
+
         if (isOwnerOrMayor) return true;
         var group = isTrusted ? Group.TRUSTED : citizen ? Group.CITIZEN : Group.OUTSIDER;
         String rule = action + "." + group;

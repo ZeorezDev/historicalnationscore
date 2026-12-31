@@ -63,6 +63,7 @@ public final class FactoryPages {
             all.add(row("@ownership", f.ownership.name()));
             all.add(row("@sector", f.sector.name()));
             all.add(row("@status", status(f)));
+            if (!f.reviewReason.isEmpty()) all.add(row("@industry_review", f.reviewReason));
 
             boolean owner = f.controls(data, p.getUUID());
             var ownerNation = data.getTownNation(f.town).orElse(null);
@@ -275,6 +276,9 @@ public final class FactoryPages {
             case IDLE -> "@industry_idle";
             case INACTIVE -> "@industry_inactive";
             case SUSPENDED -> "@industry_suspended";
+            case UNAPPROVED -> "@industry_unapproved";
+            case PENDING_APPROVAL -> "@industry_pending";
+            case REJECTED -> "@industry_rejected";
             case UNKNOWN -> "@industry_unknown";
         };
     }

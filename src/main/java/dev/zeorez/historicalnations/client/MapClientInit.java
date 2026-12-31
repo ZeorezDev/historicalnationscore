@@ -25,6 +25,8 @@ import org.lwjgl.glfw.GLFW;
  * Isolated under Dist.CLIENT so Dedicated Servers never load GLFW, KeyMapping, or Screen classes.
  */
 public final class MapClientInit {
+    public static final KeyMapping OPEN_RTP_KEY = new KeyMapping("key.historical_nations.open_rtp",
+            KeyConflictContext.IN_GAME, InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_Y, "key.categories.historical_nations");
     public static final KeyMapping OPEN_MAP_KEY = new KeyMapping(
             "key.historical_nations.open_map",
             KeyConflictContext.IN_GAME,
@@ -68,6 +70,7 @@ public final class MapClientInit {
         @SubscribeEvent
         public static void registerKeys(RegisterKeyMappingsEvent event) {
             event.register(OPEN_MAP_KEY);
+            event.register(OPEN_RTP_KEY);
             event.register(OPEN_NEWS_KEY);
         }
     }
@@ -80,6 +83,9 @@ public final class MapClientInit {
         public static void onClientTick(TickEvent.ClientTickEvent event) {
             if (event.phase != TickEvent.Phase.END) return;
             Minecraft mc = Minecraft.getInstance();
+            while (OPEN_RTP_KEY.consumeClick()) {
+                if (mc.player != null && mc.screen == null) ContinentScreen.request();
+            }
             while (OPEN_MAP_KEY.consumeClick()) {
                 if (mc.player != null && mc.screen == null) {
                     PoliticalMapScreen.openDefault();
@@ -142,6 +148,7 @@ public final class MapClientInit {
             ClientMapState.INSTANCE.onDisconnect();
             ClientCalendarState.INSTANCE.reset();
             ClientPartyLogoCache.INSTANCE.clearAll();
+            PlayerSkinResolver.clearSessionCache();
         }
     }
 }

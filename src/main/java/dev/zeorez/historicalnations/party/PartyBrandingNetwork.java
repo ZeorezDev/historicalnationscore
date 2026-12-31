@@ -33,7 +33,7 @@ import java.util.function.Supplier;
  * Zero client-only imports so Dedicated Servers start cleanly.
  */
 public final class PartyBrandingNetwork {
-    private static final String PROTOCOL = "1";
+    private static final String PROTOCOL = "2";
     public static final int HARD_MAX_CHUNK_BYTES = 28_672;
 
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
@@ -44,6 +44,8 @@ public final class PartyBrandingNetwork {
     );
 
     public interface ClientHandler {
+        default void flagChanged(boolean national, UUID owner, String hash) {}
+        default void entryFlags(FlagPackets.Entry entry) {}
         void onOpenPartyScreen(CompoundTag snapshot, boolean editMode, boolean focusLogo);
         void onPartyActionAck(boolean success, String messageKey, String detail, CompoundTag updatedSnapshot);
         void onUploadResult(UUID sessionId, boolean success, String errorKey, String detail,
@@ -52,7 +54,7 @@ public final class PartyBrandingNetwork {
         void onLogoDownloadChunk(String logoHash, int chunkIndex, int totalChunks, int totalBytes, byte[] data);
     }
 
-    private static volatile ClientHandler clientHandler;
+    static volatile ClientHandler clientHandler;
 
     public static void setClientHandler(ClientHandler handler) {
         clientHandler = handler;
@@ -71,6 +73,7 @@ public final class PartyBrandingNetwork {
         final long createdAtMs;
         final byte[][] chunks;
         final BitSet receivedMask;
+        FlagPackets.Change flag;
         int receivedChunks = 0;
         int accumulatedBytes = 0;
 
@@ -151,6 +154,7 @@ public final class PartyBrandingNetwork {
                 .decoder(LogoDownloadChunkPacket::decode)
                 .consumerMainThread(LogoDownloadChunkPacket::handle)
                 .add();
+        FlagPackets.register(id);
     }
 
     public static void clearServerSessions() {
@@ -409,7 +413,7 @@ public final class PartyBrandingNetwork {
 
         public static void handle(SavePartyIdentityPacket pkt, Supplier<NetworkEvent.Context> ctx) {
             ServerPlayer sp = ctx.get().getSender();
-            if (sp == null || sp.server == null) return;
+            if (sp == null || sp.server == null || dev.zeorez.historicalnations.property.Justice.refuse(sp)) return;
             WorldRegistry w = WorldRegistry.get(sp.server);
             try {
                 Nation nation = w.getNationById(pkt.nationId).orElse(null);
@@ -548,23 +552,31 @@ public final class PartyBrandingNetwork {
 
         public static void handle(LogoUploadBeginPacket pkt, Supplier<NetworkEvent.Context> ctx) {
             ServerPlayer sp = ctx.get().getSender();
-            if (sp == null || sp.server == null) return;
+            if (sp == null || sp.server == null || dev.zeorez.historicalnations.property.Justice.refuse(sp)) return;
+            begin(sp, pkt, null);
+        }
+
+        static void begin(ServerPlayer sp, LogoUploadBeginPacket pkt, FlagPackets.Change flag) {
             pruneExpiredUploads();
 
             WorldRegistry w = WorldRegistry.get(sp.server);
             boolean isAdmin = sp.hasPermissions(2);
             try {
-                if (!PoliticsConfig.customLogosEnabled() && !isAdmin) {
+                if (flag == null && !PoliticsConfig.customLogosEnabled() && !isAdmin) {
                     sendUploadError(sp, pkt.sessionId, "hn.party.logo.err.disabled", "Custom party logos are disabled.");
                     return;
                 }
-                Nation nation = w.getNationById(pkt.nationId).orElse(null);
-                if (nation == null) {
-                    sendUploadError(sp, pkt.sessionId, "hn.party.err.generic", "Nation not found.");
-                    return;
+                String pid;
+                if (flag != null) {
+                    if (!w.canEditFlag(sp.getUUID(), pkt.nationId, flag.national())) {
+                        sendUploadError(sp, pkt.sessionId, "hn.flag.denied", "");
+                        return;
+                    }
+                    pid = (flag.national() ? "nation/" : "town/") + pkt.nationId;
+                } else {
+                    Nation nation = w.getNationById(pkt.nationId).orElseThrow(() -> new IllegalArgumentException("Nation not found."));
+                    pid = w.politics.requireEditableParty(nation, sp.getUUID(), isAdmin, pkt.partyId).getString("id");
                 }
-                CompoundTag party = w.politics.requireEditableParty(nation, sp.getUUID(), isAdmin, pkt.partyId);
-                String pid = party.getString("id");
 
                 int waitSec = PartyLogoStorage.remainingUploadCooldownSeconds(sp.getUUID(), pid, isAdmin);
                 if (waitSec > 0) {
@@ -601,13 +613,24 @@ public final class PartyBrandingNetwork {
                     return;
                 }
 
-                ACTIVE_UPLOADS.put(pkt.sessionId, new UploadSession(
-                        pkt.sessionId, sp.getUUID(), nation.id(), pid,
-                        pkt.totalBytes, pkt.totalChunks, pkt.expectedSha256));
+                UploadSession session = new UploadSession(
+                        pkt.sessionId, sp.getUUID(), pkt.nationId, pid,
+                        pkt.totalBytes, pkt.totalChunks, pkt.expectedSha256);
+                session.flag = flag;
+                if (ACTIVE_UPLOADS.putIfAbsent(pkt.sessionId, session) != null)
+                    sendUploadError(sp, pkt.sessionId, "hn.party.logo.err.busy", "");
             } catch (Exception ex) {
                 sendUploadError(sp, pkt.sessionId, "hn.party.err.unauthorized",
                         ex.getMessage() == null ? "Unauthorized logo upload." : ex.getMessage());
             }
+        }
+    }
+
+    /** Both editors send their payload through the same bounded chunk protocol. */
+    public static void sendUploadChunks(UUID session, byte[] payload, int chunkSize) {
+        for (int offset=0, index=0; offset<payload.length; offset+=chunkSize, index++) {
+            byte[] part=Arrays.copyOfRange(payload,offset,Math.min(payload.length,offset+chunkSize));
+            CHANNEL.sendToServer(new LogoUploadChunkPacket(session,index,part));
         }
     }
 
@@ -689,6 +712,18 @@ public final class PartyBrandingNetwork {
             WorldRegistry w = WorldRegistry.get(sp.server);
             boolean isAdmin = sp.hasPermissions(2);
             try {
+                if (session.flag != null) {
+                    if (!w.canEditFlag(sp.getUUID(), session.nationId, session.flag.national())) {
+                        sendUploadError(sp, pkt.sessionId, "hn.flag.denied", "");
+                        return;
+                    }
+                    var source = PartyLogoImageProcessor.validateAndDecodeSource(rawBytes);
+                    var image = PartyLogoImageProcessor.renderFlag(source, session.flag.crop(), PoliticsConfig.normalizedLogoSize());
+                    PartyLogoStorage.storeNormalizedPng(sp.server, image.sha256Hex(), image.pngBytes());
+                    FlagPackets.update(sp, session.flag, image.sha256Hex());
+                    PartyLogoStorage.markUploadCompleted(sp.getUUID(), session.partyId);
+                    return;
+                }
                 Nation nation = w.getNationById(session.nationId).orElse(null);
                 if (nation == null) throw new IllegalArgumentException("Nation not found.");
 
@@ -719,7 +754,7 @@ public final class PartyBrandingNetwork {
         }
     }
 
-    private static void sendUploadError(ServerPlayer sp, UUID sessionId, String errorKey, String detail) {
+    static void sendUploadError(ServerPlayer sp, UUID sessionId, String errorKey, String detail) {
         CHANNEL.send(PacketDistributor.PLAYER.with(() -> sp),
                 new LogoUploadResultPacket(sessionId, false, errorKey, detail == null ? "" : detail, "", 0, new CompoundTag()));
     }

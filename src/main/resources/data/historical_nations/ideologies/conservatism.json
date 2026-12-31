@@ -1,0 +1,68 @@
+{
+  "id": "CONSERVATISM",
+  "enabled": true,
+  "sortOrder": 1,
+  "colorHex": "#1F4E79",
+  "accentHex": "#D4B46A",
+  "iconId": "conservatism",
+  "neutralIconId": "conservatism",
+  "titleKey": "hn.ideology.conservatism.title",
+  "descKey": "hn.ideology.conservatism.desc",
+  "characteristicsKeys": [
+    "hn.ideology.conservatism.char1",
+    "hn.ideology.conservatism.char2",
+    "hn.ideology.conservatism.char3"
+  ],
+  "advantagesKeys": [
+    "hn.ideology.conservatism.adv1",
+    "hn.ideology.conservatism.adv2"
+  ],
+  "disadvantagesKeys": [
+    "hn.ideology.conservatism.dis1",
+    "hn.ideology.conservatism.dis2"
+  ],
+  "compatibleGovernments": [
+    "PRESIDENTIAL_REPUBLIC",
+    "PARLIAMENTARY_REPUBLIC",
+    "CONSTITUTIONAL_MONARCHY",
+    "ABSOLUTE_MONARCHY"
+  ],
+  "defaultGovernment": "PARLIAMENTARY_REPUBLIC",
+  "defaultEconomicModel": "MIXED_ECONOMY",
+  "defaultElectionPolicies": {
+    "PRESIDENTIAL_REPUBLIC": "MANDATORY",
+    "PARLIAMENTARY_REPUBLIC": "MANDATORY",
+    "CONSTITUTIONAL_MONARCHY": "MANDATORY",
+    "ABSOLUTE_MONARCHY": "DISABLED"
+  },
+  "defaultPolicies": {
+    "ECONOMIC_OWNERSHIP": "MIXED_ECONOMY",
+    "TAXATION_POLICY": "BALANCED_TAXATION",
+    "CONSTITUTIONAL_AMENDMENT": "SUPERMAJORITY_2_3",
+    "EMERGENCY_PROCEDURES": "CONSTITUTIONAL_SAFEGUARDS",
+    "AGRICULTURAL_POLICY": "FAMILY_FARMS_SMALL_PRODUCERS"
+  },
+  "modifiers": {
+    "nationalStability": 10.0,
+    "politicalLegitimacy": 8.0,
+    "taxCollectionEfficiency": 0.10,
+    "administrativeCosts": -0.10,
+    "politicalReformDuration": 0.25,
+    "immigrationAttractiveness": -0.05,
+    "researchTechnologyDevelopment": -0.05,
+    "agriculturalCropGrowth": 0.10,
+    "agriculturalHarvestYield": 0.10,
+    "livestockProductivity": 0.15,
+    "npcFarmerEfficiency": 0.05
+  },
+  "baseReformDurationHistDays": 18,
+  "baseReformCooldownHistDays": 35,
+  "baseReformStabilityCost": 10,
+  "requiresParliamentApproval": true,
+  "requiresReferendum": false,
+  "requiresPartyCongress": false,
+  "restrictCompetitiveElectionsInOneParty": false,
+  "maxAllianceSlotDelta": 0,
+  "diplomaticGroup": "DEMOCRATIC",
+  "hostileIdeologyGroups": ["COMMUNIST"]
+}

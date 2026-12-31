@@ -19,7 +19,7 @@ public final class BallotNetwork {
                     ()->()->dev.zeorez.historicalnations.client.BallotPaperScreen.receive(p.data))).add();
         ch.messageBuilder(Seal.class,21,PLAY_TO_SERVER).encoder((p,b)->{b.writeUUID(p.session);b.writeUUID(p.election);b.writeUUID(p.choice);b.writeBoolean(p.reissue);})
             .decoder(b->new Seal(b.readUUID(),b.readUUID(),b.readUUID(),b.readBoolean())).consumerMainThread((msg,ctx)->{
-                var p=ctx.get().getSender();if(p==null || !PanelNetwork.permit(p)) return;
+                var p=ctx.get().getSender();if(p==null || !PanelNetwork.permit(p) || dev.zeorez.historicalnations.property.Justice.refuse(p)) return;
                 try{ PhysicalBallots.seal(p,msg.session,msg.election,msg.choice,msg.reissue); }
                 catch(IllegalArgumentException failure){p.sendSystemMessage(Component.literal(failure.getMessage())); var denied=new CompoundTag();denied.putUUID("denied",msg.session);show(p,denied);}
             }).add();

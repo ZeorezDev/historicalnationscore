@@ -138,7 +138,7 @@ final class ShopIntegrationTest {
         var data = WorldRegistry.get(server);
         var bank = EconomyApi.get(server);
 
-        TerritoryConfig.LIMIT.set(64);
+        TerritoryConfig.CLAIM_LIMIT_LEVEL_1.set(64);
         ServerConfig.CONFIG.maxPlayerClaims.set(128);
 
         // Found Yugoslavia -> Kumanovo (chunk 10, 0..3, mayor s.a) and Germany -> Berlin (chunk 16, 0, mayor s.b)

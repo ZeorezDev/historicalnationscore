@@ -83,13 +83,17 @@ final class CivicPage {
             out.putString("title","No political register"); return;
         }
         var s=local?w.politics.root.getCompound("municipal").getCompound(id.toString()):w.politics.office(id);
+        if (view==View.GOVERNMENT) out.putUUID("flagNation",id);
         var e=s.getCompound("election");
         List<CompoundTag> list=new ArrayList<>();
         out.putString("title",(local?w.towns.get(id).name():w.nations.get(id).name())+" / "+view.name().replace('_',' '));
         switch(view) {
             case GOVERNMENT -> {
                 list.add(row("Government",s.contains("government")?s.getString("government"):"Legacy administration"));
-                list.add(row("State ideology",s.contains("ideology")?s.getString("ideology"):"NON_ALIGNED"));
+                list.add(row("State ideology",w.politics.stateIdeology(id)));
+                int stabScore = dev.zeorez.historicalnations.ideology.PoliticalMetricsEngine.computeStability(p.server, w, id).score();
+                int legitScore = dev.zeorez.historicalnations.ideology.PoliticalMetricsEngine.computeLegitimacy(p.server, w, id).score();
+                list.add(row("Stability / Legitimacy", stabScore + "% / " + legitScore + "%"));
                 list.add(row("Head of government",name(p,w.leader(w.nations.get(id)))));
                 list.add(row("Head of state",name(p,s.hasUUID("monarch")?s.getUUID("monarch"):w.leader(w.nations.get(id)))));
                 var rulingPartyTag = s.getCompound("parties").getCompound(s.getString("ruling"));
@@ -115,9 +119,11 @@ final class CivicPage {
                 link(list,"Political parties",View.PARTIES,id); link(list,"Election ballot",View.BALLOT,id);
                 link(list,"Previous results",View.RESULTS,id);
                 if(p.hasPermissions(3)) link(list,"Election administration",View.POLITICS_ADMIN,id);
-                if(member && w.isNationLeader(actor))
-                    action(list,s.contains("government")?"Propose reform":"Configure government","Government + ideology",
-                            s.contains("government")?"politics reform":"politics setup","Government type and ideology");
+                if(member && w.isNationLeader(actor)) {
+                    var refRow = row(s.contains("government")?"Propose reform":"Configure government","Ideology & Government GUI >");
+                    refRow.putUUID("openIdeologySelector", id);
+                    list.add(refRow);
+                }
             }
             case PARTIES -> {
                 var parties=s.getCompound("parties"); var mine=Politics.membership(s,actor);

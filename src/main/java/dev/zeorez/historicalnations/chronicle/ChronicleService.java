@@ -829,6 +829,165 @@ public final class ChronicleService {
                 false);
     }
 
+    // ==================== IDEOLOGY & POLITICAL TRANSITION HOOKS (v14.4.0) ====================
+
+    public static void onIdeologyConfigured(WorldRegistry reg, Nation nation, String ideologyId, String govName, UUID actorId) {
+        if (reg == null || nation == null) return;
+        long nowSec = reg.chronicle.calendar().currentEpochSeconds();
+        String actorName = resolvePlayerName(currentServer(), actorId);
+        var meta = reg.chronicle.ensureNationMeta(nation, false);
+        meta.leadershipHistory.add(new ChronicleModels.HistoricalRecordLine(nowSec, "Government formed: " + govName + " (" + ideologyId + ")"));
+        recordEvent(reg,
+                ChronicleModels.EventCategory.POLITICAL,
+                ChronicleModels.EventImportance.NORMAL,
+                ChronicleModels.EventVisibility.PUBLIC,
+                "Government Formed: " + nation.name(),
+                nation.name() + " established a " + govName.replace('_', ' ') + " under " + ideologyId.replace('_', ' ') + ".",
+                nation.id(), nation.name(),
+                List.of(), List.of(),
+                List.of(), List.of(),
+                actorId == null ? List.of() : List.of(actorId), actorName,
+                nation.name(), "ideology",
+                "ideo_init:" + nation.id() + ":" + ideologyId + ":" + nowSec,
+                Map.of("ideology", ideologyId, "government", govName),
+                false);
+    }
+
+    public static void onPoliticalReformStarted(WorldRegistry reg, Nation nation, String fromIdeo, String toIdeo, String toGov, String status, UUID actorId) {
+        if (reg == null || nation == null) return;
+        long nowSec = reg.chronicle.calendar().currentEpochSeconds();
+        String actorName = resolvePlayerName(currentServer(), actorId);
+        recordEvent(reg,
+                ChronicleModels.EventCategory.POLITICAL,
+                ChronicleModels.EventImportance.NORMAL,
+                ChronicleModels.EventVisibility.PUBLIC,
+                "Political Reform Initiated: " + nation.name(),
+                nation.name() + " initiated a political reform from " + fromIdeo.replace('_', ' ')
+                        + " toward " + toIdeo.replace('_', ' ') + " (" + toGov.replace('_', ' ') + ") [" + status + "].",
+                nation.id(), nation.name(),
+                List.of(), List.of(),
+                List.of(), List.of(),
+                actorId == null ? List.of() : List.of(actorId), actorName,
+                nation.name(), "ideology",
+                "ideo_reform_start:" + nation.id() + ":" + toIdeo + ":" + nowSec,
+                Map.of("fromIdeology", fromIdeo, "toIdeology", toIdeo, "toGovernment", toGov, "status", status),
+                false);
+    }
+
+    public static void onIdeologyChanged(WorldRegistry reg, Nation nation, String fromIdeo, String toIdeo, String fromGov, String toGov, UUID actorId) {
+        if (reg == null || nation == null) return;
+        long nowSec = reg.chronicle.calendar().currentEpochSeconds();
+        String actorName = resolvePlayerName(currentServer(), actorId);
+        var meta = reg.chronicle.ensureNationMeta(nation, false);
+        meta.leadershipHistory.add(new ChronicleModels.HistoricalRecordLine(nowSec,
+                "Ideology transition: " + fromIdeo + " -> " + toIdeo + " (" + toGov + ")"));
+        recordEvent(reg,
+                ChronicleModels.EventCategory.POLITICAL,
+                ChronicleModels.EventImportance.MAJOR,
+                ChronicleModels.EventVisibility.PUBLIC,
+                "Ideology Transition: " + nation.name() + " (" + toIdeo.replace('_', ' ') + ")",
+                nation.name() + " transitioned from " + fromIdeo.replace('_', ' ') + " to " + toIdeo.replace('_', ' ')
+                        + " under a " + toGov.replace('_', ' ') + ".",
+                nation.id(), nation.name(),
+                List.of(), List.of(),
+                List.of(), List.of(),
+                actorId == null ? List.of() : List.of(actorId), actorName,
+                nation.name(), "ideology",
+                "ideo_change:" + nation.id() + ":" + toIdeo + ":" + nowSec,
+                Map.of("fromIdeology", fromIdeo == null ? "" : fromIdeo, "ideology", toIdeo, "government", toGov),
+                false); // Kept non-spammy by default (recorded in chronicle without global popup spam)
+    }
+
+    public static void onRulingPartyChanged(WorldRegistry reg, Nation nation, String oldPartyName, String newPartyName, String partyId, UUID actorId) {
+        if (reg == null || nation == null) return;
+        long nowSec = reg.chronicle.calendar().currentEpochSeconds();
+        String actorName = resolvePlayerName(currentServer(), actorId);
+        var meta = reg.chronicle.ensureNationMeta(nation, false);
+        meta.leadershipHistory.add(new ChronicleModels.HistoricalRecordLine(nowSec, "Ruling party changed: " + newPartyName));
+        Map<String, String> metaMap = new LinkedHashMap<>(reg.politics.partyIdentitySnapshotMap(nation.id(), partyId));
+        metaMap.put("previousParty", oldPartyName == null ? "" : oldPartyName);
+        recordEvent(reg,
+                ChronicleModels.EventCategory.POLITICAL,
+                ChronicleModels.EventImportance.NORMAL,
+                ChronicleModels.EventVisibility.PUBLIC,
+                "New Ruling Party: " + nation.name() + " (" + newPartyName + ")",
+                newPartyName + " assumed leadership as the ruling party of " + nation.name() + ".",
+                nation.id(), nation.name(),
+                List.of(), List.of(),
+                List.of(), List.of(),
+                actorId == null ? List.of() : List.of(actorId), actorName,
+                nation.name(), "politics",
+                "ruling_party:" + nation.id() + ":" + partyId + ":" + nowSec,
+                metaMap,
+                false);
+    }
+
+    public static void onRoyalSuccession(WorldRegistry reg, Nation nation, UUID formerMonarch, UUID newMonarch, String reason) {
+        if (reg == null || nation == null) return;
+        long nowSec = reg.chronicle.calendar().currentEpochSeconds();
+        String oldName = resolvePlayerName(currentServer(), formerMonarch);
+        String newName = resolvePlayerName(currentServer(), newMonarch);
+        var meta = reg.chronicle.ensureNationMeta(nation, false);
+        meta.leadershipHistory.add(new ChronicleModels.HistoricalRecordLine(nowSec, "Royal succession: " + oldName + " -> " + newName));
+        recordEvent(reg,
+                ChronicleModels.EventCategory.POLITICAL,
+                ChronicleModels.EventImportance.MAJOR,
+                ChronicleModels.EventVisibility.PUBLIC,
+                "Royal Succession in " + nation.name(),
+                newName + " ascended the throne of " + nation.name() + " succeeding " + oldName
+                        + (reason != null && !reason.isBlank() ? " (" + reason + ")" : "") + ".",
+                nation.id(), nation.name(),
+                List.of(), List.of(),
+                List.of(), List.of(),
+                newMonarch == null ? List.of() : List.of(newMonarch), newName,
+                nation.name(), "monarchy",
+                "succession:" + nation.id() + ":" + newMonarch + ":" + nowSec,
+                Map.of("formerMonarch", oldName, "newMonarch", newName),
+                false);
+    }
+
+    public static void onGovernmentResigned(WorldRegistry reg, Nation nation, UUID formerLeader, UUID interimLeader) {
+        if (reg == null || nation == null) return;
+        long nowSec = reg.chronicle.calendar().currentEpochSeconds();
+        String oldName = resolvePlayerName(currentServer(), formerLeader);
+        String newName = resolvePlayerName(currentServer(), interimLeader);
+        recordEvent(reg,
+                ChronicleModels.EventCategory.POLITICAL,
+                ChronicleModels.EventImportance.NORMAL,
+                ChronicleModels.EventVisibility.PUBLIC,
+                "Government Resignation: " + nation.name(),
+                oldName + " resigned from leadership of " + nation.name() + "; " + newName + " assumed interim office.",
+                nation.id(), nation.name(),
+                List.of(), List.of(),
+                List.of(), List.of(),
+                formerLeader == null ? List.of() : List.of(formerLeader), oldName,
+                nation.name(), "politics",
+                "resign:" + nation.id() + ":" + formerLeader + ":" + nowSec,
+                Map.of("interimLeader", newName),
+                false);
+    }
+
+    public static void onParliamentDissolved(WorldRegistry reg, Nation nation, UUID actorId, String reason) {
+        if (reg == null || nation == null) return;
+        long nowSec = reg.chronicle.calendar().currentEpochSeconds();
+        String actorName = resolvePlayerName(currentServer(), actorId);
+        recordEvent(reg,
+                ChronicleModels.EventCategory.POLITICAL,
+                ChronicleModels.EventImportance.MAJOR,
+                ChronicleModels.EventVisibility.PUBLIC,
+                "Parliament Dissolved: " + nation.name(),
+                "The National Parliament of " + nation.name() + " was dissolved"
+                        + (reason != null && !reason.isBlank() ? " (" + reason + ")" : "") + ".",
+                nation.id(), nation.name(),
+                List.of(), List.of(),
+                List.of(), List.of(),
+                actorId == null ? List.of() : List.of(actorId), actorName,
+                nation.name(), "parliament",
+                "parl_dissolve:" + nation.id() + ":" + nowSec,
+                Map.of("reason", reason == null ? "" : reason),
+                false);
+    }
+
     /** Exports the World Chronicle as both JSON and CSV into the world's hnc-chronicle-exports folder. */
     public static Path exportChronicle(MinecraftServer server) throws IOException {
         WorldRegistry reg = WorldRegistry.get(server);

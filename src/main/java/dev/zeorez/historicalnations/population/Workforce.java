@@ -32,11 +32,30 @@ final class Workforce {
         return actor!=null && actor.equals(owner==null?mayor:owner);
     }
     static boolean permitted(net.minecraft.server.level.ServerLevel level,net.minecraft.core.BlockPos pos,UUID town,Employer site) {
+        return permitted(level, pos, town, site, null);
+    }
+    static boolean permitted(net.minecraft.server.level.ServerLevel level,net.minecraft.core.BlockPos pos,UUID town,Employer site,UUID citizenId) {
         if(!level.hasChunkAt(pos)) return false;
         var land=PropertyBook.effectiveParcel(level.getServer(),level.dimension().location(),pos).orElse(null);
-        var city=WorldRegistry.get(level.getServer()).getTownById(town).orElse(null);
-        return land!=null && city!=null && land.id().equals(site.parcel()) && town.equals(land.town())
-                && site.municipal()==(land.owner()==null) && authorized(site.actor(),land.owner(),city.mayor());
+        var world=WorldRegistry.get(level.getServer());
+        var city=world.getTownById(town).orElse(null);
+        if(land==null || city==null) return false;
+        // Standard single-parcel authorization
+        if(land.id().equals(site.parcel()) && town.equals(land.town())
+                && site.municipal()==(land.owner()==null) && authorized(site.actor(),land.owner(),city.mayor())) {
+            return true;
+        }
+        // Multi-plot Agricultural Enterprise authorization (strictly FARM parcels registered to the worker's enterprise!)
+        if(citizenId!=null && "FARM".equals(land.kind())) {
+            var ent=world.agriculture.enterpriseForWorker(citizenId);
+            if(ent!=null && ent.active && ent.parcelIds.contains(land.id())) {
+                boolean sameTown=town.equals(land.town());
+                boolean sameNationState=ent.type==dev.zeorez.historicalnations.agriculture.FarmEnterpriseType.STATE_FARM
+                        && ent.nationId!=null && ent.nationId.equals(world.getTownNation(land.town()).map(n -> n.id()).orElse(null));
+                return sameTown || sameNationState;
+            }
+        }
+        return false;
     }
     static Employer workplace(ServerPlayer player, UUID town) {
         var land=PropertyBook.effectiveParcel(player.server,player.level().dimension().location(),

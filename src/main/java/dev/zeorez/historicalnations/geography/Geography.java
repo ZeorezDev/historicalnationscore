@@ -110,7 +110,7 @@ public final class Geography {
     public String status(MinecraftServer server,City c){
         if(WorldRegistry.get(server).linkedTown(c.id())!=null) return "Founded";
         if(c.disabled()) return "Disabled";
-        if(!xaero.pac.common.server.config.ServerConfig.CONFIG.claimsEnabled.get() || TerritoryConfig.LIMIT.get()<1) return "Blocked";
+        if(!xaero.pac.common.server.config.ServerConfig.CONFIG.claimsEnabled.get() || TerritoryConfig.claimLimitForLevel(1)<1) return "Blocked";
         var dim=atlas.calibration.dimension();
         var claims=OpenPACServerAPI.get(server).getServerClaimsManager();
         var key=net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.DIMENSION,dim);

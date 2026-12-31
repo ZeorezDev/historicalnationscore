@@ -60,6 +60,7 @@ public final class CityPanel {
         r.putString("mayor",player.server.getProfileCache().get(town.mayor()).map(GameProfile::getName).orElse(town.mayor().toString()));
         r.putInt("population",counts.people().getOrDefault(town.id(),0));
         r.putInt("claims",counts.chunks().getOrDefault(town.id(),0));
+        r.putInt("claimLimit",data.townClaimLimit(town.id()));
         var review=data.evaluation(town.id());
         r.putInt("level",review==null?1:review.draft().level());
         r.putInt("rating",review==null?0:review.draft().rating());

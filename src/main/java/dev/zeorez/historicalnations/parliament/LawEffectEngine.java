@@ -102,6 +102,44 @@ public final class LawEffectEngine {
                     throw new IllegalArgumentException("Unknown military service law.");
                 }
             }
+            case EXECUTE_IDEOLOGY_REFORM -> {
+                if (effect.targetId == null || effect.stringValue == null || effect.stringValue.isBlank()) {
+                    throw new IllegalArgumentException("Missing ideology reform target.");
+                }
+                var def = dev.zeorez.historicalnations.ideology.IdeologyRegistry.getExact(effect.stringValue);
+                if (def == null || !dev.zeorez.historicalnations.ideology.IdeologyRegistry.isEnabledForServer(w, def.id())) {
+                    throw new IllegalArgumentException("Target ideology is unknown or disabled.");
+                }
+            }
+            case SET_NATIONAL_POLICY -> {
+                dev.zeorez.historicalnations.ideology.IdeologyModels.PolicyDomain dom;
+                try {
+                    dom = dev.zeorez.historicalnations.ideology.IdeologyModels.PolicyDomain.valueOf(effect.ruleKey.trim().toUpperCase(Locale.ROOT));
+                } catch (Exception ex) {
+                    throw new IllegalArgumentException("Unknown national policy domain: " + effect.ruleKey);
+                }
+                String optId = effect.ruleValue != null && !effect.ruleValue.isBlank() ? effect.ruleValue : effect.stringValue;
+                var opt = dev.zeorez.historicalnations.ideology.NationalPolicyCatalog.byId(optId);
+                if (opt == null || opt.domain() != dom) {
+                    throw new IllegalArgumentException("Invalid policy option " + optId + " for domain " + dom.name());
+                }
+                Politics.Government gov = w.politics.government(nationId);
+                String ideo = w.politics.stateIdeology(nationId);
+                if (ideo == null || ideo.isBlank()) ideo = "NON_ALIGNED";
+                if (!opt.isCompatible(ideo, gov)) {
+                    throw new IllegalArgumentException("Policy " + opt.id() + " is incompatible with " + ideo + " / " + gov);
+                }
+                if (dev.zeorez.historicalnations.ideology.ElectionPolicyResolver.isDemocratic(gov)) {
+                    if (dom == dev.zeorez.historicalnations.ideology.IdeologyModels.PolicyDomain.ELECTORAL_SYSTEM
+                            && ("APPOINTED_COUNCIL".equals(opt.id()) || "SINGLE_PARTY_LIST".equals(opt.id()))) {
+                        throw new IllegalArgumentException("Democratic governments cannot adopt non-democratic electoral systems.");
+                    }
+                    if (dom == dev.zeorez.historicalnations.ideology.IdeologyModels.PolicyDomain.TERM_DURATION) {
+                        dev.zeorez.historicalnations.ideology.ElectionPolicyResolver.enforceDemocraticTermDays(
+                                gov, dev.zeorez.historicalnations.ideology.PoliticalReformService.parseTermOptionDays(opt.id()));
+                    }
+                }
+            }
         }
     }
 
@@ -265,6 +303,15 @@ public final class LawEffectEngine {
                 }
                 case SET_MILITARY_SERVICE_LAW -> dev.zeorez.historicalnations.military.MilitaryService.applyLaw(w, nationId,
                         dev.zeorez.historicalnations.military.ServiceLaw.parse(ef.stringValue), enactedBy);
+                case EXECUTE_IDEOLOGY_REFORM -> dev.zeorez.historicalnations.ideology.PoliticalReformService.onParliamentReformBillEnacted(
+                        w, nation, ef.targetId, enactedBy);
+                case SET_NATIONAL_POLICY -> {
+                    var dom = dev.zeorez.historicalnations.ideology.IdeologyModels.PolicyDomain.valueOf(ef.ruleKey.trim().toUpperCase(Locale.ROOT));
+                    String optId = ef.ruleValue != null && !ef.ruleValue.isBlank() ? ef.ruleValue : ef.stringValue;
+                    var opt = dev.zeorez.historicalnations.ideology.NationalPolicyCatalog.byId(optId);
+                    if (opt == null || opt.domain() != dom) throw new IllegalArgumentException("Invalid national policy option.");
+                    dev.zeorez.historicalnations.ideology.PoliticalReformService.applyValidatedPolicyDirect(null, w, nation, dom, opt, enactedBy);
+                }
             }
 
             bill.effectExecuted = true;
@@ -304,7 +351,10 @@ public final class LawEffectEngine {
         switch (k) {
             case "electoralThresholdPercent" -> r.electoralThresholdPercent = Integer.parseInt(v);
             case "parliamentSeats" -> r.parliamentSeats = Integer.parseInt(v);
-            case "termDays" -> r.termDays = Integer.parseInt(v);
+            case "termDays" -> {
+                int parsed = Integer.parseInt(v);
+                r.termDays = dev.zeorez.historicalnations.ideology.ElectionPolicyResolver.enforceDemocraticTermDays(r.governmentType, parsed);
+            }
             case "quorumPercent" -> r.quorumPercent = Integer.parseInt(v);
             case "governmentType" -> {
                 Politics.Government ng = Politics.Government.valueOf(v.toUpperCase(Locale.ROOT));
@@ -326,7 +376,13 @@ public final class LawEffectEngine {
             case "referendumRequiredForAmendments" -> r.referendumRequiredForAmendments = Boolean.parseBoolean(v);
             case "warAuthority" -> r.warAuthority = WarAuthority.valueOf(v.toUpperCase(Locale.ROOT));
             case "publicBudgetRequiresParliament" -> r.publicBudgetRequiresParliament = Boolean.parseBoolean(v);
-            case "advisoryOnly" -> r.advisoryOnly = Boolean.parseBoolean(v);
+            case "advisoryOnly" -> {
+                boolean adv = Boolean.parseBoolean(v);
+                if (adv && dev.zeorez.historicalnations.ideology.ElectionPolicyResolver.isDemocratic(r.governmentType)) {
+                    throw new IllegalArgumentException("Democratic constitutions cannot downgrade Parliament to advisory-only status.");
+                }
+                r.advisoryOnly = adv;
+            }
             default -> {
                 if (k.startsWith("article:")) {
                     String[] parts = k.split(":", 3);
@@ -409,6 +465,29 @@ public final class LawEffectEngine {
                 var law = latest != null ? dev.zeorez.historicalnations.military.ServiceLaw.parse(latest.effect.stringValue) : null;
                 dev.zeorez.historicalnations.military.MilitaryService.applyLaw(w, nationId,
                         law != null ? law : dev.zeorez.historicalnations.military.MilitaryConfig.defaultLaw(), null);
+            }
+            case SET_NATIONAL_POLICY -> {
+                try {
+                    var dom = dev.zeorez.historicalnations.ideology.IdeologyModels.PolicyDomain.valueOf(
+                            repealedLaw.effect.ruleKey.trim().toUpperCase(Locale.ROOT));
+                    EnactedLaw latest = null;
+                    for (EnactedLaw l : parl.laws) {
+                        if (!l.repealed && l.effect.kind == EffectKind.SET_NATIONAL_POLICY
+                                && dom.name().equalsIgnoreCase(l.effect.ruleKey)) {
+                            latest = l;
+                        }
+                    }
+                    String restoreId = latest != null
+                            ? (latest.effect.ruleValue.isBlank() ? latest.effect.stringValue : latest.effect.ruleValue)
+                            : dev.zeorez.historicalnations.ideology.NationalPolicyCatalog.defaultOptionFor(
+                                    dom, w.politics.government(nationId),
+                                    dev.zeorez.historicalnations.ideology.IdeologyRegistry.get(w.politics.stateIdeology(nationId)));
+                    var opt = dev.zeorez.historicalnations.ideology.NationalPolicyCatalog.byId(restoreId);
+                    var nat = w.getNationById(nationId).orElse(null);
+                    if (opt != null && nat != null) {
+                        dev.zeorez.historicalnations.ideology.PoliticalReformService.applyValidatedPolicyDirect(null, w, nat, dom, opt, null);
+                    }
+                } catch (Exception ignored) {}
             }
             default -> {
                 // Roleplay, constitutional amendments, and repeal laws do not auto-revert prior state

@@ -461,10 +461,7 @@ public final class FactoryManagementScreen extends Screen {
                 g.fill(x + 2, ry, x + listW - 2, ry + rowH - 2, sel ? ROW_SEL : hov ? 0xFF344042 : (i % 2 == 0 ? ROW_A : ROW_B));
                 if (sel) g.fill(x + 2, ry, x + 4, ry + rowH - 2, GOLD);
 
-                if (minecraft != null && minecraft.getConnection() != null) {
-                    var info = minecraft.getConnection().getPlayerInfo(e.id());
-                    PlayerFaceRenderer.draw(g, info == null ? DefaultPlayerSkin.getDefaultSkin(e.id()) : info.getSkinLocation(), x + 7, ry + 5, 14);
-                }
+                PlayerSkinResolver.drawFace(g, minecraft, e.id(), e.name(), x + 7, ry + 5, 14);
                 g.drawString(font, trim(e.name(), listW - 110), x + 26, ry + 4, CREAM, false);
                 g.drawString(font, e.role(), x + 26, ry + 14, GOLD, false);
                 String sal = trim(e.salarySummary(), 95);
@@ -743,8 +740,8 @@ public final class FactoryManagementScreen extends Screen {
     private static int statusColor(String status) {
         return switch (status) {
             case "ACTIVE" -> GREEN;
-            case "IDLE" -> AMBER;
-            case "SUSPENDED" -> RED;
+            case "IDLE", "PENDING_APPROVAL" -> AMBER;
+            case "SUSPENDED", "UNAPPROVED", "REJECTED" -> RED;
             case "INACTIVE" -> 0xFFC08A78;
             default -> MUTED;
         };

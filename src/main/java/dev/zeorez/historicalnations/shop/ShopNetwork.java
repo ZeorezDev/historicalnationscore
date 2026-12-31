@@ -311,7 +311,7 @@ public final class ShopNetwork {
                 .encoder(ShopTradeRequestPacket::write).decoder(ShopTradeRequestPacket::read)
                 .consumerMainThread((pkt, ctx) -> {
                     ServerPlayer sender = ctx.get().getSender();
-                    if (sender == null || sender.hasDisconnected()) return;
+                    if (sender == null || sender.hasDisconnected() || dev.zeorez.historicalnations.property.Justice.refuse(sender)) return;
                     if (!permit(sender)) {
                         sender.displayClientMessage(Component.translatable("historical_nations.shop_rate_limited"), true);
                         return;
@@ -323,7 +323,7 @@ public final class ShopNetwork {
                 .encoder(ShopManageRequestPacket::write).decoder(ShopManageRequestPacket::read)
                 .consumerMainThread((pkt, ctx) -> {
                     ServerPlayer sender = ctx.get().getSender();
-                    if (sender == null || sender.hasDisconnected()) return;
+                    if (sender == null || sender.hasDisconnected() || dev.zeorez.historicalnations.property.Justice.refuse(sender)) return;
                     if (!permit(sender)) {
                         sender.displayClientMessage(Component.translatable("historical_nations.shop_rate_limited"), true);
                         return;

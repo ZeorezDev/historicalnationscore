@@ -1,6 +1,14 @@
 package dev.zeorez.historicalnations.core;
 
 import dev.zeorez.historicalnations.api.Nation;
+import dev.zeorez.historicalnations.chronicle.ChronicleService;
+import dev.zeorez.historicalnations.ideology.ElectionPolicyResolver;
+import dev.zeorez.historicalnations.ideology.IdeologyModels.*;
+import dev.zeorez.historicalnations.ideology.IdeologyRegistry;
+import dev.zeorez.historicalnations.ideology.ModifierType;
+import dev.zeorez.historicalnations.ideology.NationalModifierEngine;
+import dev.zeorez.historicalnations.ideology.PoliticalReformService;
+import dev.zeorez.historicalnations.ideology.PoliticsMigration;
 import dev.zeorez.historicalnations.parliament.DHondtAllocator;
 import dev.zeorez.historicalnations.parliament.ParliamentModels;
 import dev.zeorez.historicalnations.parliament.ParliamentService;
@@ -22,11 +30,211 @@ public final class Politics {
         boolean lists() { return this == PARLIAMENTARY_REPUBLIC || this == CONSTITUTIONAL_MONARCHY; }
     }
     public enum Emblem { STAR, WHEAT, BOOK, HAMMER, GEAR, TREE, SUN, SHIELD }
-    public enum Ideology { LIBERALISM, CONSERVATISM, SOCIAL_DEMOCRACY, SOCIALISM, COMMUNISM, FASCISM, MONARCHISM, NATIONALISM, NON_ALIGNED }
+    public enum Ideology { LIBERALISM, CONSERVATISM, SOCIAL_DEMOCRACY, SOCIALISM, COMMUNISM, FASCISM, MONARCHISM, NATIONALISM, AGRARIANISM, NON_ALIGNED }
     static final long HOUR = 3600000L;
     private final WorldRegistry world;
     CompoundTag root = new CompoundTag();
+    private final Map<UUID, NationPoliticalState> politicalStates = new LinkedHashMap<>();
     Politics(WorldRegistry world) { this.world = world; }
+
+    public boolean loadFromRoot(CompoundTag loaded) {
+        this.root = loaded == null ? new CompoundTag() : loaded.copy();
+        this.politicalStates.clear();
+        boolean migrated = PoliticsMigration.migrateIfNeeded(world, this.root);
+        CompoundTag states = this.root.getCompound("ideologyStates");
+        for (String key : states.getAllKeys()) {
+            try {
+                UUID nid = UUID.fromString(key);
+                NationPoliticalState st = NationPoliticalState.load(nid, states.getCompound(key));
+                st.nationId = nid;
+                politicalStates.put(nid, st);
+            } catch (Exception ignored) {}
+        }
+        NationalModifierEngine.invalidateAll();
+        return migrated;
+    }
+
+    public CompoundTag saveToTag() {
+        CompoundTag states = new CompoundTag();
+        for (var e : politicalStates.entrySet()) {
+            states.put(e.getKey().toString(), e.getValue().save());
+        }
+        root.put("ideologyStates", states);
+        root.putInt("PoliticsSchemaVersion", PoliticsMigration.CURRENT_SCHEMA_VERSION);
+        return root.copy();
+    }
+
+    public NationPoliticalState politicalState(UUID nationId) {
+        if (nationId == null) return new NationPoliticalState();
+        return politicalStates.computeIfAbsent(nationId, id -> {
+            CompoundTag states = root.getCompound("ideologyStates");
+            if (states.contains(id.toString(), Tag.TAG_COMPOUND)) {
+                NationPoliticalState loaded = NationPoliticalState.load(id, states.getCompound(id.toString()));
+                loaded.nationId = id;
+                return loaded;
+            }
+            NationPoliticalState fresh = new NationPoliticalState();
+            fresh.nationId = id;
+            fresh.schemaVersion = PoliticsMigration.CURRENT_SCHEMA_VERSION;
+            String ideo = office(id).getString("ideology");
+            IdeologyDefinition def = IdeologyRegistry.get(ideo);
+            fresh.economicModel = def != null ? def.defaultEconomicModel() : EconomicModel.MIXED_ECONOMY;
+            PoliticalReformService.applyDefaultPoliciesFor(fresh, government(id), def);
+            return fresh;
+        });
+    }
+
+    public void removeNationState(UUID nationId) {
+        if (nationId == null) return;
+        root.getCompound("offices").remove(nationId.toString());
+        root.getCompound("ideologyStates").remove(nationId.toString());
+        politicalStates.remove(nationId);
+        NationalModifierEngine.invalidate(nationId);
+    }
+
+    // ==================== ADMIN IDEOLOGY OVERRIDES & AUDIT LOG ====================
+
+    private CompoundTag adminOverridesTag() {
+        return child(root, "adminIdeologyOverrides");
+    }
+
+    public ElectionPolicyMode adminElectionPolicyOverride(String ideologyId, Government gov) {
+        if (ideologyId == null || gov == null) return null;
+        String key = ideologyId.trim().toUpperCase(Locale.ROOT) + ":" + gov.name();
+        CompoundTag map = root.getCompound("adminIdeologyOverrides").getCompound("electionPolicies");
+        if (!map.contains(key, Tag.TAG_STRING)) return null;
+        try { return ElectionPolicyMode.valueOf(map.getString(key)); } catch (Exception e) { return null; }
+    }
+
+    public void setAdminElectionPolicyOverride(String ideologyId, Government gov, ElectionPolicyMode mode, UUID adminId, String reason) {
+        String key = ideologyId.trim().toUpperCase(Locale.ROOT) + ":" + gov.name();
+        CompoundTag map = child(adminOverridesTag(), "electionPolicies");
+        if (mode == null) map.remove(key);
+        else map.putString(key, mode.name());
+        recordAdminPoliticalAudit(adminId, "ELECTION_POLICY_OVERRIDE", key + " -> " + (mode == null ? "DEFAULT" : mode.name()) + " (" + reason + ")");
+        NationalModifierEngine.invalidateAll();
+        world.politicalDataChanged();
+    }
+
+    public Boolean adminGovCompatibilityOverride(String ideologyId, Government gov) {
+        if (ideologyId == null || gov == null) return null;
+        String key = ideologyId.trim().toUpperCase(Locale.ROOT) + ":" + gov.name();
+        CompoundTag map = root.getCompound("adminIdeologyOverrides").getCompound("govCompatibility");
+        if (!map.contains(key)) return null;
+        return map.getBoolean(key);
+    }
+
+    public void setAdminGovCompatibilityOverride(String ideologyId, Government gov, Boolean allow, UUID adminId, String reason) {
+        String key = ideologyId.trim().toUpperCase(Locale.ROOT) + ":" + gov.name();
+        CompoundTag map = child(adminOverridesTag(), "govCompatibility");
+        if (allow == null) map.remove(key);
+        else map.putBoolean(key, allow);
+        recordAdminPoliticalAudit(adminId, "GOV_COMPAT_OVERRIDE", key + " -> " + (allow == null ? "DEFAULT" : allow) + " (" + reason + ")");
+        world.politicalDataChanged();
+    }
+
+    public Map<ModifierType, Double> adminIdeologyModifierOverrides(String ideologyId) {
+        if (ideologyId == null || ideologyId.isBlank()) return Map.of();
+        CompoundTag all = root.getCompound("adminIdeologyOverrides").getCompound("modifiers");
+        CompoundTag sub = all.getCompound(ideologyId.trim().toUpperCase(Locale.ROOT));
+        if (sub.isEmpty()) return Map.of();
+        Map<ModifierType, Double> out = new EnumMap<>(ModifierType.class);
+        for (String k : sub.getAllKeys()) {
+            ModifierType mt = ModifierType.parse(k);
+            if (mt != null) out.put(mt, mt.clamp(sub.getDouble(k)));
+        }
+        return out;
+    }
+
+    public void setAdminModifierOverride(String ideologyId, ModifierType type, Double value, UUID adminId, String reason) {
+        String id = ideologyId.trim().toUpperCase(Locale.ROOT);
+        CompoundTag sub = child(child(adminOverridesTag(), "modifiers"), id);
+        if (value == null) sub.remove(type.name());
+        else sub.putDouble(type.name(), type.clamp(value));
+        recordAdminPoliticalAudit(adminId, "MODIFIER_OVERRIDE", id + "." + type.name() + " -> " + (value == null ? "DEFAULT" : value) + " (" + reason + ")");
+        NationalModifierEngine.invalidateAll();
+        world.politicalDataChanged();
+    }
+
+    public boolean isAdminIdeologyDisabled(String ideologyId) {
+        if (ideologyId == null || ideologyId.isBlank()) return false;
+        return root.getCompound("adminIdeologyOverrides").getCompound("disabledIdeologies")
+                .getBoolean(ideologyId.trim().toUpperCase(Locale.ROOT));
+    }
+
+    public void setAdminIdeologyEnabled(String ideologyId, boolean enabled, UUID adminId, String reason) {
+        String id = ideologyId.trim().toUpperCase(Locale.ROOT);
+        CompoundTag dis = child(adminOverridesTag(), "disabledIdeologies");
+        if (enabled) dis.remove(id);
+        else dis.putBoolean(id, true);
+        recordAdminPoliticalAudit(adminId, enabled ? "IDEOLOGY_ENABLED" : "IDEOLOGY_DISABLED", id + " (" + reason + ")");
+        NationalModifierEngine.invalidateAll();
+        world.politicalDataChanged();
+    }
+
+    public Boolean adminNeutralIconsOverride() {
+        CompoundTag ov = root.getCompound("adminIdeologyOverrides");
+        return ov.contains("useNeutralIcons") ? ov.getBoolean("useNeutralIcons") : null;
+    }
+
+    public boolean effectiveUseNeutralIcons() {
+        Boolean ov = adminNeutralIconsOverride();
+        return ov != null ? ov : PoliticsConfig.useNeutralIdeologyIcons();
+    }
+
+    public void setAdminNeutralIconsOverride(Boolean useNeutral, UUID adminId, String reason) {
+        CompoundTag ov = adminOverridesTag();
+        if (useNeutral == null) ov.remove("useNeutralIcons");
+        else ov.putBoolean("useNeutralIcons", useNeutral);
+        recordAdminPoliticalAudit(adminId, "NEUTRAL_ICONS", (useNeutral == null ? "CONFIG_DEFAULT" : useNeutral) + " (" + reason + ")");
+        world.politicalDataChanged();
+    }
+
+    public void recordAdminPoliticalAudit(UUID adminId, String action, String detail) {
+        if (!PoliticsConfig.ENABLE_ADMIN_AUDIT_LOG.get()) return;
+        ListTag log = root.getList("adminPoliticalAudit", Tag.TAG_COMPOUND);
+        CompoundTag row = new CompoundTag();
+        row.putLong("Time", System.currentTimeMillis());
+        row.putLong("HistSec", world.chronicle.calendar().currentEpochSeconds());
+        if (adminId != null) row.putUUID("Admin", adminId);
+        row.putString("Action", action == null ? "" : action);
+        row.putString("Detail", detail == null ? "" : detail);
+        log.add(row);
+        while (log.size() > 100) log.remove(0);
+        root.put("adminPoliticalAudit", log);
+        com.mojang.logging.LogUtils.getLogger().info("[HNC-Politics-Audit] admin={} action={} detail={}", adminId, action, detail);
+    }
+
+    public List<CompoundTag> adminPoliticalAuditLog() {
+        ListTag log = root.getList("adminPoliticalAudit", Tag.TAG_COMPOUND);
+        List<CompoundTag> out = new ArrayList<>(log.size());
+        for (Tag t : log) out.add(((CompoundTag) t).copy());
+        return out;
+    }
+
+    public void configureInitial(Nation n, UUID actor, Government g, String ideologyId) {
+        var s = child(child(root, "offices"), n.id().toString());
+        check(!s.contains("government"), "Government already configured.");
+        check(!s.contains("election") && !s.contains("parliamentElection"), "An election is active.");
+        UUID leader = executive(n);
+        String normIdeo = (ideologyId == null || ideologyId.isBlank()) ? "NON_ALIGNED" : ideologyId.trim().toUpperCase(Locale.ROOT);
+        s.putString("government", g.name());
+        s.putString("ideology", normIdeo);
+        s.putUUID("executive", leader);
+        s.putLong("installed", System.currentTimeMillis());
+        if (g == Government.CONSTITUTIONAL_MONARCHY || g == Government.ABSOLUTE_MONARCHY) {
+            if (!s.hasUUID("monarch")) s.putUUID("monarch", leader);
+        } else {
+            s.remove("monarch");
+            s.remove("heir");
+        }
+        s.remove("proposal");
+        ElectionKind primary = ElectionPolicyResolver.primaryKindFor(world, n.id(), g);
+        boolean ballots = ElectionPolicyResolver.resolve(world, normIdeo, g, primary).mode() != ElectionPolicyMode.DISABLED;
+        s.putLong("next", ballots ? System.currentTimeMillis() + PoliticsConfig.TERM.get() * 24L * HOUR : 0);
+        NationalModifierEngine.invalidate(n.id());
+        world.setDirty();
+    }
     static void check(boolean condition, String reason) {
         if (!condition) throw new IllegalArgumentException(reason);
     }
@@ -68,7 +276,14 @@ public final class Politics {
     }
     public void setRulingParty(UUID nation, String partyId) {
         var s = child(child(root, "offices"), nation.toString());
-        s.putString("ruling", partyId == null ? "" : partyId);
+        String old = s.getString("ruling");
+        String next = partyId == null ? "" : partyId;
+        s.putString("ruling", next);
+        if (!Objects.equals(old, next) && !next.isBlank()) {
+            world.getNationById(nation).ifPresent(nat ->
+                    ChronicleService.onRulingPartyChanged(world, nat, partyName(nation, old), partyName(nation, next), next, null));
+        }
+        NationalModifierEngine.invalidate(nation);
         world.setDirty();
     }
     public void setGovernmentByAmendment(Nation nation, Government newGov) {
@@ -83,6 +298,9 @@ public final class Politics {
             s.remove("monarch");
             s.remove("heir");
         }
+        NationPoliticalState st = politicalState(nation.id());
+        PoliticalReformService.applyElectionSchedule(world, nation.id(), s, newGov, st);
+        NationalModifierEngine.invalidate(nation.id());
         world.setDirty();
     }
     public CompoundTag rawRootCopy() { return root.copy(); }
@@ -197,6 +415,8 @@ public final class Politics {
             UUID successor=state.hasUUID("heir")?state.getUUID("heir"):world.towns.get(n.capitalTown()).mayor();
             state.putUUID("monarch",successor); state.remove("heir");
             if("ABSOLUTE_MONARCHY".equals(state.getString("government"))) state.putUUID("executive",successor);
+            if (n != null) ChronicleService.onRoyalSuccession(world, n, player, successor, "Succession upon monarch departure");
+            NationalModifierEngine.invalidate(nation);
         }
         for (String key : List.of("executive","monarch","heir"))
             if (state.hasUUID(key) && player.equals(state.getUUID(key))) state.remove(key);
@@ -220,6 +440,8 @@ public final class Politics {
         var s=child(child(root,"offices"),n.id().toString());
         check(reform == s.contains("government"), "Government already configured or first setup required.");
         check(!s.contains("election") && !s.contains("parliamentElection"), "An election is active.");
+        String prevIdeo = s.getString("ideology");
+        String prevGov = s.getString("government");
         UUID leader=executive(n);
         s.putString("government",g.name());
         s.putString("ideology",ideology.name());
@@ -229,7 +451,21 @@ public final class Politics {
             if (!s.hasUUID("monarch")) s.putUUID("monarch",leader);
         } else { s.remove("monarch"); s.remove("heir"); }
         s.remove("proposal");
-        s.putLong("next",g.ballots()?System.currentTimeMillis()+PoliticsConfig.TERM.get()*24L*HOUR:0);
+        NationPoliticalState st = politicalState(n.id());
+        IdeologyDefinition def = IdeologyRegistry.get(ideology.name());
+        if (def != null) {
+            st.economicModel = def.defaultEconomicModel();
+            PoliticalReformService.applyDefaultPoliciesFor(st, g, def);
+        }
+        ElectionKind primary = ElectionPolicyResolver.primaryKindFor(world, n.id(), g);
+        boolean ballots = ElectionPolicyResolver.resolve(world, ideology.name(), g, primary).isEnabledForNation(st.optionalElectionChoice);
+        s.putLong("next", ballots ? System.currentTimeMillis() + PoliticsConfig.TERM.get() * 24L * HOUR : 0);
+        NationalModifierEngine.invalidate(n.id());
+        if (reform && (!ideology.name().equals(prevIdeo) || !g.name().equals(prevGov))) {
+            ChronicleService.onIdeologyChanged(world, n, prevIdeo, ideology.name(), prevGov, g.name(), actor);
+        } else if (!reform) {
+            ChronicleService.onIdeologyConfigured(world, n, ideology.name(), g.name(), actor);
+        }
         world.setDirty();
     }
     static CompoundTag membership(CompoundTag s, UUID player) {
@@ -510,6 +746,11 @@ public final class Politics {
         check(parl != null && parl.constitution != null, "Establish a National Parliament and Constitution first.");
         check(parl.constitution.rules.electoralSystem != ParliamentModels.ElectoralSystem.APPOINTED_COUNCIL,
                 "Appointed councils do not hold public parliamentary elections.");
+        Government g = government(nation.id());
+        if (g != null) {
+            check(ElectionPolicyResolver.isElectionAllowed(world, nation.id(), ElectionKind.PARLIAMENTARY),
+                    "Parliamentary elections are disabled under this nation's election policy.");
+        }
         var s = child(child(root, "offices"), nation.id().toString());
         if (!s.contains("government")) {
             s.putString("government", parl.constitution.rules.governmentType.name());
@@ -829,7 +1070,12 @@ public final class Politics {
         }
         if (!s.contains("election")) {
             if(s.getLong("next")<=0 || now<s.getLong("next") || s.hasUUID("pendingMayor")) return;
-            if (!local && (!PoliticsConfig.WAR.get() && world.wars.isNationInOngoingWar(subject) || singleParty(s) && s.getString("ruling").isEmpty())) return;
+            if (!local) {
+                if (!PoliticsConfig.WAR.get() && world.wars.isNationInOngoingWar(subject)) return;
+                if (singleParty(s) && s.getString("ruling").isEmpty()) return;
+                ElectionKind kind = singleParty(s) ? ElectionKind.INTERNAL_PARTY : ElectionKind.EXECUTIVE;
+                if (!ElectionPolicyResolver.isElectionAllowed(world, subject, kind)) return;
+            }
             start(s,now);
         } else {
             if("PAUSED".equals(e.getString("phase")) || now<e.getLong("end")) return;
@@ -884,12 +1130,24 @@ public final class Politics {
                     else { s.putUUID("pendingMayor",winner); result="TRANSFER_PENDING"; }
                 }
             } else {
+                String prevRuling = s.getString("ruling");
+                String prevIdeo = s.getString("ideology");
                 s.putUUID("executive",winner);
                 s.putLong("installed",now);
                 String party=c.getString("party");
-                s.putString("ruling",s.getCompound("parties").contains(party)?party:"");
+                String nextRuling = s.getCompound("parties").contains(party)?party:"";
+                s.putString("ruling",nextRuling);
                 if(singleParty(s)) s.getCompound("parties").getCompound(party).putUUID("leader",winner);
-                if(PoliticsConfig.PARTY_IDEOLOGY.get()) s.putString("ideology",c.getString("ideology"));
+                if(PoliticsConfig.PARTY_IDEOLOGY.get() && !c.getString("ideology").isBlank()) s.putString("ideology",c.getString("ideology"));
+                NationalModifierEngine.invalidate(subject);
+                if (!Objects.equals(prevRuling, nextRuling) && !nextRuling.isBlank()) {
+                    world.getNationById(subject).ifPresent(nat ->
+                            ChronicleService.onRulingPartyChanged(world, nat, partyName(subject, prevRuling), partyName(subject, nextRuling), nextRuling, winner));
+                }
+                if (PoliticsConfig.PARTY_IDEOLOGY.get() && !c.getString("ideology").isBlank() && !Objects.equals(prevIdeo, c.getString("ideology"))) {
+                    world.getNationById(subject).ifPresent(nat ->
+                            ChronicleService.onIdeologyChanged(world, nat, prevIdeo, c.getString("ideology"), s.getString("government"), s.getString("government"), winner));
+                }
             }
         }
         archive(s,e,result,now); s.remove("election");
@@ -908,7 +1166,18 @@ public final class Politics {
                         winLabel + " won the national executive election of " + n.name() + ".", "nat_elec:" + elecId, metaRef));
             }
         }
-        s.putLong("next",now+(winners.size()==1?24L*PoliticsConfig.TERM.get():PoliticsConfig.RUNOFF.get())*HOUR);
+        if (!local) {
+            Government g = government(subject);
+            ElectionKind kind = singleParty(s) ? ElectionKind.INTERNAL_PARTY : ElectionKind.EXECUTIVE;
+            boolean keepSchedule = g != null && ElectionPolicyResolver.isElectionAllowed(world, subject, kind);
+            int termDays = PoliticsConfig.TERM.get();
+            NationPoliticalState st = politicalState(subject);
+            String termOpt = st.activePolicies.get(PolicyDomain.TERM_DURATION);
+            if (termOpt != null) termDays = PoliticalReformService.parseTermOptionDays(termOpt);
+            s.putLong("next", keepSchedule ? now + (winners.size() == 1 ? 24L * termDays : PoliticsConfig.RUNOFF.get()) * HOUR : 0L);
+        } else {
+            s.putLong("next",now+(winners.size()==1?24L*PoliticsConfig.TERM.get():PoliticsConfig.RUNOFF.get())*HOUR);
+        }
         if(server!=null) for(ServerPlayer player:server.getPlayerList().getPlayers())
             if(eligible(player.getUUID(),subject,local)) player.sendSystemMessage(net.minecraft.network.chat.Component.literal("Election: "+result+" "+e.getString("winner")));
     }

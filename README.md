@@ -1,4 +1,33 @@
-# Historical Nations Core · v13.2.0
+# Historical Nations Core — v14.3.1
+
+## Tarımcılık (Agraryanizm), Tarımsal İdeolojiler ve Çiftlik Parseli Sistemi
+
+Historical Nations Core, mevcut `FARM` arsa ve 3B `FARM` quarter mimarisini (`PropertyBook.effectiveParcel`), ideoloji motorunu, NPC işgücünü, ticareti, günlük maliyeyi ve isteğe bağlı eşlikçi modları (**Historical Nations Seasons**, **Villager Workers**, **Create 6.0.8**, **Historical Nations Arsenal / Immersive Vehicles**) tek bir sunucu yetkili tarım ekonomisinde birleştirir:
+
+- **Yeni İdeoloji — Tarımcılık (`AGRARIANISM` / *Tarımcılık (Agraryanizm)*):** Zeytin yeşili tema, Wikimedia Commons buğday demeti arması (`IDEOLOGY_ASSET_CREDITS.md`), tüm çiftlik türlerinde güçlü mahsul (`+%30`), hasat verimi (`+%25`), hayvancılık (`+%30`) ve yakıt/altyapı/ihracat avantajları; ağır ve askerî sanayi ödünleriyle dengelenmiştir.
+- **10×4 İdeoloji × İşletme Matrisi ve Çiftlik İşletmeleri (`FARM_ENTERPRISES.md`):** Mevcut `FARM` parselleri üzerinde `PRIVATE_FARM` (Özel Çiftlik), `MUNICIPAL_FARM` (Belediye Çiftliği), `STATE_FARM` (Devlet Çiftliği) ve `COLLECTIVE_FARM` (Kolektif Çiftlik) sınıflandırmaları, çoklu parsel tarım işletmeleri (alttaki parselleri birleştirmeden/silmeden), gönüllü kooperatif üyeliği ve mülkiyet koruması (ideoloji değişimi özel mülke el koymaz). Komünizm kamu ve kolektif çiftliklerde yüksek büyük ölçekli üretim (`+%35` büyüme/verim, `+%20` makine, `+%20` belediye depo kapasitesi) sağlar.
+- **Gerçek Oynanış, İklim ve Eşlikçi Mod Entegrasyonu (`COMPATIBILITY.md`):** Tek yetkili hasat verimi kancası (`CropHarvestYieldMixin`, Silk Touch / oyuncu yerleştirmesi / aynı-tick kopyalama korumalı), hayvancılık kancaları, canlı HNS iklim/sera/don kısıtlaması (`Base × Climate × National × Infra`; don=0 kuralı), `/farm` komutları, 10 bölümlü **Çiftlik Yönetimi Arayüzü (`FarmManagementScreen`)** ve Ulusal Siyaset Panosu **Tarım (`Agriculture`)** sekmesi.
+- **Tarım Belgeleri:** [AGRICULTURAL_SYSTEM.md](AGRICULTURAL_SYSTEM.md) · [FARM_ENTERPRISES.md](FARM_ENTERPRISES.md) · [FARM_PLOT_INTEGRATION.md](FARM_PLOT_INTEGRATION.md) · [IDEOLOGY_MODIFIERS.md](IDEOLOGY_MODIFIERS.md) · [AGRICULTURAL_BALANCING.md](AGRICULTURAL_BALANCING.md) · [COMPATIBILITY.md](COMPATIBILITY.md) · [AGRICULTURAL_TEST_REPORT.md](AGRICULTURAL_TEST_REPORT.md)
+
+## Kapsamlı İdeoloji, Hükümet, Anayasa ve Siyasi Sistem Yenilemesi
+
+Historical Nations Core, tüm 10 ideolojiyi (`Liberalism`, `Conservatism`, `Social Democracy`, `Socialism`, `Communism`, `Fascism`, `Monarchism`, `Nationalism`, `Agrarianism`, `Non-Aligned`) salt etiket olmaktan çıkararak dengeli, veri odaklı ve sunucu yetkili bir tarihsel siyaset simülasyonuna dönüştürür:
+
+- **İşlevsel Ulusal Etki Motoru (`IDEOLOGY_MODIFIERS.md`):** İdeolojiler, hükümet türleri, 15 ulusal politika alanı ve istikrar/meşruiyet koşulları; ticaret tarifeleri, günlük maliye, claim inşaat maliyeti, tarım/göç/memnuniyet, mülkiyet izolasyonlu kamu/özel fabrika verimliliği (yabancı fabrikalar hariç), askerî seferberlik/bakım, diplomasi ve siyasi reform sürelerini doğrudan etkiler. Henüz HNC içinde teknoloji ağacı olmadığından araştırma etkisi dürüstçe `[API]` olarak işaretlenir ve `NationalModifierApi` üzerinden eşlikçi modlara açılır.
+- **Yetkili Seçim Politikaları ve Demokratik Korumalar (`IDEOLOGY_SYSTEM.md`):** `MANDATORY`, `OPTIONAL` ve `DISABLED` seçim politikaları sunucu tarafında tüm komut, GUI ve ağ paketlerinde zorunlu tutulur. Demokratik hükümetlerde periyodik seçimler kapatılamaz; otoriter/tek parti düzenleri yönetici tarafından yapılandırılabilir. Mevcut fiziksel oy kabini, oy pusulası ve D'Hondt parlamento sistemi aynen korunur.
+- **İstikrar, Meşruiyet ve HOI4 İdeolojik Destek Grafiği:** 0–100 ölçeğinde Ulusal İstikrar ve Hükümet Meşruiyeti, toplamı kesin `%100.0` olan dairesel HOI4 pasta grafiği (gerçek oyuncu verisi ile simüle NPC nüfusunu açıkça ayırır), 1936–1950 Tarihsel Takvimiyle çalışan geçici hükümet (caretaker) geçişleri ve bekleme süreleri.
+- **Grand-Strategy Arayüzler ve Wikimedia Commons İkonları (`IDEOLOGY_ASSET_CREDITS.md`):** `/politics` veya `/politics overview` ile 4 sekmeli Ulusal Siyaset Panosu, `/politics ideology` ile yeniden tasarlanmış İdeoloji ve Hükümet Seçim Ekranı (onay penceresi ve yapılandırılabilir Nötr İkon Paketi dahil), `/nation createwith <ideoloji> <hükümet> <ad>` ile kuruluş seçimi ve `/hnc admin ideology ...` ile yönetici denetim araçları.
+- **Belgeler:** [IDEOLOGY_SYSTEM.md](IDEOLOGY_SYSTEM.md) · [IDEOLOGY_MODIFIERS.md](IDEOLOGY_MODIFIERS.md) · [POLITICAL_BALANCING.md](POLITICAL_BALANCING.md) · [IDEOLOGY_ASSET_CREDITS.md](IDEOLOGY_ASSET_CREDITS.md) · [POLITICAL_TEST_REPORT.md](POLITICAL_TEST_REPORT.md)
+
+## Kıta yolculuğu
+
+HNAUTH ile ilk girişten sonra haritada bir kıta seçip **Yola çık** düğmesine basın. Sonraki yolculuklar için HNC ana ekranında **Kıta seç** düğmesini veya **Y** tuşunu kullanın. [Kurulum, güvenli iniş ve sunucu ayarları](CONTINENTAL-RTP.md).
+
+## Belediye ve ülke bayrakları
+
+Belediye başkanı veya ülke lideri olarak `/t info` ya da `/n info` ekranında **Yönetim → Bayrağı düzenle** yolunu izleyin. PNG veya JPEG dosyasını sürükleyin ya da **Görsel seç** düğmesini kullanın. Önizlemede görseli sürükleyerek konumlandırın, fare tekerleğiyle kırpın ve kaydedin. Aynı ekrandan bayrağı değiştirebilir veya kaldırabilirsiniz.
+
+Bayraklar dizinlerde, siyasi harita kartlarında ve ilgili yönetim ekranlarında görünür. Belediye sınırı geçildiğinde belediye ve varsa ülke bayrağı, mevcut Towny başlığının üstünde gösterilir. Mevcut dünyalarda bayrak alanı isteğe bağlıdır. Çok oyunculu kullanım için istemciyi ve sunucuyu birlikte güncelleyin.
 
 ## Siyasi Kimlik, Özel Parti Logosu ve Görsel Parti Sistemi (v13.2.0)
 
@@ -68,6 +97,8 @@ Historical Nations Core, **Minecraft Forge 1.20.1** üzerinde **Create 6.0.8** i
   - `/factory staff invite|accept|decline|remove|leave|list|role|perm` — Rol ve 8 ayrıntılı izinle personel yönetimi.
   - `/factory shop link|unlink` — Oyuncu Dükkânlarını fabrikaya bağlayarak yetkili Create stok beslemesine izin verir (dükkândan otomatik çekim her zaman engellidir).
   - `/factory salary offer|accept|cancel` — Varsayılan olarak kapalı (`enableAutomaticSalaries = false`) isteğe bağlı ulusal para birimli maaş anlaşmaları.
+  - `/factory request` — Fabrikanın içinde yazılır; admin onayı ister. Onay gelene kadar (ve reddedilirse) fabrikadaki hiçbir Create makinesine güç gitmez (`requireAdminApproval = true`). Onaylı fabrikaya sonradan eklenen arsa ayrıca onay ister.
+  - `/hnc admin industry requests|visit|approve|reject` — Bekleyen talepleri listeler, fabrikaya ışınlar, onaylar veya sebep yazarak reddeder. Onaylı bir fabrikayı `reject` etmek onayını geri alır.
   - `/hnc admin industry [suspend|resume|repair|rescan|audit]` — Yönetici sanayi teşhis ve denetim araçları.
 - **Şeffaf Sanayi Gücü (`Industrial Power`) formülü:** Yalnızca makine sayısına dayanmaz; aktif fabrika sayısı, 7 günlük azalan getirili doğrulanmış üretim (tersinir blok↔külçe sıkıştırma tarifleri `0.15x` ağırlıklı), aktif sektör çeşitliliği ve aktif fabrikalarla sınırlı çalışan makine kapasitesini birleştirir.
 - **Doğrulanan ve sınırlı Create üretim takibi:**
@@ -88,6 +119,8 @@ Historical Nations Core, **Minecraft Forge 1.20.1** üzerinde **Create 6.0.8** i
 [Koordinat tablosu ve test sonuçları](GEOGRAPHY-VALIDATION.md)
 
 Haritayı **M** ile açın. *Real world settlements* katmanındaki gri noktalar gerçek yerleşimlerdir. Bir noktaya sağ tıklayıp kuruluş çemberini gösterin veya waypoint koyun. Hedefe gidince `/t create` yazın. Önizlemedeki şehir ve maliyeti kontrol edip **FOUND TOWN** seçin. Sunucu onay anında konumu, uygunluğu ve altını tekrar kontrol eder. İlk claim tek chunk'tır. Yeni claim için kasabanın mevcut arazisiyle kuzey, güney, doğu veya batıda ortak kenarı olan boş bir chunk seçip `/t claim` yazın. Tüm claim alanlarını bırakmış bir kasaba ilk chunk için bağlı olduğu şehrin kuruluş alanına dönmelidir.
+
+**Haritadan toplu claim:** Belediye başkanı önce haritanın üst çubuğundaki **Çoklu Seçim** düğmesini açar. Mod kapalıyken sağ tık chunk seçmez. Mod açıkken boş chunk'lara sağ tıklayarak tek tek, sağ tuşla sürükleyerek alan halinde seçim yapar. Seçili bir chunk'a sağ tıklamak veya oradan sürüklemek seçimi kaldırır. Düğmeye yeniden basmak veya seçim boşken ESC modu kapatır. **CLAIM AL** toplam bedeli ve envanterdeki altını gösterir, **EMİNİM, SATIN AL** ile altın envanterden alınır. Kasabaya bitişik olmayan veya sahipli chunk'lar listeden çıkarılır. Tek seferde en fazla 256 chunk alınır; kasabanın gelişim seviyesine göre claim sınırı (`[claims.levelLimits]`: Yerleşim 16, Köy 64, Kasaba 256, Şehir 768, Metropol 5000) geçerlidir ve HNC varsayılan olarak (`grantTownClaimCapacityInOpac = true`) belediye başkanına bu seviye kadar OPAC kapasitesi tanır (kişisel OPAC claim'leri OPAC'ın kendi sınırına tabidir).
 
 `/t location` ve `/t foundingzone` konum bilgisini verir. `/t search <ad>` sonuçlarında GeoNames ID görünür. `/t waypoint <ID>` bir hedef belirler, `/t waypoint clear` kaldırır. Aynı adlı şehirler ülke/bölge ve ID üzerinden ayırt edilir. Ülke bilgisi nation üyeliğini belirlemez.
 
@@ -173,6 +206,10 @@ Town adı doğrulanmış gerçek yerleşimden belirlenir. Yerleşimin kuruluş a
 | `/town claims` | Kendi şehrinizin tüm boyutlardaki doğrulanmış chunk sayısını gösterir. |
 | `/town claiminfo` | Bulunduğunuz chunk'ın doğrulanmış şehir adını gösterir. Kişisel claim'lerde şehir alanı boştur. |
 | `/town spawn [ad]` | Kendi ülkenizdeki bir şehre veya yabancı ziyaretçilere açık bir şehre gider. |
+| `/town jail <oyuncu> <dakika> [sebep]` | Başkan veya yardımcısı oyuncuyu hapse atar. Vatandaşlar her yerden, çevrimdışıyken bile hapse atılabilir. Diğer oyuncular çevrimiçi ve şehir arazisinde olmalıdır. |
+| `/town unjail <oyuncu>`, `/town jail list` | Mahkûmu serbest bırakır veya mahkûmları kalan süreleriyle listeler. |
+| `/town jail setspawn` | İçinde bulunulan hapishane plotunun hücre noktasını değiştirir. |
+| `/town outlaw add/remove <oyuncu>`, `/town outlaw list` | Oyuncuyu kanun kaçağı ilan eder, listeden çıkarır veya listeyi gösterir. Kanun kaçağı şehir sınırlarına giremez. |
 | `/town set spawn`, `/town setspawn` | Belediye başkanı bulunduğu doğrulanmış şehir chunk'ı içinde kasaba spawn noktasını ayarlar. |
 
 | Devlet komutu | Etki |
@@ -325,6 +362,10 @@ Her plot bir doğrulanmış şehir chunk’ıdır. Her quarter tek plot içindek
 | `/plot group create/join/delete <ad>`, `/plot group leave` | Belediye yöneticisi grubu kurar ve plotları ekler. Gruptaki bir plotta verilen `/plot perm` tüm üyelerin aynı ayarını günceller. |
 | `/quarter set color <RRGGBB>`, `/quarter set description <metin>`, `/quarter show` | Ad ve açıklamayı kişiselleştirir, sınırları seçilen renkte oyuncuya gösterir. |
 
+**Hapishane.** Başkan bir şehir plotunda durup `/plot set type jail` çalıştırır. Durduğu nokta hücre olur ve `/town jail setspawn` ile değiştirilebilir. Birden fazla hapishane varsa mahkûm en boş olana gider. Mahkûm plottan çıkarsa hücreye geri alınır, yalnızca sohbeti kullanabilir ve hasar almaz. Ceza bitince şehir spawn noktasına bırakılır. Hapishane kaldırılırsa mahkûm şehrin başka hapishanesine taşınır, yoksa serbest kalır. Sunucu yöneticileri hapse atılamaz; `/hnc admin jail list` ve `/hnc admin jail release <oyuncu>` konsoldan da çalışır.
+
+Ayarlar `historical_nations-server.toml` içindeki `[justice]` bölümündedir: `maxSentenceMinutes` (1440), `offlineTimeCounts` (true: süre çevrimdışıyken ve sunucu kapalıyken de işler; false: yalnızca oyunda geçen süre sayılır), `enforceOutlawsInActiveWar` (false: aktif savaşta düşman kanun kaçakları şehre girebilir).
+
 **Erişim sırası.** OPAC erişimi üst sınırdır. Belediye mülkünde yönetici, tahsisli mülkte sahibi normal kullanım hakkına sahiptir. Quarter içinde quarter kuralları, dışında plot kuralları uygulanır. Güvenilen oyuncu, vatandaş ve yabancı için açık kurallar türün varsayılanından önce değerlendirilir. Plot grubunun kuralı aynı eylem ve grup için yerel ayarın önüne geçer. Başkan ve sunucu yöneticisi tahsisi değiştirebilir. Şehirden ayrılmak veya çıkarılmak, elde tutulan kişisel tahsisleri ve güven ilişkilerini kaldırır.
 
 | Tür | Kullanım kuralı |
@@ -364,7 +405,7 @@ API ayrıca `getTownById`, `getNationById`, `isTownMayor`, `getNationTowns` ve `
 
 ## OPAC entegrasyonu ve sınırlar
 
-**Sahiplik ve kotalar.** OPAC'deki fiziksel sahip başkanın gerçek oyuncu UUID'sidir. OPAC'nin party modunda da claim, party sahibinin hesabına yazılır. Sunucu ve süresi dolmuş claim'ler için OPAC'nin özel kimlikleri vardır. Şehir kurmak bunlardan hiçbirini kullanmaz. İlk şehir claim'i için başkanın boş bir OPAC alt profil hakkı gerekir. HNC, şehir UUID'sinden türettiği `hn_` ön ekli profili kullanır. Başkanın kişisel claim'leriyle şehir claim'leri aynı OPAC kotasına sayılır. Dünya klasöründe `serverconfig/historical_nations-server.toml` içindeki `maxChunksPerTown` ayrıca şehir kotasını belirler (varsayılan 16).
+**Sahiplik ve kotalar.** OPAC'deki fiziksel sahip başkanın gerçek oyuncu UUID'sidir. OPAC'nin party modunda da claim, party sahibinin hesabına yazılır. Sunucu ve süresi dolmuş claim'ler için OPAC'nin özel kimlikleri vardır. Şehir kurmak bunlardan hiçbirini kullanmaz. İlk şehir claim'i için başkanın boş bir OPAC alt profil hakkı gerekir. HNC, şehir UUID'sinden türettiği `hn_` ön ekli profili kullanır. Başkanın kişisel claim'leriyle şehir claim'leri aynı OPAC kotasına sayılır. Dünya klasöründe `serverconfig/historical_nations-server.toml` içindeki `maxChunksPerTown` ayrıca şehir kotasını belirler (varsayılan 64).
 
 **Koruma ve vatandaşlık.** Normal oyuncu izin kontrolü ile OPAC'nin zorlamasız `tryToClaim` ve `tryToUnclaim` çağrıları geçerlidir. Alınmış chunk'ları dönüştürmek için önce mevcut sahip OPAC üzerinden bırakmalıdır. Bir şehre katılan oyuncu, doğrulanmış şehir chunk'larında OPAC'nin erişim eklentisi üzerinden inşa hakkı kazanır. Ayrıldığında bu hak biter. OPAC'nin ayrıca tanıdığı kişisel izinler, yönetici yetkisi ve koruma ayarları geçerlidir. Başkan şehir profilinin korumasını açık tutmalıdır. OPAC birincil party üyeliğini kendi yönetir. HNC şehirler için party kurmadığından davet kabulü mevcut party üyelikleriyle çakışmaz. Devlet liderliği ayrıca inşa hakkı vermez.
 

@@ -67,8 +67,6 @@ public final class ParliamentScreen extends Screen {
     private int cachedGeomW = -1, cachedGeomH = -1, cachedGeomSeats = -1;
     private boolean cachedGeomVoteMode = false;
 
-    private final Map<UUID, ResourceLocation> skins = new HashMap<>();
-
     public ParliamentScreen(CompoundTag snapshot) {
         super(Component.translatable("hn.parliament.title"));
         applySnapshot(snapshot, true);
@@ -107,31 +105,14 @@ public final class ParliamentScreen extends Screen {
     }
 
     private void preloadSeatSkins() {
-        if (snapshot == null || !snapshot.contains("Seats", Tag.TAG_LIST)) return;
+        if (snapshot == null || !snapshot.contains("Seats", Tag.TAG_LIST) || minecraft == null) return;
         ListTag seats = snapshot.getList("Seats", Tag.TAG_COMPOUND);
         for (Tag t : seats) {
             CompoundTag s = (CompoundTag) t;
             if (!s.getBoolean("Vacant") && s.hasUUID("Holder")) {
-                loadSkin(s.getUUID("Holder"), s.getString("Name"));
+                // Trigger live HOS Skin / fallback prefetch without pinning stale textures
+                PlayerSkinResolver.resolve(minecraft, s.getUUID("Holder"), s.getString("Name"));
             }
-        }
-    }
-
-    private void loadSkin(UUID id, String name) {
-        if (skins.containsKey(id) || minecraft == null) return;
-        var info = minecraft.getConnection() == null ? null : minecraft.getConnection().getPlayerInfo(id);
-        skins.put(id, info == null ? DefaultPlayerSkin.getDefaultSkin(id) : info.getSkinLocation());
-        if (info == null) {
-            GameProfile profile = new GameProfile(id, name);
-            java.util.concurrent.CompletableFuture.supplyAsync(
-                    () -> minecraft.getMinecraftSessionService().fillProfileProperties(profile, true), Util.backgroundExecutor())
-                    .thenAcceptAsync(filled -> {
-                        if (filled != null && minecraft.screen == this) {
-                            minecraft.getSkinManager().registerSkins(filled, (type, loc, tex) -> {
-                                if (type == MinecraftProfileTexture.Type.SKIN) skins.put(id, loc);
-                            }, true);
-                        }
-                    }, minecraft).exceptionally(err -> null);
         }
     }
 
@@ -566,8 +547,7 @@ public final class ParliamentScreen extends Screen {
             return;
         }
         UUID holder = seat.hasUUID("Holder") ? seat.getUUID("Holder") : new UUID(0, 0);
-        ResourceLocation skin = skins.getOrDefault(holder, DefaultPlayerSkin.getDefaultSkin(holder));
-        PlayerFaceRenderer.draw(g, skin, tx + 6, ty + 6, 20);
+        PlayerSkinResolver.drawFace(g, minecraft, holder, seat.getString("Name"), tx + 6, ty + 6, 20);
 
         String pid = seat.getString("PartyId");
         String liveHex = ClientPartyLogoCache.INSTANCE.resolveCurrentColorHex(pid, seat.getString("Color"));
@@ -604,7 +584,7 @@ public final class ParliamentScreen extends Screen {
             g.fill(x + 2, ry + 2, x + 6, ry + rowH - 4, 0xFF000000 | rgb);
             if (!vacant && s.hasUUID("Holder")) {
                 UUID uid = s.getUUID("Holder");
-                PlayerFaceRenderer.draw(g, skins.getOrDefault(uid, DefaultPlayerSkin.getDefaultSkin(uid)), x + 10, ry + 2, 12);
+                PlayerSkinResolver.drawFace(g, minecraft, uid, s.getString("Name"), x + 10, ry + 2, 12);
                 int nameX = x + 26;
                 if (!pid.isEmpty()) {
                     PartyLogoRenderer.drawPartyLogoOrFallback(g, font, null, pid, s.getString("LogoHash"),

@@ -5,6 +5,7 @@ import com.simibubi.create.content.kinetics.steamEngine.SteamEngineBlockEntity;
 import dev.zeorez.historicalnations.TerritoryConfig;
 import dev.zeorez.historicalnations.api.ParcelView;
 import dev.zeorez.historicalnations.core.WorldRegistry;
+import dev.zeorez.historicalnations.industry.FactoryApproval;
 import dev.zeorez.historicalnations.industry.FactoryRegistry;
 import dev.zeorez.historicalnations.industry.FactoryRegistry.Factory;
 import dev.zeorez.historicalnations.industry.FactoryRegistry.MachineRecord;
@@ -152,6 +153,13 @@ public final class CreateMachineTracker implements CreateEventHooks.LifecycleHoo
         if (violation != null) {
             rec.state = MachineState.BLOCKED;
             rec.statusReason = violation;
+            return;
+        }
+
+        if (FactoryApproval.holdsPower(level, pos)) {
+            rec.state = MachineState.BLOCKED;
+            rec.statusReason = FactoryApproval.HELD_KEY;
+            rec.rpm = 0;
             return;
         }
 

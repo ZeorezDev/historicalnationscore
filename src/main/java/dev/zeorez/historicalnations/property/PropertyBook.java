@@ -39,6 +39,7 @@ public final class PropertyBook {
     public void remove(Location loc) {
         plots.remove(loc);
         dev.zeorez.historicalnations.industry.IndustryBridge.onChunkPropertyRemoved(registry, loc);
+        dev.zeorez.historicalnations.agriculture.AgricultureBridge.onChunkPropertyRemoved(registry, loc);
     }
 
     /** Verifies whether a chunk's plot/quarter records are healthy and safe to annex to another town. */
@@ -83,6 +84,62 @@ public final class PropertyBook {
             }
         }
         return total;
+    }
+
+    /** Counts chunk-level FARM plots inside a town. */
+    public int countFarmPlots(UUID townId) {
+        int total = 0;
+        for (Location loc : registry.territoryLocations(townId)) {
+            Plot plot = plots.get(loc);
+            if (plot == null || plot.unreadable != null) continue;
+            if (plot.land.kind == Parcel.Kind.FARM) total++;
+        }
+        return total;
+    }
+
+    /** Counts 3D FARM quarters inside a town. */
+    public int countFarmQuarters(UUID townId) {
+        int total = 0;
+        for (Location loc : registry.territoryLocations(townId)) {
+            Plot plot = plots.get(loc);
+            if (plot == null || plot.unreadable != null) continue;
+            for (Parcel q : plot.quarters) {
+                if (q.kind == Parcel.Kind.FARM) total++;
+            }
+        }
+        return total;
+    }
+
+    /** Lists all valid FARM plots and FARM quarters inside a town. */
+    public List<ParcelView> farmParcelsInTown(MinecraftServer server, UUID townId) {
+        List<ParcelView> out = new ArrayList<>();
+        TownTerritories territories = server != null ? new TownTerritories(server) : null;
+        for (Location loc : registry.territoryLocations(townId)) {
+            Plot plot = plots.get(loc);
+            if (plot == null || plot.unreadable != null) continue;
+            var link = territories != null ? territories.verified(loc) : registry.territory(loc);
+            if (link == null || !townId.equals(link.town())) continue;
+            if (plot.land.kind == Parcel.Kind.FARM) {
+                out.add(plot.land.view(townId, loc, shared(townId, plot.land)));
+            }
+            for (Parcel q : plot.quarters) {
+                if (q.kind == Parcel.Kind.FARM) {
+                    out.add(q.view(townId, loc, shared(townId, q)));
+                }
+            }
+        }
+        return out;
+    }
+
+    /** Returns surface agricultural footprint in square blocks (256 for a full chunk plot, sum of XZ box footprints for 3D quarters). */
+    public static int parcelAreaBlocks(ParcelView pv) {
+        if (pv == null) return 0;
+        if (!pv.isQuarter() || pv.boxes().isEmpty()) return 256;
+        int area = 0;
+        for (Box b : pv.boxes()) {
+            area += (b.x2() - b.x1() + 1) * (b.z2() - b.z1() + 1);
+        }
+        return Math.max(1, area);
     }
 
     /** Returns packed chunk coordinates (ChunkPos.asLong) of INDUSTRIAL plots/quarters within viewport bounds. */
@@ -192,6 +249,7 @@ public final class PropertyBook {
             plot.quarters.forEach(p -> revoke(p, player));
         }
         dev.zeorez.historicalnations.industry.IndustryBridge.onPlayerDepartedProperty(registry, player);
+        dev.zeorez.historicalnations.agriculture.AgricultureBridge.onPlayerDepartedProperty(registry, player);
     }
     private void revoke(Parcel p, UUID player) {
         if (player.equals(p.owner)) p.assign(null);

@@ -1,0 +1,68 @@
+{
+  "id": "SOCIALISM",
+  "enabled": true,
+  "sortOrder": 3,
+  "colorHex": "#B83227",
+  "accentHex": "#E6BE68",
+  "iconId": "socialism",
+  "neutralIconId": "socialism",
+  "titleKey": "hn.ideology.socialism.title",
+  "descKey": "hn.ideology.socialism.desc",
+  "characteristicsKeys": [
+    "hn.ideology.socialism.char1",
+    "hn.ideology.socialism.char2",
+    "hn.ideology.socialism.char3"
+  ],
+  "advantagesKeys": [
+    "hn.ideology.socialism.adv1",
+    "hn.ideology.socialism.adv2"
+  ],
+  "disadvantagesKeys": [
+    "hn.ideology.socialism.dis1",
+    "hn.ideology.socialism.dis2"
+  ],
+  "compatibleGovernments": [
+    "PARLIAMENTARY_REPUBLIC",
+    "PRESIDENTIAL_REPUBLIC",
+    "CONSTITUTIONAL_MONARCHY",
+    "ONE_PARTY_STATE"
+  ],
+  "defaultGovernment": "PARLIAMENTARY_REPUBLIC",
+  "defaultEconomicModel": "COOPERATIVE_PUBLIC",
+  "defaultElectionPolicies": {
+    "PARLIAMENTARY_REPUBLIC": "MANDATORY",
+    "PRESIDENTIAL_REPUBLIC": "MANDATORY",
+    "CONSTITUTIONAL_MONARCHY": "MANDATORY",
+    "ONE_PARTY_STATE": "OPTIONAL"
+  },
+  "defaultPolicies": {
+    "ECONOMIC_OWNERSHIP": "COOPERATIVE_PUBLIC",
+    "PUBLIC_WELFARE": "COMPREHENSIVE_WELFARE",
+    "INDUSTRIAL_POLICY": "PUBLIC_WORKS_PRIORITY",
+    "TAXATION_POLICY": "PROGRESSIVE_TAXATION",
+    "AGRICULTURAL_POLICY": "COOPERATIVE_PUBLIC_INVESTMENT"
+  },
+  "modifiers": {
+    "publicFactoryEfficiency": 0.12,
+    "constructionEfficiency": 0.08,
+    "citizenSatisfaction": 0.06,
+    "infrastructureMaintenance": -0.06,
+    "administrativeCosts": 0.10,
+    "privateFactoryEfficiency": -0.10,
+    "tradeEfficiency": -0.05,
+    "agriculturalCropGrowth": 0.15,
+    "agriculturalHarvestYield": 0.15,
+    "livestockProductivity": 0.15,
+    "npcFarmerEfficiency": 0.15
+  },
+  "baseReformDurationHistDays": 15,
+  "baseReformCooldownHistDays": 30,
+  "baseReformStabilityCost": 12,
+  "requiresParliamentApproval": true,
+  "requiresReferendum": false,
+  "requiresPartyCongress": true,
+  "restrictCompetitiveElectionsInOneParty": false,
+  "maxAllianceSlotDelta": 0,
+  "diplomaticGroup": "SOCIALIST",
+  "hostileIdeologyGroups": ["FASCIST"]
+}

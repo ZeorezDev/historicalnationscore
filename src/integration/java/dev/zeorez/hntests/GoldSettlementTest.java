@@ -173,10 +173,10 @@ final class GoldSettlementTest {
         check(GoldCosts.countGold(b) == 128, "duplicate nation name preserved gold");
 
         // Test 6: Claiming up to 100+ chunks while inside a nation ALWAYS costs a flat 1 gold ingot per chunk.
-        int oldTownLimit = TerritoryConfig.LIMIT.get();
+        int oldTownLimit = TerritoryConfig.CLAIM_LIMIT_LEVEL_1.get();
         int oldOpacLimit = ServerConfig.CONFIG.maxPlayerClaims.get();
         try {
-            TerritoryConfig.LIMIT.set(150);
+            TerritoryConfig.CLAIM_LIMIT_LEVEL_1.set(150);
             ServerConfig.CONFIG.maxPlayerClaims.set(150);
             // Ankara has 1 chunk (0,0). Give exactly 99 gold to reach 100 chunks.
             giveGold(a, 99);
@@ -198,7 +198,7 @@ final class GoldSettlementTest {
             s.checkCount(a, 101);
             check(claims.get(dim, 110, 0) != null && claims.get(dim, 110, 0).getPlayerId().equals(a.getUUID()), "101st OPAC claim verified");
         } finally {
-            TerritoryConfig.LIMIT.set(oldTownLimit);
+            TerritoryConfig.CLAIM_LIMIT_LEVEL_1.set(oldTownLimit);
             ServerConfig.CONFIG.maxPlayerClaims.set(oldOpacLimit);
         }
 
@@ -218,16 +218,16 @@ final class GoldSettlementTest {
         s.command(a, "nation bank", "balance");
 
         // Having national currency does NOT substitute for gold ingots on claims.
-        int oldTownLimit2 = TerritoryConfig.LIMIT.get();
+        int oldTownLimit2 = TerritoryConfig.CLAIM_LIMIT_LEVEL_1.get();
         int oldOpacLimit2 = ServerConfig.CONFIG.maxPlayerClaims.get();
         try {
-            TerritoryConfig.LIMIT.set(150);
+            TerritoryConfig.CLAIM_LIMIT_LEVEL_1.set(150);
             ServerConfig.CONFIG.maxPlayerClaims.set(150);
             a.setPos(111 * 16 + 8, 80, 8);
             s.command(a, "town claim", "!insufficient_gold");
             check(money.getBalance(a.getUUID(), "HNL") == 75, "national currency untouched by gold claim failure");
         } finally {
-            TerritoryConfig.LIMIT.set(oldTownLimit2);
+            TerritoryConfig.CLAIM_LIMIT_LEVEL_1.set(oldTownLimit2);
             ServerConfig.CONFIG.maxPlayerClaims.set(oldOpacLimit2);
         }
     }

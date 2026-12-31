@@ -191,6 +191,8 @@ public final class PartyLogoStorage {
     public static Set<String> collectReferencedHashes(WorldRegistry reg) {
         Set<String> refs = new HashSet<>();
         if (reg == null) return refs;
+        refs.addAll(reg.townFlags.values());
+        refs.addAll(reg.nationFlags.values());
         boolean preserveHistorical = PoliticsConfig.enableHistoricalLogoVersions();
 
         CompoundTag root = reg.politics.rawRootCopy();

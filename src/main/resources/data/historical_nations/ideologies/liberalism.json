@@ -1,0 +1,67 @@
+{
+  "id": "LIBERALISM",
+  "enabled": true,
+  "sortOrder": 0,
+  "colorHex": "#2E74B5",
+  "accentHex": "#E5C579",
+  "iconId": "liberalism",
+  "neutralIconId": "liberalism",
+  "titleKey": "hn.ideology.liberalism.title",
+  "descKey": "hn.ideology.liberalism.desc",
+  "characteristicsKeys": [
+    "hn.ideology.liberalism.char1",
+    "hn.ideology.liberalism.char2",
+    "hn.ideology.liberalism.char3"
+  ],
+  "advantagesKeys": [
+    "hn.ideology.liberalism.adv1",
+    "hn.ideology.liberalism.adv2"
+  ],
+  "disadvantagesKeys": [
+    "hn.ideology.liberalism.dis1",
+    "hn.ideology.liberalism.dis2"
+  ],
+  "compatibleGovernments": [
+    "PRESIDENTIAL_REPUBLIC",
+    "PARLIAMENTARY_REPUBLIC",
+    "CONSTITUTIONAL_MONARCHY"
+  ],
+  "defaultGovernment": "PRESIDENTIAL_REPUBLIC",
+  "defaultEconomicModel": "FREE_MARKET",
+  "defaultElectionPolicies": {
+    "PRESIDENTIAL_REPUBLIC": "MANDATORY",
+    "PARLIAMENTARY_REPUBLIC": "MANDATORY",
+    "CONSTITUTIONAL_MONARCHY": "MANDATORY"
+  },
+  "defaultPolicies": {
+    "ECONOMIC_OWNERSHIP": "FREE_MARKET",
+    "TRADE_POLICY": "FREE_TRADE",
+    "INDUSTRIAL_POLICY": "PRIVATE_ENTERPRISE",
+    "POLITICAL_PARTY_RULES": "MULTIPARTY_FREE",
+    "AGRICULTURAL_POLICY": "PRIVATE_AGRIBUSINESS_FOOD_TRADE"
+  },
+  "modifiers": {
+    "tradeEfficiency": 0.12,
+    "privateFactoryEfficiency": 0.12,
+    "immigrationAttractiveness": 0.08,
+    "researchTechnologyDevelopment": 0.08,
+    "politicalReformDuration": -0.10,
+    "publicFactoryEfficiency": -0.08,
+    "governmentExpenditure": 0.06,
+    "militaryRecruitmentCapacity": -0.05,
+    "agriculturalCropGrowth": 0.05,
+    "agriculturalHarvestYield": 0.10,
+    "livestockProductivity": 0.05,
+    "npcFarmerEfficiency": 0.05
+  },
+  "baseReformDurationHistDays": 12,
+  "baseReformCooldownHistDays": 30,
+  "baseReformStabilityCost": 8,
+  "requiresParliamentApproval": true,
+  "requiresReferendum": false,
+  "requiresPartyCongress": false,
+  "restrictCompetitiveElectionsInOneParty": false,
+  "maxAllianceSlotDelta": 1,
+  "diplomaticGroup": "DEMOCRATIC",
+  "hostileIdeologyGroups": ["FASCIST"]
+}

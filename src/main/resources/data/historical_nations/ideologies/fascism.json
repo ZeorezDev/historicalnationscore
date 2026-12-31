@@ -1,0 +1,65 @@
+{
+  "id": "FASCISM",
+  "enabled": true,
+  "sortOrder": 5,
+  "colorHex": "#6E472B",
+  "accentHex": "#C89F58",
+  "iconId": "fascism",
+  "neutralIconId": "fascism",
+  "titleKey": "hn.ideology.fascism.title",
+  "descKey": "hn.ideology.fascism.desc",
+  "characteristicsKeys": [
+    "hn.ideology.fascism.char1",
+    "hn.ideology.fascism.char2",
+    "hn.ideology.fascism.char3"
+  ],
+  "advantagesKeys": [
+    "hn.ideology.fascism.adv1",
+    "hn.ideology.fascism.adv2"
+  ],
+  "disadvantagesKeys": [
+    "hn.ideology.fascism.dis1",
+    "hn.ideology.fascism.dis2"
+  ],
+  "compatibleGovernments": [
+    "ONE_PARTY_STATE",
+    "MILITARY_GOVERNMENT"
+  ],
+  "defaultGovernment": "ONE_PARTY_STATE",
+  "defaultEconomicModel": "NATIONAL_PROTECTIONIST",
+  "defaultElectionPolicies": {
+    "ONE_PARTY_STATE": "DISABLED",
+    "MILITARY_GOVERNMENT": "DISABLED"
+  },
+  "defaultPolicies": {
+    "ECONOMIC_OWNERSHIP": "NATIONAL_PROTECTIONIST",
+    "INDUSTRIAL_POLICY": "WAR_INDUSTRY_FOCUS",
+    "EXECUTIVE_AUTHORITY": "CENTRALIZED_DECREE",
+    "POLITICAL_PARTY_RULES": "SINGLE_PARTY_ONLY",
+    "AGRICULTURAL_POLICY": "CENTRALIZED_AGRICULTURAL_ADMIN"
+  },
+  "modifiers": {
+    "militaryRecruitmentCapacity": 0.12,
+    "industrialProductionEfficiency": 0.08,
+    "constructionEfficiency": 0.08,
+    "militaryMaintenanceExpenditure": 0.15,
+    "diplomaticFlexibility": -0.15,
+    "nationalStability": -8.0,
+    "immigrationAttractiveness": -0.12,
+    "tradeEfficiency": -0.08,
+    "agriculturalCropGrowth": 0.05,
+    "agriculturalHarvestYield": 0.05,
+    "livestockProductivity": 0.05,
+    "npcFarmerEfficiency": 0.10
+  },
+  "baseReformDurationHistDays": 20,
+  "baseReformCooldownHistDays": 45,
+  "baseReformStabilityCost": 18,
+  "requiresParliamentApproval": false,
+  "requiresReferendum": false,
+  "requiresPartyCongress": true,
+  "restrictCompetitiveElectionsInOneParty": true,
+  "maxAllianceSlotDelta": -1,
+  "diplomaticGroup": "FASCIST",
+  "hostileIdeologyGroups": ["DEMOCRATIC", "COMMUNIST", "SOCIALIST"]
+}

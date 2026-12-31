@@ -1,0 +1,62 @@
+{
+  "id": "MONARCHISM",
+  "enabled": true,
+  "sortOrder": 6,
+  "colorHex": "#8E6B23",
+  "accentHex": "#F0D278",
+  "iconId": "monarchism",
+  "neutralIconId": "monarchism",
+  "titleKey": "hn.ideology.monarchism.title",
+  "descKey": "hn.ideology.monarchism.desc",
+  "characteristicsKeys": [
+    "hn.ideology.monarchism.char1",
+    "hn.ideology.monarchism.char2",
+    "hn.ideology.monarchism.char3"
+  ],
+  "advantagesKeys": [
+    "hn.ideology.monarchism.adv1",
+    "hn.ideology.monarchism.adv2"
+  ],
+  "disadvantagesKeys": [
+    "hn.ideology.monarchism.dis1",
+    "hn.ideology.monarchism.dis2"
+  ],
+  "compatibleGovernments": [
+    "CONSTITUTIONAL_MONARCHY",
+    "ABSOLUTE_MONARCHY"
+  ],
+  "defaultGovernment": "CONSTITUTIONAL_MONARCHY",
+  "defaultEconomicModel": "MIXED_ECONOMY",
+  "defaultElectionPolicies": {
+    "CONSTITUTIONAL_MONARCHY": "MANDATORY",
+    "ABSOLUTE_MONARCHY": "DISABLED"
+  },
+  "defaultPolicies": {
+    "EXECUTIVE_AUTHORITY": "ROYAL_PREROGATIVE",
+    "ROYAL_SUCCESSION": "HEREDITARY_DESIGNATED_HEIR",
+    "ECONOMIC_OWNERSHIP": "MIXED_ECONOMY",
+    "AGRICULTURAL_POLICY": "AGRICULTURAL_ESTATES_RURAL_DEV"
+  },
+  "modifiers": {
+    "politicalLegitimacy": 14.0,
+    "nationalStability": 8.0,
+    "administrativeCosts": -0.08,
+    "diplomaticFlexibility": 0.06,
+    "politicalReformDuration": 0.20,
+    "immigrationAttractiveness": -0.05,
+    "agriculturalCropGrowth": 0.05,
+    "agriculturalHarvestYield": 0.10,
+    "livestockProductivity": 0.10,
+    "npcFarmerEfficiency": 0.05
+  },
+  "baseReformDurationHistDays": 18,
+  "baseReformCooldownHistDays": 35,
+  "baseReformStabilityCost": 14,
+  "requiresParliamentApproval": true,
+  "requiresReferendum": false,
+  "requiresPartyCongress": false,
+  "restrictCompetitiveElectionsInOneParty": false,
+  "maxAllianceSlotDelta": 1,
+  "diplomaticGroup": "MONARCHIST",
+  "hostileIdeologyGroups": ["COMMUNIST"]
+}

@@ -100,7 +100,9 @@ public final class ParliamentModels {
         APPROVE_PEACE_TREATY,
         AMEND_CONSTITUTION,
         REPEAL_LAW,
-        SET_MILITARY_SERVICE_LAW
+        SET_MILITARY_SERVICE_LAW,
+        EXECUTE_IDEOLOGY_REFORM,
+        SET_NATIONAL_POLICY
     }
 
     public static final class LawEffect {
@@ -174,6 +176,8 @@ public final class ParliamentModels {
                 case AMEND_CONSTITUTION -> "Constitutional Amendment (" + ruleKey + " = " + ruleValue + ")";
                 case REPEAL_LAW -> "Repeal Enacted Law #" + intValue + (stringValue.isBlank() ? "" : " (" + stringValue + ")");
                 case SET_MILITARY_SERVICE_LAW -> "Set Military Service Law to " + stringValue;
+                case EXECUTE_IDEOLOGY_REFORM -> "Constitutional Ideology Reform: " + stringValue + (ruleKey.isBlank() ? "" : " (" + ruleKey + ")");
+                case SET_NATIONAL_POLICY -> "Enact National Policy [" + ruleKey + "] = " + (ruleValue.isBlank() ? stringValue : ruleValue);
             };
         }
     }

@@ -142,6 +142,21 @@ public final class ClientPartyLogoCache implements PartyBrandingNetwork.ClientHa
         return null;
     }
 
+    public boolean drawFitted(net.minecraft.client.gui.GuiGraphics g, String hash, int x, int y, int w, int h) {
+        ResourceLocation loc = getOrRequestTexture(hash);
+        if (loc == null) return false;
+        CachedTexture tex = texturesByHash.get(hash);
+        if (tex == null) return false;
+        float scale = Math.min(w / (float)tex.width, h / (float)tex.height);
+        int dw = Math.max(1, Math.round(tex.width * scale)), dh = Math.max(1, Math.round(tex.height * scale));
+        com.mojang.blaze3d.systems.RenderSystem.enableBlend();
+        g.blit(loc,x+(w-dw)/2,y+(h-dh)/2,dw,dh,0,0,tex.width,tex.height,tex.width,tex.height);
+        return true;
+    }
+
+    @Override public void flagChanged(boolean national, UUID id, String hash) { FlagRenderer.update(national,id,hash); }
+    @Override public void entryFlags(dev.zeorez.historicalnations.party.FlagPackets.Entry entry) { FlagRenderer.enter(entry); }
+
     public int cachedTextureCount() {
         synchronized (texturesByHash) {
             return texturesByHash.size();
@@ -226,6 +241,7 @@ public final class ClientPartyLogoCache implements PartyBrandingNetwork.ClientHa
         assemblies.clear();
         missingHashes.clear();
         liveBrandingByParty.clear();
+        FlagRenderer.clear();
 
         Minecraft mc = Minecraft.getInstance();
         Runnable task = () -> {
@@ -306,6 +322,7 @@ public final class ClientPartyLogoCache implements PartyBrandingNetwork.ClientHa
         if (updatedSnapshot != null && !updatedSnapshot.isEmpty()) {
             updateLiveFromSnapshot(updatedSnapshot);
         }
+        if (mc.screen instanceof FlagScreen flag) flag.result(sessionId,success,errorKey,detail);
         if (mc.screen instanceof PartyCustomizationScreen pcs) {
             pcs.handleUploadResult(sessionId, success, errorKey, detail, newLogoHash, newLogoRevision, updatedSnapshot);
         }

@@ -29,6 +29,16 @@ public final class GoldCosts {
         return TerritoryConfig.ENABLE_GOLD_COSTS.get() ? Math.max(0, TerritoryConfig.CLAIM_GOLD_COST.get()) : 0;
     }
 
+    /** Claim cost scaled modestly by the nation's Construction Efficiency modifier (exact base when 0.0 or independent). */
+    public static int claimCostForNation(WorldRegistry data, java.util.UUID nationId) {
+        int base = claimCost();
+        if (base <= 0 || data == null || nationId == null) return base;
+        double constr = dev.zeorez.historicalnations.ideology.NationalModifierEngine.get(data, nationId)
+                .value(dev.zeorez.historicalnations.ideology.ModifierType.CONSTRUCTION_EFFICIENCY);
+        if (Math.abs(constr) < 1e-6) return base;
+        return Math.max(1, (int) Math.round(base * Math.max(0.65, Math.min(1.40, 1.0 - constr))));
+    }
+
     public static int unclaimRefund(int paidGold) {
         if (!TerritoryConfig.ENABLE_GOLD_COSTS.get() || !TerritoryConfig.REFUND_ON_UNCLAIM.get() || paidGold <= 0) {
             return 0;

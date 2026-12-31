@@ -58,6 +58,7 @@ public final class Travel {
         boolean local=(!t.national && t.id.equals(home)) || (host!=null && host.equals(origin));
         String status=local?"DOMESTIC":policy.open && ENABLED.get() && home!=null?"PUBLIC":"PRIVATE";
         if(sp==null) status="NO SPAWN";
+        else if(dev.zeorez.historicalnations.property.Justice.barred(p,d,sp.chunkLocation())) status="OUTLAWED";
         else {
             var occupation=d.wars.occupationAt(sp.chunkLocation());
             var claim=d.territory(sp.chunkLocation());
@@ -71,7 +72,18 @@ public final class Travel {
                 }
             }
         }
-        return new Offer(t,host,home,origin,sp,policy,status,local?0:policy.price);
+        long effectiveFee = local ? 0L : policy.price;
+        if (!local && effectiveFee > 0L) {
+            double hostTrade = host == null ? 0.0 : dev.zeorez.historicalnations.ideology.NationalModifierEngine.get(d, host)
+                    .value(dev.zeorez.historicalnations.ideology.ModifierType.TRADE_EFFICIENCY);
+            double origTrade = origin == null ? 0.0 : dev.zeorez.historicalnations.ideology.NationalModifierEngine.get(d, origin)
+                    .value(dev.zeorez.historicalnations.ideology.ModifierType.TRADE_EFFICIENCY);
+            double avg = (hostTrade + origTrade) * 0.5;
+            if (Math.abs(avg) >= 1e-6) {
+                effectiveFee = Math.max(1L, Math.round(effectiveFee * Math.max(0.65, Math.min(1.40, 1.0 - avg))));
+            }
+        }
+        return new Offer(t,host,home,origin,sp,policy,status,effectiveFee);
     }
     public static Policy settings(ServerPlayer p,boolean national,Boolean open,Long amount,String code,Long expected) {
         var d=WorldRegistry.get(p.server); var home=d.home(p.getUUID());
@@ -111,7 +123,8 @@ public final class Travel {
     }
     private static Offer validate(ServerPlayer p,Target t,TownTerritories land) throws CommandSyntaxException {
         Offer o=inspect(p,t); require(o.spawn!=null,"no_spawn");
-        require(!o.status.startsWith("BLOCKED"),"travel_war");require(o.allowed(),"spawn_restricted");
+        require(!o.status.startsWith("BLOCKED"),"travel_war");
+        require(!o.status.equals("OUTLAWED"),"outlaw_travel");require(o.allowed(),"spawn_restricted");
         var d=WorldRegistry.get(p.server);
         require(p.getPersistentData().getLong("HncTravelAfter")<=System.currentTimeMillis() &&
             d.wars.activeFlags().stream().noneMatch(f->f.attackerPlayerId.equals(p.getUUID()) ||

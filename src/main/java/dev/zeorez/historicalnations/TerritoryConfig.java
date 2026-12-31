@@ -4,8 +4,17 @@ import net.minecraftforge.common.ForgeConfigSpec;
 
 public final class TerritoryConfig {
     private static final ForgeConfigSpec.Builder BUILDER = new ForgeConfigSpec.Builder();
-    public static final ForgeConfigSpec.IntValue LIMIT = BUILDER.comment("Maximum linked OPAC chunks per town.")
-            .defineInRange("maxChunksPerTown", 16, 0, Integer.MAX_VALUE);
+    public static final int DEFAULT_CLAIM_LIMIT_LEVEL_1 = 16;
+    public static final int DEFAULT_CLAIM_LIMIT_LEVEL_2 = 64;
+    public static final int DEFAULT_CLAIM_LIMIT_LEVEL_3 = 256;
+    public static final int DEFAULT_CLAIM_LIMIT_LEVEL_4 = 768;
+    public static final int DEFAULT_CLAIM_LIMIT_LEVEL_5 = 5000;
+
+    /** @deprecated Town claim limits are now configured per development level under [claims.levelLimits]. */
+    @Deprecated
+    public static final ForgeConfigSpec.IntValue LIMIT = BUILDER
+            .comment("Deprecated legacy setting. Town claim limits are now determined by town development level under [claims.levelLimits].")
+            .defineInRange("maxChunksPerTown", 64, 0, Integer.MAX_VALUE);
     public static final ForgeConfigSpec.IntValue QUARTERS = BUILDER.defineInRange("maxQuartersPerTown", 128, 0, 10000);
     public static final ForgeConfigSpec.IntValue VOLUME = BUILDER.defineInRange("maxCuboidVolume", 16384, 1, 16000000);
     public static final ForgeConfigSpec.IntValue PARTS = BUILDER.defineInRange("maxCuboidsPerQuarter", 16, 1, 128);
@@ -27,6 +36,12 @@ public final class TerritoryConfig {
     public static final ForgeConfigSpec.IntValue NATION_CREATION_GOLD_COST;
     public static final ForgeConfigSpec.IntValue CLAIM_GOLD_COST;
     public static final ForgeConfigSpec.BooleanValue REFUND_ON_UNCLAIM;
+    public static final ForgeConfigSpec.BooleanValue GRANT_TOWN_CLAIM_CAPACITY_IN_OPAC;
+    public static final ForgeConfigSpec.IntValue CLAIM_LIMIT_LEVEL_1;
+    public static final ForgeConfigSpec.IntValue CLAIM_LIMIT_LEVEL_2;
+    public static final ForgeConfigSpec.IntValue CLAIM_LIMIT_LEVEL_3;
+    public static final ForgeConfigSpec.IntValue CLAIM_LIMIT_LEVEL_4;
+    public static final ForgeConfigSpec.IntValue CLAIM_LIMIT_LEVEL_5;
 
     public static final ForgeConfigSpec.BooleanValue MAP_ENABLED;
     public static final ForgeConfigSpec.EnumValue<MapMode> DEFAULT_MAP_MODE;
@@ -156,6 +171,7 @@ public final class TerritoryConfig {
     public static final ForgeConfigSpec.BooleanValue INDUSTRY_ALLOW_MUNICIPAL_FACTORIES;
     public static final ForgeConfigSpec.BooleanValue INDUSTRY_ALLOW_STATE_FACTORIES;
     public static final ForgeConfigSpec.BooleanValue INDUSTRY_REQUIRE_INDUSTRIAL_PLOT;
+    public static final ForgeConfigSpec.BooleanValue INDUSTRY_REQUIRE_ADMIN_APPROVAL;
     public static final ForgeConfigSpec.IntValue INDUSTRY_MAX_FACTORIES_SERVER;
     public static final ForgeConfigSpec.IntValue INDUSTRY_MAX_FACTORIES_PER_TOWN;
 
@@ -308,6 +324,27 @@ public final class TerritoryConfig {
         REFUND_ON_UNCLAIM = BUILDER
                 .comment("Whether unclaiming a paid town chunk refunds Gold Ingots.")
                 .define("refundOnUnclaim", false);
+        GRANT_TOWN_CLAIM_CAPACITY_IN_OPAC = BUILDER
+                .comment("Automatically expand a town mayor's OPAC claim capacity by their town's level-based claim limit so City/Metropolis towns are not capped at OPAC's default 500-chunk personal limit. Personal (non-town) OPAC claims stay capped at OPAC's base limit.")
+                .define("grantTownClaimCapacityInOpac", true);
+
+        BUILDER.push("levelLimits");
+        CLAIM_LIMIT_LEVEL_1 = BUILDER
+                .comment("Maximum linked OPAC chunks for a Level 1 town (Settlement / Yerleşim).")
+                .defineInRange("level1Settlement", DEFAULT_CLAIM_LIMIT_LEVEL_1, 0, Integer.MAX_VALUE);
+        CLAIM_LIMIT_LEVEL_2 = BUILDER
+                .comment("Maximum linked OPAC chunks for a Level 2 town (Village / Köy).")
+                .defineInRange("level2Village", DEFAULT_CLAIM_LIMIT_LEVEL_2, 0, Integer.MAX_VALUE);
+        CLAIM_LIMIT_LEVEL_3 = BUILDER
+                .comment("Maximum linked OPAC chunks for a Level 3 town (Town / Kasaba).")
+                .defineInRange("level3Town", DEFAULT_CLAIM_LIMIT_LEVEL_3, 0, Integer.MAX_VALUE);
+        CLAIM_LIMIT_LEVEL_4 = BUILDER
+                .comment("Maximum linked OPAC chunks for a Level 4 town (City / Şehir).")
+                .defineInRange("level4City", DEFAULT_CLAIM_LIMIT_LEVEL_4, 0, Integer.MAX_VALUE);
+        CLAIM_LIMIT_LEVEL_5 = BUILDER
+                .comment("Maximum linked OPAC chunks for a Level 5 town (Metropolis / Metropol). Ensure OPAC maxPlayerClaims is at least this high for mayors to use the full limit.")
+                .defineInRange("level5Metropolis", DEFAULT_CLAIM_LIMIT_LEVEL_5, 0, Integer.MAX_VALUE);
+        BUILDER.pop();
         BUILDER.pop();
 
         BUILDER.push("politicalMap");
@@ -590,6 +627,9 @@ public final class TerritoryConfig {
         INDUSTRY_ALLOW_MUNICIPAL_FACTORIES = BUILDER.define("allowMunicipalFactories", true);
         INDUSTRY_ALLOW_STATE_FACTORIES = BUILDER.define("allowStateFactories", true);
         INDUSTRY_REQUIRE_INDUSTRIAL_PLOT = BUILDER.define("requireIndustrialPlot", true);
+        INDUSTRY_REQUIRE_ADMIN_APPROVAL = BUILDER
+                .comment("Create machines on industrial land get no power until an admin approves the factory (/factory request).")
+                .define("requireAdminApproval", true);
         INDUSTRY_MAX_FACTORIES_SERVER = BUILDER.comment("0 disables global cap.")
                 .defineInRange("maxFactoriesServer", 0, 0, 100000);
         INDUSTRY_MAX_FACTORIES_PER_TOWN = BUILDER.comment("0 disables per-town cap.")
@@ -806,7 +846,50 @@ public final class TerritoryConfig {
     public static final ForgeConfigSpec.EnumValue<GeoNaming> GEO_NAMING = BUILDER.defineEnum("geography.namingMode",GeoNaming.MODERN);
     public static final ForgeConfigSpec.IntValue GEO_YEAR = BUILDER.defineInRange("geography.referenceYear",1936,1,9999);
     public static final ForgeConfigSpec.IntValue GEO_LABELS = BUILDER.defineInRange("geography.maxLabels",100,1,150);
+    public static final ForgeConfigSpec.IntValue JUSTICE_MAX_MINUTES = BUILDER
+            .comment("Longest sentence a mayor or deputy can give with /town jail, in minutes.")
+            .defineInRange("justice.maxSentenceMinutes", 1440, 1, 525600);
+    public static final ForgeConfigSpec.BooleanValue JUSTICE_OFFLINE_TIME = BUILDER
+            .comment("Whether a sentence also runs while the prisoner is offline. When false, only time spent online in jail counts.")
+            .define("justice.offlineTimeCounts", true);
+    public static final ForgeConfigSpec.BooleanValue JUSTICE_OUTLAWS_IN_WAR = BUILDER
+            .comment("Whether outlaws are still kept out while their side is in an active war against the town.",
+                    "When true, a town can make itself unattackable by outlawing its enemies.")
+            .define("justice.enforceOutlawsInActiveWar", false);
     public static final ForgeConfigSpec SPEC = BUILDER.build();
+
+    public static ForgeConfigSpec.IntValue claimLimitOption(int level) {
+        return switch (Math.max(1, Math.min(5, level))) {
+            case 1 -> CLAIM_LIMIT_LEVEL_1;
+            case 2 -> CLAIM_LIMIT_LEVEL_2;
+            case 3 -> CLAIM_LIMIT_LEVEL_3;
+            case 4 -> CLAIM_LIMIT_LEVEL_4;
+            default -> CLAIM_LIMIT_LEVEL_5;
+        };
+    }
+
+    public static int defaultClaimLimitForLevel(int level) {
+        return switch (Math.max(1, Math.min(5, level))) {
+            case 1 -> DEFAULT_CLAIM_LIMIT_LEVEL_1;
+            case 2 -> DEFAULT_CLAIM_LIMIT_LEVEL_2;
+            case 3 -> DEFAULT_CLAIM_LIMIT_LEVEL_3;
+            case 4 -> DEFAULT_CLAIM_LIMIT_LEVEL_4;
+            default -> DEFAULT_CLAIM_LIMIT_LEVEL_5;
+        };
+    }
+
+    public static int claimLimitForLevel(int level) {
+        int clamped = Math.max(1, Math.min(5, level));
+        return SPEC.isLoaded() ? claimLimitOption(clamped).get() : defaultClaimLimitForLevel(clamped);
+    }
+
+    public static int maxTownClaimLimit() {
+        int max = 0;
+        for (int level = 1; level <= 5; level++) {
+            max = Math.max(max, claimLimitForLevel(level));
+        }
+        return max;
+    }
 
     private TerritoryConfig() {}
 }

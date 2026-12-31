@@ -61,7 +61,10 @@ public final class Manpower {
         int soldiers = Math.max(data.activeSoldiers(nation), 0);
         var law = data.law(nation);
         int percent = MilitaryConfig.percent(law);
-        int quota = (int) Math.floor(adults * (double) percent / 100.0);
+        double recruitCapMod = dev.zeorez.historicalnations.ideology.NationalModifierEngine.get(world, nation)
+                .value(dev.zeorez.historicalnations.ideology.ModifierType.MILITARY_RECRUITMENT_CAPACITY);
+        double effMult = Math.abs(recruitCapMod) < 1e-6 ? 1.0 : Math.max(0.60, Math.min(1.50, 1.0 + recruitCapMod));
+        int quota = (int) Math.floor(adults * ((double) percent / 100.0) * effMult);
         int reserved = data.reserved(nation);
         int remaining = Math.max(0, quota - soldiers - reserved);
         int available = Math.min(remaining, eligible);

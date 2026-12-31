@@ -87,7 +87,7 @@ final class WarIntegrationTest {
         var opacClaims = OpenPACServerAPI.get(server).getServerClaimsManager();
         var territories = new TownTerritories(server);
 
-        TerritoryConfig.LIMIT.set(64);
+        TerritoryConfig.CLAIM_LIMIT_LEVEL_1.set(64);
         ServerConfig.CONFIG.maxPlayerClaims.set(128);
 
         // Found Germany (Berlin at chunk 20,0) and Kingdom of Yugoslavia (Belgrade at chunks 22,0 .. 25,0; Novi Sad at 22,1)
@@ -395,7 +395,7 @@ final class WarIntegrationTest {
         var opacClaims = OpenPACServerAPI.get(server).getServerClaimsManager();
         var territories = new TownTerritories(server);
 
-        TerritoryConfig.LIMIT.set(64);
+        TerritoryConfig.CLAIM_LIMIT_LEVEL_1.set(64);
         ServerConfig.CONFIG.maxPlayerClaims.set(128);
         WarSchedule.setOverrideMode(WarSchedule.OverrideMode.FORCE_OPEN);
 

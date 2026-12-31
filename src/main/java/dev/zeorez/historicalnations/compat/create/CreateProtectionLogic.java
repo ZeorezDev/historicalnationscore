@@ -12,6 +12,7 @@ import dev.zeorez.historicalnations.api.Nation;
 import dev.zeorez.historicalnations.api.ParcelView;
 import dev.zeorez.historicalnations.core.Territory;
 import dev.zeorez.historicalnations.core.WorldRegistry;
+import dev.zeorez.historicalnations.industry.FactoryApproval;
 import dev.zeorez.historicalnations.industry.IndustryBridge;
 import dev.zeorez.historicalnations.integration.TownTerritories;
 import dev.zeorez.historicalnations.map.WorldBoundsEnforcer;
@@ -300,6 +301,14 @@ public final class CreateProtectionLogic {
         return data.wars.findOngoingWarBetween(actorEntity, targetEntity, false).isPresent();
     }
 
+    private static boolean blockedByApproval(ServerLevel level, BlockPos pos, @Nullable BlockEntity machineBe) {
+        if (!FactoryApproval.holdsPower(level, pos)) return false;
+        // Callers such as the millstone guard cancel the tick that would normally stop the machine.
+        if (machineBe instanceof PowerHoldAccess power) power.hnc$recheckPower();
+        telemetryHook.onMachineBlocked(level, pos, "BLOCKED", FactoryApproval.HELD_KEY);
+        return true;
+    }
+
     /**
      * Validates stationary machine zone policy + source authority + target authority.
      */
@@ -327,6 +336,7 @@ public final class CreateProtectionLogic {
             }
         }
 
+        if (blockedByApproval(level, machinePos, machineBe)) return false;
         if (!canActorPerformAt(level, machinePos, ownerId, "INTERACT", Blocks.STONE.defaultBlockState())) {
             telemetryHook.onMachineBlocked(level, machinePos, "PERMISSION_DENIED", "hn.industry.err.machine_permission_denied");
             return false;
@@ -361,6 +371,8 @@ public final class CreateProtectionLogic {
             telemetryHook.onMachineBlocked(level, machinePos, "BLOCKED", violation);
             return false;
         }
+
+        if (blockedByApproval(level, machinePos, machineBe)) return false;
 
         // If inside a town parcel where an owner is recorded, verify the machine owner has not been evicted/suspended
         Optional<ParcelView> pv = PropertyBook.effectiveParcel(level.getServer(), level.dimension().location(), machinePos);

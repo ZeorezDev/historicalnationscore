@@ -59,6 +59,8 @@ public enum OfficeActions {
 
     public record Result(boolean success, Component message) {}
     public Result perform(ServerPlayer player, UUID target, boolean national, String value) {
+        if (dev.zeorez.historicalnations.property.Justice.isPrisoner(player))
+            return new Result(false, Component.translatable("historical_nations.jail_denied"));
         var data=WorldRegistry.get(player.server);
         if (!allowed(data,player.getUUID(),target,national).contains(this))
             return new Result(false, Component.translatable("hn.panel.denied"));

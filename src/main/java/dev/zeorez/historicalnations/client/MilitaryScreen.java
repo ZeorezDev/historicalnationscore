@@ -285,7 +285,8 @@ public final class MilitaryScreen extends Screen {
         Hoi4Assets.drawHeaderBar(gg, left + 8, top + 5, panelW - 40, 22);
         MutableComponent heading = Component.translatable("hn.military.title");
         if (data.contains("nationName")) heading.append(Component.literal(" — " + data.getString("nationName")));
-        gg.drawString(font, fit(heading.getString(), panelW - 60), left + 16, top + 12, 0xFFF1E3B8, true);
+        int inset=data.hasUUID("nation") && FlagRenderer.draw(gg,true,data.getUUID("nation"),left+14,top+9,21,14)?25:0;
+        gg.drawString(font, fit(heading.getString(), panelW - 60 - inset), left + 16 + inset, top + 12, 0xFFF1E3B8, true);
         int x = left + 14, y = top + 54, w = panelW - 28;
         if (!data.contains("tab")) {
             center(gg, Component.translatable("hn.military.loading"), y + 60, 0xFFBFB59A);

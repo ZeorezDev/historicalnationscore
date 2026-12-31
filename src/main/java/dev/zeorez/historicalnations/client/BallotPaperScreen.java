@@ -23,7 +23,6 @@ public final class BallotPaperScreen extends Screen {
     private static ResourceLocation texture(String id){return new ResourceLocation("historical_nations","textures/gui/"+id+".png");}
     private final CompoundTag payload;
     private final ListTag elections;
-    private final Map<UUID,ResourceLocation> portraits=new HashMap<>();
     private int index,page,chosen=-1;
     private boolean waiting;
     private long stamped;
@@ -88,17 +87,9 @@ public final class BallotPaperScreen extends Screen {
         }
     }
     private void loadPortrait(CompoundTag c){
-        UUID id=c.getUUID("player");if(portraits.containsKey(id))return;
-        var info=minecraft.getConnection()==null?null:minecraft.getConnection().getPlayerInfo(id);
-        portraits.put(id,info==null?DefaultPlayerSkin.getDefaultSkin(id):info.getSkinLocation());
-        if(info==null) {
-            var profile=new GameProfile(id,c.getString("name"));
-            java.util.concurrent.CompletableFuture.supplyAsync(()->minecraft.getMinecraftSessionService().fillProfileProperties(profile,true),Util.backgroundExecutor())
-                    .thenAcceptAsync(filled->{if(filled!=null && minecraft.screen==this)
-                        minecraft.getSkinManager().registerSkins(filled,(type,loc,texture)->{
-                            if(type==MinecraftProfileTexture.Type.SKIN) portraits.put(id,loc);
-                        },true);},minecraft).exceptionally(error->null);
-        }
+        if (minecraft == null || !c.hasUUID("player")) return;
+        // Trigger live HOS Skin / fallback prefetch without caching stale textures
+        PlayerSkinResolver.resolve(minecraft, c.getUUID("player"), c.getString("name"));
     }
     private void submit(boolean reissue){
         if(waiting || !reissue && chosen<0)return;
@@ -195,11 +186,12 @@ public final class BallotPaperScreen extends Screen {
                     g.fill(middle - 14, curY, middle + 14, curY + 1, 0xff000000 | color);
                     curY += 3;
 
-                    // Candidate Minecraft Skin Portrait & Candidate Name
+                    // Candidate Minecraft Skin Portrait & Candidate Name (live HOS Skin + PlayerInfo resolution)
                     int portrait = Math.max(8, Math.min(34, bodyBottom - curY - 11));
                     if (portrait >= 8) {
-                        PlayerFaceRenderer.draw(g, portraits.getOrDefault(c.getUUID("player"),
-                                DefaultPlayerSkin.getDefaultSkin(c.getUUID("player"))),
+                        PlayerSkinResolver.drawFace(g, minecraft,
+                                c.hasUUID("player") ? c.getUUID("player") : null,
+                                c.getString("name"),
                                 middle - portrait / 2, curY, portrait);
                         curY += portrait + 2;
                     }

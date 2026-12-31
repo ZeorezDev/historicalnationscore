@@ -73,7 +73,8 @@ public final class MilitaryClient {
             if (!ClientMilitaryState.factionsDisabled() || !factionScreen(event.getNewScreen())) return;
             event.setCanceled(true);
             var mc = Minecraft.getInstance();
-            if (mc.player != null) mc.player.displayClientMessage(Component.translatable("hn.military.factions_disabled"), false);
+            // Immersive Vehicles opens its panel with the same default key (U), so a driver did not ask for the faction screen.
+            if (mc.player != null && !mc.player.isPassenger()) mc.player.displayClientMessage(Component.translatable("hn.military.factions_disabled"), false);
         }
 
         /** Removes the faction entry from the native command screen while keeping every other control. */

@@ -78,6 +78,10 @@ public final class TownTerritories {
         return (int) data.territoryLocations(town).stream().filter(pos -> verified(pos) != null).count();
     }
 
+    public int claimLimit(UUID town) {
+        return data.townClaimLimit(town);
+    }
+
     public void transferMayor(ServerPlayer player, UUID successor) throws CommandSyntaxException {
         Town town = mayor(player);
         data.territoryLocations(town.id()).forEach(this::verified);
@@ -97,8 +101,11 @@ public final class TownTerritories {
             throw error("outside_world_bounds");
         }
         if (verified(pos) != null || claims.get(pos.dimension(), pos.x(), pos.z()) != null) throw error("land_occupied");
-        if (TerritoryConfig.LIMIT.get() < 1) throw error("land_limit");
-        checkOpacClaimPermission(player,pos);
+        if (TerritoryConfig.claimLimitForLevel(1) < 1) throw error("land_limit");
+        TerritoryHooks.runInFoundingClaim(player.getUUID(), () -> {
+            checkOpacClaimPermission(player, pos);
+            return null;
+        });
 
         int cost = GoldCosts.townCreationCost();
         if (cost > 0 && !GoldCosts.hasGold(player, cost)) {
@@ -113,7 +120,7 @@ public final class TownTerritories {
         Location pos=location(player);
         int cost=GoldCosts.townCreationCost();
         UUID townId = UUID.randomUUID();
-        int subIndex = claimInOpac(player, townId, pos);
+        int subIndex = TerritoryHooks.runInFoundingClaim(player.getUUID(), () -> claimInOpac(player, townId, pos));
         var link = new Territory(townId, player.getUUID(), subIndex, 0);
         if (!matches(link, claims.get(pos.dimension(), pos.x(), pos.z()))) {
             var actual=claims.get(pos.dimension(),pos.x(),pos.z());
@@ -144,7 +151,8 @@ public final class TownTerritories {
         }
         if (verified(pos) != null || claims.get(pos.dimension(), pos.x(), pos.z()) != null) throw error("land_occupied");
         int existing = count(town.id());
-        if (existing >= TerritoryConfig.LIMIT.get()) throw error("land_limit");
+        int townLimit = claimLimit(town.id());
+        if (existing >= townLimit) throw townLimitReached(existing, townLimit, data.townLevel(town.id()));
         if (existing == 0) {
             var city = dev.zeorez.historicalnations.geography.Geography.get(server).here(player);
             if (!town.id().equals(data.linkedTown(city.id()))) throw error("land_not_adjacent");
@@ -161,7 +169,8 @@ public final class TownTerritories {
             if (!adjacent) throw error("land_not_adjacent");
         }
 
-        int cost = GoldCosts.claimCost();
+        UUID claimNation = data.getTownNation(town.id()).map(Nation::id).orElse(null);
+        int cost = GoldCosts.claimCostForNation(data, claimNation);
         if (cost > 0 && !GoldCosts.hasGold(player, cost)) {
             throw GoldCosts.insufficientGold(cost, GoldCosts.countGold(player));
         }
@@ -185,6 +194,112 @@ public final class TownTerritories {
             rollbackOpacClaim(player, pos);
             throw ex;
         }
+    }
+
+    /** chunks: free land connected to the town, nearest first. skipped: requested chunks that are taken, out of bounds or not connected. */
+    public record ClaimPlan(java.util.List<Location> chunks, int skipped, long price, int gold) {}
+
+    /** Checks a multi-chunk purchase without changing anything. A lack of gold is reported in the plan, not refused. */
+    public ClaimPlan planClaims(ServerPlayer player, java.util.Collection<Location> requested) throws CommandSyntaxException {
+        Town town = mayor(player);
+        var wanted = new java.util.LinkedHashSet<>(requested);
+        if (wanted.isEmpty()) throw error("bulk_none");
+        if (wanted.size() > dev.zeorez.historicalnations.map.BulkClaim.MAX_CHUNKS) throw error("land_limit");
+        int existing = count(town.id());
+        // The first chunk has to be claimed on the spot, inside the founding zone.
+        if (existing == 0) throw error("bulk_first");
+
+        var free = new java.util.LinkedHashSet<Location>();
+        for (Location pos : wanted) {
+            if (dev.zeorez.historicalnations.map.WorldBoundsEnforcer.isChunkInsideBounds(server, pos.dimension(), pos.x(), pos.z())
+                    && verified(pos) == null && claims.get(pos.dimension(), pos.x(), pos.z()) == null) free.add(pos);
+        }
+        // Grow outwards from the town, as repeated single claims would.
+        var ordered = new java.util.LinkedHashSet<Location>();
+        var queue = new java.util.ArrayDeque<Location>();
+        for (Location pos : free) {
+            for (Location next : neighbours(pos)) {
+                Territory link = verified(next);
+                if (link != null && town.id().equals(link.town())) {
+                    ordered.add(pos);
+                    queue.add(pos);
+                    break;
+                }
+            }
+        }
+        while (!queue.isEmpty()) {
+            for (Location next : neighbours(queue.remove())) {
+                if (free.contains(next) && ordered.add(next)) queue.add(next);
+            }
+        }
+        if (ordered.isEmpty()) throw error("bulk_none");
+
+        int townLimit = claimLimit(town.id());
+        long room = Math.max(0L, (long) townLimit - existing);
+        if (ordered.size() > room) {
+            throw limit("bulk_town_limit", ordered.size(), room, townLimit,
+                    Component.translatable("hn.panel.level_" + data.townLevel(town.id())));
+        }
+        checkOpacClaimPermission(player, ordered.iterator().next());
+        long opacRoom = Math.max(0L, (long) claims.getPlayerFullClaimLimit(player) - claims.getPlayerInfo(player.getUUID()).getClaimCount());
+        if (ordered.size() > opacRoom) throw limit("bulk_opac_limit", ordered.size(), opacRoom, claims.getPlayerFullClaimLimit(player));
+
+        UUID claimNation = data.getTownNation(town.id()).map(Nation::id).orElse(null);
+        int eachCost = GoldCosts.claimCostForNation(data, claimNation);
+        return new ClaimPlan(java.util.List.copyOf(ordered), wanted.size() - ordered.size(),
+                (long) eachCost * ordered.size(), GoldCosts.countGold(player));
+    }
+
+    /** Buys every requested chunk for exactly the price the player agreed to, or changes nothing. */
+    public ClaimPlan claimMany(ServerPlayer player, java.util.Collection<Location> requested, long agreedPrice) throws CommandSyntaxException {
+        ClaimPlan plan = planClaims(player, requested);
+        if (plan.skipped() > 0 || plan.price() != agreedPrice) throw error("bulk_changed");
+        if (plan.gold() < plan.price()) throw GoldCosts.insufficientGold((int) Math.min(Integer.MAX_VALUE, plan.price()), plan.gold());
+
+        Town town = mayor(player);
+        UUID claimNation = data.getTownNation(town.id()).map(Nation::id).orElse(null);
+        int price = (int) plan.price(), each = GoldCosts.claimCostForNation(data, claimNation);
+        var links = new java.util.LinkedHashMap<Location, Territory>();
+        boolean paid = false, done = false;
+        try {
+            for (Location pos : plan.chunks()) {
+                int subIndex = claimInOpac(player, town.id(), pos);
+                var link = new Territory(town.id(), player.getUUID(), subIndex, each);
+                links.put(pos, link);
+                if (!matches(link, claims.get(pos.dimension(), pos.x(), pos.z()))) throw error("land_changed");
+            }
+            paid = GoldCosts.takeGold(player, price);
+            if (!paid) throw GoldCosts.insufficientGold(price, GoldCosts.countGold(player));
+            for (var e : links.entrySet()) data.link(e.getKey(), e.getValue());
+            done = true;
+        } finally {
+            if (!done) {
+                // Every planned chunk was free a moment ago, so whatever this player holds there now comes from this purchase.
+                for (Location pos : plan.chunks()) {
+                    if (links.containsKey(pos) && links.get(pos).equals(data.territory(pos))) data.unlink(pos);
+                    var held = claims.get(pos.dimension(), pos.x(), pos.z());
+                    if (held != null && player.getUUID().equals(held.getPlayerId())) rollbackOpacClaim(player, pos);
+                }
+                if (paid && price > 0) GoldCosts.giveGold(player, price);
+            }
+        }
+        return new ClaimPlan(plan.chunks(), 0, plan.price(), GoldCosts.countGold(player));
+    }
+
+    private static java.util.List<Location> neighbours(Location pos) {
+        return net.minecraft.core.Direction.Plane.HORIZONTAL.stream()
+                .map(d -> new Location(pos.dimension(), pos.x() + d.getStepX(), pos.z() + d.getStepZ())).toList();
+    }
+
+    private static CommandSyntaxException limit(String key, Object... args) {
+        return new SimpleCommandExceptionType(Component.translatable("historical_nations." + key, args)).create();
+    }
+
+    private static CommandSyntaxException townLimitReached(int existing, int max, int level) {
+        return new SimpleCommandExceptionType(Component.translatable("historical_nations.land_limit")
+                .append(" ")
+                .append(Component.translatable("historical_nations.land_limit_detail",
+                        existing, max, Component.translatable("hn.panel.level_" + level)))).create();
     }
 
     private void checkOpacClaimPermission(ServerPlayer player, Location pos) throws CommandSyntaxException {
@@ -214,11 +329,13 @@ public final class TownTerritories {
         }
         if (profile == null || profile.isBeingDeleted() || !profile.getEffective(PlayerConfigOptions.PROTECT_CLAIMED_CHUNKS))
             throw error("land_profile");
-        var result = claims.tryToClaim(pos.dimension(), player.getUUID(), profile.getSubIndex(),
-                pos.dimension(), pos.x(), pos.z(), pos.x(), pos.z(), false);
+        int subIndex = profile.getSubIndex();
+        var result = TerritoryHooks.runInTownClaim(() ->
+                claims.tryToClaim(pos.dimension(), player.getUUID(), subIndex,
+                        pos.dimension(), pos.x(), pos.z(), pos.x(), pos.z(), false));
         if (result.getResultType() != ClaimResult.Type.SUCCESSFUL_CLAIM)
             throw new SimpleCommandExceptionType(result.getMessage()).create();
-        return profile.getSubIndex();
+        return subIndex;
     }
 
     private void rollbackOpacClaim(ServerPlayer player, Location pos) {
@@ -287,8 +404,8 @@ public final class TownTerritories {
             incomingPerMayor.merge(targetTown.mayor(), 1, Integer::sum);
         }
 
-        int maxTownChunks = TerritoryConfig.LIMIT.get();
         for (var e : incomingPerTown.entrySet()) {
+            int maxTownChunks = claimLimit(e.getKey());
             if (count(e.getKey()) + e.getValue() > maxTownChunks) {
                 throw new dev.zeorez.historicalnations.core.RuleViolation("land_limit");
             }
@@ -303,8 +420,7 @@ public final class TownTerritories {
             }
             int currentOpacClaims = claims.hasPlayerInfo(targetTown.mayor())
                     ? claims.getPlayerInfo(targetTown.mayor()).getClaimCount() : 0;
-            int maxOpacClaims = ServerConfig.CONFIG.maxPlayerClaims.get()
-                    + mayorCfg.getEffective(PlayerConfigOptions.BONUS_CHUNK_CLAIMS);
+            int maxOpacClaims = claims.getPlayerFullClaimLimit(targetTown.mayor());
             if (currentOpacClaims + incomingPerMayor.getOrDefault(targetTown.mayor(), 0) > maxOpacClaims) {
                 throw new dev.zeorez.historicalnations.core.RuleViolation("land_limit");
             }

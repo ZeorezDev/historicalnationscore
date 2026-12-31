@@ -206,6 +206,7 @@ public final class ClientMapState implements MapNetwork.ClientHandler {
 
     @Override
     public void onIndustry(dev.zeorez.historicalnations.industry.IndustryMap.Result r) { if(net.minecraft.client.Minecraft.getInstance().screen instanceof PoliticalMapScreen map) map.industryResult(r); }
+    public void onBulkClaim(dev.zeorez.historicalnations.map.BulkClaim.Result r) { if(net.minecraft.client.Minecraft.getInstance().screen instanceof PoliticalMapScreen map) map.claims.result(r); }
     public void onAtlas(dev.zeorez.historicalnations.geography.AtlasNetwork.Result r) {
         var mc=net.minecraft.client.Minecraft.getInstance();
         switch(r.view()){

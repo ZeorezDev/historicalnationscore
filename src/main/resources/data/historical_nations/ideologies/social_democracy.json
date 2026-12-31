@@ -1,0 +1,66 @@
+{
+  "id": "SOCIAL_DEMOCRACY",
+  "enabled": true,
+  "sortOrder": 2,
+  "colorHex": "#C74350",
+  "accentHex": "#F0D082",
+  "iconId": "social_democracy",
+  "neutralIconId": "social_democracy",
+  "titleKey": "hn.ideology.social_democracy.title",
+  "descKey": "hn.ideology.social_democracy.desc",
+  "characteristicsKeys": [
+    "hn.ideology.social_democracy.char1",
+    "hn.ideology.social_democracy.char2",
+    "hn.ideology.social_democracy.char3"
+  ],
+  "advantagesKeys": [
+    "hn.ideology.social_democracy.adv1",
+    "hn.ideology.social_democracy.adv2"
+  ],
+  "disadvantagesKeys": [
+    "hn.ideology.social_democracy.dis1",
+    "hn.ideology.social_democracy.dis2"
+  ],
+  "compatibleGovernments": [
+    "PRESIDENTIAL_REPUBLIC",
+    "PARLIAMENTARY_REPUBLIC",
+    "CONSTITUTIONAL_MONARCHY"
+  ],
+  "defaultGovernment": "PARLIAMENTARY_REPUBLIC",
+  "defaultEconomicModel": "MIXED_ECONOMY",
+  "defaultElectionPolicies": {
+    "PRESIDENTIAL_REPUBLIC": "MANDATORY",
+    "PARLIAMENTARY_REPUBLIC": "MANDATORY",
+    "CONSTITUTIONAL_MONARCHY": "MANDATORY"
+  },
+  "defaultPolicies": {
+    "ECONOMIC_OWNERSHIP": "MIXED_ECONOMY",
+    "PUBLIC_WELFARE": "COMPREHENSIVE_WELFARE",
+    "TAXATION_POLICY": "PROGRESSIVE_TAXATION",
+    "POLITICAL_PARTY_RULES": "MULTIPARTY_FREE",
+    "AGRICULTURAL_POLICY": "AGRICULTURAL_SUBSIDIES_RURAL_SERVICES"
+  },
+  "modifiers": {
+    "citizenSatisfaction": 0.12,
+    "immigrationAttractiveness": 0.12,
+    "agriculturalProductivity": 0.06,
+    "nationalStability": 6.0,
+    "governmentExpenditure": 0.12,
+    "administrativeCosts": 0.08,
+    "militaryRecruitmentCapacity": -0.05,
+    "agriculturalCropGrowth": 0.10,
+    "agriculturalHarvestYield": 0.10,
+    "livestockProductivity": 0.10,
+    "npcFarmerEfficiency": 0.10
+  },
+  "baseReformDurationHistDays": 14,
+  "baseReformCooldownHistDays": 30,
+  "baseReformStabilityCost": 8,
+  "requiresParliamentApproval": true,
+  "requiresReferendum": false,
+  "requiresPartyCongress": false,
+  "restrictCompetitiveElectionsInOneParty": false,
+  "maxAllianceSlotDelta": 1,
+  "diplomaticGroup": "DEMOCRATIC",
+  "hostileIdeologyGroups": ["FASCIST"]
+}

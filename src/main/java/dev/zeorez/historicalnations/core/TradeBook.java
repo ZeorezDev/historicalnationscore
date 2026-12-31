@@ -30,7 +30,7 @@ final class TradeBook {
         require(price > 0, "bad_amount");
         expire();
         var offer = new TradeOffer(UUID.randomUUID(), seller.getUUID(),buyer.getUUID(),origin,destination,
-                hand.copyWithCount(amount),price,data.ledger.currency(currency),dutyRate(origin,destination),now()+120);
+                hand.copyWithCount(amount),price,data.ledger.currency(currency),dutyRate(origin,destination,hand),now()+120);
         offer.total();
         require(offers.values().stream().filter(o -> o.seller().equals(offer.seller())).limit(32).count() < 32, "trade_limit");
         offers.put(offer.id(),offer);
@@ -59,14 +59,32 @@ final class TradeBook {
         require(data.country(seller.getUUID()).id().equals(o.origin()) && data.country(buyer.getUUID()).id().equals(o.destination()),
                 "trade_requote");
         checkBorders(o.origin(),o.destination());
-        require(dutyRate(o.origin(),o.destination()) == o.tariffBps(), "trade_requote");
+        require(dutyRate(o.origin(),o.destination(),o.goods()) == o.tariffBps(), "trade_requote");
         var placement = o.placement(seller,buyer);
         var remainder = seller.getMainHandItem().copyWithCount(seller.getMainHandItem().getCount() - o.goods().getCount());
         data.ledger.settleGoods(o);
         seller.getInventory().items.set(seller.getInventory().selected,remainder.isEmpty() ? ItemStack.EMPTY : remainder);
         placement.forEach(buyer.getInventory().items::set);
         remove(o.id());
-        if (!o.origin().equals(o.destination())) stats.completed(o);
+        if (!o.origin().equals(o.destination())) {
+            stats.completed(o);
+            if (isAgriculturalGood(o.goods())) {
+                int count = o.goods().getCount();
+                long value = o.price();
+                var exp = data.agriculture.tradeStats(o.origin());
+                exp.exportedItems += count;
+                exp.exportValueMinor += value;
+                int baseDuty = effectiveDutyRate(o.origin(), o.destination(), ItemStack.EMPTY);
+                if (baseDuty > o.tariffBps()) {
+                    long saved = Math.max(0L, (value * (baseDuty - o.tariffBps())) / 10_000L);
+                    exp.exportAdminSavingsMinor += saved;
+                }
+                var imp = data.agriculture.tradeStats(o.destination());
+                imp.importedItems += count;
+                imp.importValueMinor += value;
+                data.setDirty();
+            }
+        }
         seller.getInventory().setChanged();
         buyer.getInventory().setChanged();
     }
@@ -77,7 +95,75 @@ final class TradeBook {
         if (offers.values().removeIf(o -> o.expires() <= time)) data.setDirty();
     }
     int tariff(UUID nation) { available(); return tariffs.getOrDefault(nation,0); }
-    private int dutyRate(UUID origin, UUID destination) { return origin.equals(destination) ? 0 : tariff(destination); }
+    int effectiveDutyRate(UUID origin, UUID destination) {
+        return effectiveDutyRate(origin, destination, ItemStack.EMPTY);
+    }
+    int effectiveDutyRate(UUID origin, UUID destination, ItemStack goods) {
+        if (origin == null || destination == null || origin.equals(destination)) return 0;
+        int base = tariff(destination);
+        double destEff = dev.zeorez.historicalnations.ideology.NationalModifierEngine.get(data, destination)
+                .value(dev.zeorez.historicalnations.ideology.ModifierType.TRADE_EFFICIENCY);
+        double origEff = dev.zeorez.historicalnations.ideology.NationalModifierEngine.get(data, origin)
+                .value(dev.zeorez.historicalnations.ideology.ModifierType.TRADE_EFFICIENCY);
+        double avgEff = (destEff + origEff) * 0.5;
+        // Positive trade efficiency lowers cross-border tariff friction; negative (protectionism) adds friction.
+        // Zero currency minting: duty is always transferred strictly from buyer to importing nation treasury.
+        int adjusted;
+        if (Math.abs(avgEff) < 1e-6) {
+            adjusted = base;
+        } else if (base > 0) {
+            adjusted = (int) Math.round(base * Math.max(0.50, Math.min(1.50, 1.0 - avgEff)));
+        } else if (avgEff < 0.0) {
+            // Protectionist trade friction surcharge when statutory tariff is 0 (e.g., -10% trade efficiency -> +2.0% = 200 bps)
+            adjusted = (int) Math.round(Math.abs(avgEff) * 2000.0);
+        } else {
+            adjusted = 0;
+        }
+        // Apply exporting nation's Agricultural Export Administration Cost modifier (e.g. Agrarianism -15%) on real agricultural exports!
+        if (adjusted > 0 && isAgriculturalGood(goods)) {
+            double exportAdmin = dev.zeorez.historicalnations.ideology.NationalModifierEngine.get(data, origin)
+                    .value(dev.zeorez.historicalnations.ideology.ModifierType.AGRICULTURAL_EXPORT_ADMIN_COST);
+            if (Math.abs(exportAdmin) >= 1e-6) {
+                adjusted = (int) Math.round(adjusted * Math.max(0.60, Math.min(1.40, 1.0 + exportAdmin)));
+            }
+        }
+        return Math.max(0, Math.min(5000, adjusted));
+    }
+    private int dutyRate(UUID origin, UUID destination, ItemStack goods) { return effectiveDutyRate(origin, destination, goods); }
+
+    public static boolean isAgriculturalGood(ItemStack stack) {
+        if (stack == null || stack.isEmpty()) return false;
+        if (stack.is(dev.zeorez.historicalnations.population.PopulationService.FOOD_TAG)) return true;
+        if (stack.is(net.minecraftforge.common.Tags.Items.CROPS) || stack.is(net.minecraftforge.common.Tags.Items.SEEDS)) return true;
+        if (stack.is(net.minecraft.tags.ItemTags.WOOL)) return true;
+        var item = stack.getItem();
+        return item == net.minecraft.world.item.Items.WHEAT
+                || item == net.minecraft.world.item.Items.HAY_BLOCK
+                || item == net.minecraft.world.item.Items.BREAD
+                || item == net.minecraft.world.item.Items.CARROT
+                || item == net.minecraft.world.item.Items.POTATO
+                || item == net.minecraft.world.item.Items.BAKED_POTATO
+                || item == net.minecraft.world.item.Items.BEETROOT
+                || item == net.minecraft.world.item.Items.MELON_SLICE
+                || item == net.minecraft.world.item.Items.MELON
+                || item == net.minecraft.world.item.Items.PUMPKIN
+                || item == net.minecraft.world.item.Items.SUGAR_CANE
+                || item == net.minecraft.world.item.Items.SUGAR
+                || item == net.minecraft.world.item.Items.COCOA_BEANS
+                || item == net.minecraft.world.item.Items.SWEET_BERRIES
+                || item == net.minecraft.world.item.Items.EGG
+                || item == net.minecraft.world.item.Items.MILK_BUCKET
+                || item == net.minecraft.world.item.Items.LEATHER
+                || item == net.minecraft.world.item.Items.BEEF
+                || item == net.minecraft.world.item.Items.COOKED_BEEF
+                || item == net.minecraft.world.item.Items.PORKCHOP
+                || item == net.minecraft.world.item.Items.COOKED_PORKCHOP
+                || item == net.minecraft.world.item.Items.MUTTON
+                || item == net.minecraft.world.item.Items.COOKED_MUTTON
+                || item == net.minecraft.world.item.Items.CHICKEN
+                || item == net.minecraft.world.item.Items.COOKED_CHICKEN
+                || item == net.minecraft.world.item.Items.APPLE;
+    }
     void tariff(UUID actor,int bps) {
         available();
         var nation = data.country(actor);

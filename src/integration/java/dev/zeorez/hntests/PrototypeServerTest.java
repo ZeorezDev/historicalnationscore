@@ -150,6 +150,25 @@ public final class PrototypeServerTest {
         String phase = System.getProperty("hn.test.phase", "");
         MinecraftServer server = event.getServer();
         if (ran || phase.isEmpty() || event.phase != TickEvent.Phase.END || server.getTickCount() < 40) return;
+        if(phase.startsWith("rtp") && server.getTickCount()<1200) {
+            try { dev.zeorez.historicalnations.geography.Geography.get(server).atlas(); }
+            catch(CommandSyntaxException loading) { return; }
+        }
+        if(phase.equals("rtpEarth")) {
+            try {
+                if(!EarthTerrainTest.tick(server)) return;
+                LogUtils.getLogger().info("HN INTEGRATION PASS rtpEarth");
+            } catch(Throwable error) {
+                LogUtils.getLogger().error("HN INTEGRATION FAIL rtpEarth",error);
+            }
+            ran=true;
+            server.halt(false);
+            return;
+        }
+        if(phase.equals("bulkNetwork")) {
+            if(BulkClaimTest.network(server)) { ran=true; server.halt(false); }
+            return;
+        }
         if(phase.equals("warSetup") && server.getTickCount()%20!=0) return;
         if(phase.equals("populationBenchmark")) {
             try {
@@ -160,7 +179,7 @@ public final class PrototypeServerTest {
             }
             return;
         }
-        if((phase.startsWith("geo") || phase.startsWith("population") || phase.startsWith("military") || java.util.Set.of("shopSetup","travelSetup","warSetup","industrySetup","industryRestart","industryAbsent","industryNetwork","parliamentSetup","parliamentRestart","parliamentNetwork","notifySetup","notifyRestart","chronicleSetup","chronicleRestart","chronicleNetwork","partyVisualSetup","partyVisualRestart","partyVisualNetwork").contains(phase))
+        if((phase.startsWith("bulk") || phase.startsWith("flag") || phase.startsWith("justice") || phase.startsWith("geo") || phase.startsWith("population") || phase.startsWith("military") || phase.startsWith("ideology") || phase.startsWith("agriculture") || java.util.Set.of("shopSetup","travelSetup","warSetup","industrySetup","industryRestart","industryAbsent","industryNetwork","parliamentSetup","parliamentRestart","parliamentNetwork","notifySetup","notifyRestart","chronicleSetup","chronicleRestart","chronicleNetwork","partyVisualSetup","partyVisualRestart","partyVisualNetwork").contains(phase))
                 && server.getTickCount()<1200) {
             try { dev.zeorez.historicalnations.geography.Geography.get(server).atlas(); }
             catch(CommandSyntaxException loading){return;}
@@ -837,9 +856,15 @@ public final class PrototypeServerTest {
         try {
             var suite = new Suite(server);
             switch (phase) {
+                case "rtpSetup","rtpRestart","rtpLive" -> {
+                    ContinentalTest.run(suite,phase);
+                    if(phase.equals("rtpLive")) return;
+                }
                 case "industrySetup","industryRestart","industryAbsent" -> IndustryTest.run(suite,phase);
                 case "chronicleSetup","chronicleRestart" -> ChronicleTest.run(suite,phase);
                 case "partyVisualSetup","partyVisualRestart" -> PartyVisualTest.run(suite,phase);
+                case "justiceSetup","justiceRestart" -> JusticeTest.run(suite,phase);
+                case "flagSetup","flagRestart" -> FlagServerTest.run(suite,phase);
                 case "setup" -> suite.setup();
                 case "verify" -> suite.verify();
                 case "territorySetup" -> suite.territorySetup();
@@ -872,6 +897,7 @@ public final class PrototypeServerTest {
                     }
                     MilitaryServerTest.verify(suite,phase);
                 }
+                case "bulkSetup" -> BulkClaimTest.run(suite);
                 case "goldSetup" -> new GoldSettlementTest(suite).setup();
                 case "goldVerify" -> new GoldSettlementTest(suite).verify();
                 case "goldUpgrade" -> new GoldSettlementTest(suite).upgradeFromV6();
@@ -892,14 +918,17 @@ public final class PrototypeServerTest {
                 case "shopCrash" -> new ShopIntegrationTest(suite).crashBeforeFlush();
                 case "shopCrashVerify" -> new ShopIntegrationTest(suite).verifyCrashRecovery();
                 case "parliamentSetup", "parliamentRestart" -> ParliamentTest.run(suite, phase);
+                case "ideologySetup", "ideologyRestart" -> IdeologyServerTest.run(suite, phase);
+                case "agricultureSetup", "agricultureRestart" -> AgricultureServerTest.run(suite, phase);
                 case "notifySetup", "notifyRestart" -> TerritoryNotificationTest.run(suite, phase);
                 default -> throw new IllegalArgumentException("Unknown test phase " + phase);
             }
             LogUtils.getLogger().info("HN INTEGRATION PASS {}", phase);
         } catch (Throwable error) {
             LogUtils.getLogger().error("HN INTEGRATION FAIL " + phase, error);
+            if(phase.equals("rtpLive")) server.halt(false);
         } finally {
-            server.halt(false);
+            if(!phase.equals("rtpLive")) server.halt(false);
         }
     }
 
@@ -1021,18 +1050,21 @@ public final class PrototypeServerTest {
             command(netherMayor, "town claim", "land_claimed");
             checkCount(a, 2);
             a.setPos(-33, 80, 33);
-            int townLimit = TerritoryConfig.LIMIT.get();
-            check(townLimit == 16, "Unexpected default town limit");
+            int townLimit = TerritoryConfig.CLAIM_LIMIT_LEVEL_1.get();
+            check(townLimit == 16, "Unexpected default level 1 town limit");
             int nativeLimit = ServerConfig.CONFIG.maxPlayerClaims.get();
+            boolean grantOpac = TerritoryConfig.GRANT_TOWN_CLAIM_CAPACITY_IN_OPAC.get();
             try {
-                TerritoryConfig.LIMIT.set(2);
+                TerritoryConfig.CLAIM_LIMIT_LEVEL_1.set(2);
                 command(a, "town claim", "!land_limit");
-                TerritoryConfig.LIMIT.set(townLimit);
+                TerritoryConfig.CLAIM_LIMIT_LEVEL_1.set(townLimit);
+                TerritoryConfig.GRANT_TOWN_CLAIM_CAPACITY_IN_OPAC.set(false);
                 ServerConfig.CONFIG.maxPlayerClaims.set(2);
                 command(a, "town claim", "!gui.xaero_claims_claim_limit_reached");
                 check(claims.get(dim, -3, 2) == null, "Limit rejection wrote a claim");
             } finally {
-                TerritoryConfig.LIMIT.set(townLimit);
+                TerritoryConfig.CLAIM_LIMIT_LEVEL_1.set(townLimit);
+                TerritoryConfig.GRANT_TOWN_CLAIM_CAPACITY_IN_OPAC.set(grantOpac);
                 ServerConfig.CONFIG.maxPlayerClaims.set(nativeLimit);
             }
             var config = OpenPACServerAPI.get(server).getPlayerConfigManager().getLoadedConfig(a.getUUID());

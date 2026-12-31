@@ -18,12 +18,15 @@ public final class WorkerOrders {
         var data=PopulationData.get(level.getServer());
         var c=data.byEntity.get(worker.getUUID());
         if(c==null || c.state!=State.LOADED || c.job==null || c.employmentEnded || !c.id.equals(worker.getPersistentData().getUUID("HncCitizen"))
-                || !Workforce.permitted(level,pos,c.town,c.job.employer())
+                || !Workforce.permitted(level,pos,c.town,c.job.employer(),c.id)
                 || !dev.zeorez.historicalnations.property.ParcelProtection.permitsActor(level,pos,c.job.employer().actor(),
                         storage?"INTERACT":"DESTROY",level.getBlockState(pos))
                 || WorldRegistry.get(level.getServer()).shops.atChest(level.dimension().location(),pos)!=null) return false;
         var designation=data.sites.get(PopulationSites.site(level,pos));
-        if(designation!=null && (!storage || designation.use()!=Use.FOOD || !c.job.employer().municipal())) return false;
+        if(designation!=null) {
+            boolean entPublicDepot = storage && designation.use()==Use.FOOD && isEnterprisePublicWorker(level, c.id);
+            if(!storage || designation.use()!=Use.FOOD || (!c.job.employer().municipal() && !entPublicDepot)) return false;
+        }
         if(storage && !singleStorage(level,pos)) return false;
         try { return NativeWorkers.owns(worker,c.job.employer().actor()); }
         catch(ReflectiveOperationException | LinkageError ex) { return false; }
@@ -38,7 +41,17 @@ public final class WorkerOrders {
                 new com.mojang.authlib.GameProfile(c.job.employer().actor(),"HNC Worker"));
         var event=new net.minecraftforge.event.level.BlockEvent.BreakEvent(level,pos,level.getBlockState(pos),employer);
         if(net.minecraftforge.common.MinecraftForge.EVENT_BUS.post(event)) return false;
-        return level.destroyBlock(pos,drops,employer);
+        var prevSrc = dev.zeorez.historicalnations.agriculture.AgricultureGameplayHooks.pushHarvestSource(
+                dev.zeorez.historicalnations.agriculture.FarmModels.HarvestSource.NPC);
+        try {
+            return level.destroyBlock(pos,drops,employer);
+        } finally {
+            dev.zeorez.historicalnations.agriculture.AgricultureGameplayHooks.popHarvestSource(prevSrc);
+        }
+    }
+    private static boolean isEnterprisePublicWorker(net.minecraft.server.level.ServerLevel level, UUID citizenId) {
+        var ent = WorldRegistry.get(level.getServer()).agriculture.enterpriseForWorker(citizenId);
+        return ent != null && ent.active && ent.type.isPublicOrCollective();
     }
     private static boolean singleStorage(net.minecraft.server.level.ServerLevel level,net.minecraft.core.BlockPos pos) {
         var state=level.getBlockState(pos);
@@ -98,13 +111,44 @@ public final class WorkerOrders {
                 int moved=deposit(from,to);
                 if(moved>0) {
                     level.updateNeighbourForOutputSignal(store.pos(),target.getBlockState().getBlock());
+                    recordEnterpriseDelivery(player.server, c.id, moved);
                     return moved;
+                }
+            }
+            // Also allow delivering physical harvests to registered FarmEnterprise storage containers
+            var worldReg = WorldRegistry.get(player.server);
+            var ent = worldReg.agriculture.enterpriseForWorker(c.id);
+            if(ent != null && ent.active) {
+                var dim = level.dimension().location();
+                for(var link : ent.storages) {
+                    if(!link.dimension().equals(dim)
+                            || !link.pos().closerToCenterThan(worker.position(), 4)
+                            || !link.pos().closerToCenterThan(player.position(), 5)) continue;
+                    if(!singleStorage(level, link.pos()) || worldReg.shops.atChest(dim, link.pos()) != null) continue;
+                    var target = level.getBlockEntity(link.pos());
+                    if(!(target instanceof Container to) || !to.stillValid(player)) continue;
+                    int moved = deposit(from, to);
+                    if(moved > 0) {
+                        level.updateNeighbourForOutputSignal(link.pos(), target.getBlockState().getBlock());
+                        recordEnterpriseDelivery(player.server, c.id, moved);
+                        return moved;
+                    }
                 }
             }
         } catch(ReflectiveOperationException | LinkageError ex) {
             com.mojang.logging.LogUtils.getLogger().warn("Worker inventory unavailable",ex);
         }
         return 0;
+    }
+    private static void recordEnterpriseDelivery(net.minecraft.server.MinecraftServer server, UUID citizenId, int moved) {
+        if (moved <= 0) return;
+        var world = WorldRegistry.get(server);
+        var ent = world.agriculture.enterpriseForWorker(citizenId);
+        if (ent != null && ent.active) {
+            long histDay = world.chronicle.calendar().currentEpochSeconds() / 86_400L;
+            ent.recordNpcDelivery(histDay, moved);
+            world.setDirty();
+        }
     }
     /** One matching stack per explicit donation. Never create reserve credit or drop overflow. */
     static int deposit(Container from,Container to) {

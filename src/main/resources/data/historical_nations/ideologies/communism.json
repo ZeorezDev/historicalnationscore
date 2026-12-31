@@ -1,0 +1,65 @@
+{
+  "id": "COMMUNISM",
+  "enabled": true,
+  "sortOrder": 4,
+  "colorHex": "#991B1B",
+  "accentHex": "#E8C76A",
+  "iconId": "communism",
+  "neutralIconId": "communism",
+  "titleKey": "hn.ideology.communism.title",
+  "descKey": "hn.ideology.communism.desc",
+  "characteristicsKeys": [
+    "hn.ideology.communism.char1",
+    "hn.ideology.communism.char2",
+    "hn.ideology.communism.char3"
+  ],
+  "advantagesKeys": [
+    "hn.ideology.communism.adv1",
+    "hn.ideology.communism.adv2"
+  ],
+  "disadvantagesKeys": [
+    "hn.ideology.communism.dis1",
+    "hn.ideology.communism.dis2"
+  ],
+  "compatibleGovernments": [
+    "ONE_PARTY_STATE",
+    "PARLIAMENTARY_REPUBLIC"
+  ],
+  "defaultGovernment": "ONE_PARTY_STATE",
+  "defaultEconomicModel": "STATE_PLANNED",
+  "defaultElectionPolicies": {
+    "ONE_PARTY_STATE": "OPTIONAL",
+    "PARLIAMENTARY_REPUBLIC": "MANDATORY"
+  },
+  "defaultPolicies": {
+    "ECONOMIC_OWNERSHIP": "STATE_PLANNED",
+    "INDUSTRIAL_POLICY": "FIVE_YEAR_PLAN",
+    "ELECTORAL_SYSTEM": "PARTY_CONGRESS",
+    "POLITICAL_PARTY_RULES": "SINGLE_PARTY_ONLY",
+    "AGRICULTURAL_POLICY": "COLLECTIVE_STATE_AGRICULTURE"
+  },
+  "modifiers": {
+    "publicFactoryEfficiency": 0.15,
+    "constructionEfficiency": 0.12,
+    "infrastructureMaintenance": -0.10,
+    "industrialProductionEfficiency": 0.06,
+    "administrativeCosts": 0.14,
+    "privateFactoryEfficiency": -0.15,
+    "tradeEfficiency": -0.10,
+    "governmentExpenditure": 0.08,
+    "agriculturalCropGrowth": 0.25,
+    "agriculturalHarvestYield": 0.25,
+    "livestockProductivity": 0.20,
+    "npcFarmerEfficiency": 0.30
+  },
+  "baseReformDurationHistDays": 20,
+  "baseReformCooldownHistDays": 40,
+  "baseReformStabilityCost": 16,
+  "requiresParliamentApproval": false,
+  "requiresReferendum": false,
+  "requiresPartyCongress": true,
+  "restrictCompetitiveElectionsInOneParty": false,
+  "maxAllianceSlotDelta": 0,
+  "diplomaticGroup": "COMMUNIST",
+  "hostileIdeologyGroups": ["FASCIST"]
+}

@@ -23,6 +23,51 @@ import static dev.zeorez.historicalnations.population.PopulationData.*;
 
 public final class PopulationService {
     static final TagKey<Item> FOOD=TagKey.create(Registries.ITEM,new ResourceLocation("historical_nations","municipal_food"));
+    public static final TagKey<Item> FOOD_TAG = FOOD;
+
+    public record FoodReserveSnapshot(long loadedFoodUnits, int loadedDepots, int totalDesignatedDepots, int maxAllowedDepots) {
+        public boolean partialUnloaded() { return loadedDepots < totalDesignatedDepots; }
+    }
+
+    /** Base municipal food depot capacity per town, scaled +20% under Communist public agriculture. */
+    public static int maxFoodDepotsForTown(WorldRegistry world, UUID townId) {
+        int base = 10;
+        double mult = dev.zeorez.historicalnations.agriculture.AgricultureModifierEngine
+                .municipalFoodStorageCapacityMultiplier(world, townId);
+        return Math.max(base, (int) Math.round(base * mult));
+    }
+
+    /**
+     * Strictly read-only inspection of municipal food depots inside ALREADY-LOADED chunks (never force-loads chunks!).
+     * Reports both loaded depot count and total designated depot count so GUIs honestly indicate unloaded data.
+     */
+    public static FoodReserveSnapshot inspectTownFoodReserves(MinecraftServer server, UUID townId) {
+        if (server == null || townId == null) return new FoodReserveSnapshot(0L, 0, 0, 10);
+        WorldRegistry world = WorldRegistry.get(server);
+        PopulationData data = PopulationData.get(server);
+        int maxDepots = maxFoodDepotsForTown(world, townId);
+        int totalDepots = 0;
+        int loadedDepots = 0;
+        long units = 0L;
+        for (var e : data.sites.entrySet()) {
+            Designation d = e.getValue();
+            if (!townId.equals(d.town()) || d.use() != Use.FOOD) continue;
+            totalDepots++;
+            Site s = e.getKey();
+            ServerLevel lvl = level(server, s);
+            if (lvl == null || !lvl.hasChunkAt(s.pos()) || !PopulationSites.valid(lvl, s, d)) continue;
+            loadedDepots++;
+            if (lvl.getBlockEntity(s.pos()) instanceof Container inv) {
+                for (int slot = 0; slot < inv.getContainerSize(); slot++) {
+                    var stack = inv.getItem(slot);
+                    if (!stack.is(FOOD)) continue;
+                    int u = PopulationConfig.foodUnits(stack);
+                    if (u > 0) units += (long) stack.getCount() * u;
+                }
+            }
+        }
+        return new FoodReserveSnapshot(units, loadedDepots, totalDepots, maxDepots);
+    }
     static ServerLevel level(MinecraftServer server, Site site) {
         return server.getLevel(ResourceKey.create(Registries.DIMENSION,new ResourceLocation(site.dimension())));
     }
@@ -122,21 +167,37 @@ public final class PopulationService {
         // Soldiers are supplied by native Recruits upkeep, never by municipal stores as well.
         for(var c:data.citizens.values()) if(c.state!=State.DECEASED && c.role!=Role.RECRUIT)
             rates.merge(c.town,c.role==Role.CHILD?PopulationConfig.CHILD.get():PopulationConfig.ADULT.get(),Double::sum);
-        for(var town:WorldRegistry.get(server).towns()) {
+        var worldReg = WorldRegistry.get(server);
+        for(var town:worldReg.towns()) {
             UUID id=town.id();
+            UUID nationId = worldReg.getTownNation(id).map(n -> n.id()).orElse(null);
+            var nationMods = nationId == null ? null : dev.zeorez.historicalnations.ideology.NationalModifierEngine.get(worldReg, nationId);
             if(rates.containsKey(id)) {
-                data.foodDebt.merge(id,rates.get(id)*ms/3600000,Double::sum);
+                double agriMod = nationMods == null ? 0.0 : nationMods.value(dev.zeorez.historicalnations.ideology.ModifierType.AGRICULTURAL_PRODUCTIVITY);
+                double foodScale = Math.abs(agriMod) < 1e-6 ? 1.0 : (1.0 / Math.max(0.75, Math.min(1.30, 1.0 + agriMod * 0.6)));
+                data.foodDebt.merge(id,rates.get(id)*foodScale*ms/3600000,Double::sum);
                 rehouse(server,data,id);
                 long left=food(server,data,id,true);
                 boolean shortage=left==0 && data.foodDebt.getOrDefault(id,0d)>=1;
                 if(shortage && data.shortages.add(id)) {
                     for(var official:server.getPlayerList().getPlayers()) {
-                        if(official.getUUID().equals(town.mayor()) || official.getUUID().equals(WorldRegistry.get(server).deputy(id)))
+                        if(official.getUUID().equals(town.mayor()) || official.getUUID().equals(worldReg.deputy(id)))
                             official.sendSystemMessage(net.minecraft.network.chat.Component.translatable("hn.population.shortage",town.name()));
                     }
                 } else if(!shortage) data.shortages.remove(id);
             }
-            long delay=PopulationConfig.INTERVAL.get()*60000L;
+            if (nationId != null) {
+                var parl = worldReg.parliaments.getByNation(nationId);
+                if (parl != null && parl.citizenshipPolicy == dev.zeorez.historicalnations.parliament.ParliamentModels.CitizenshipPolicy.CLOSED) {
+                    continue;
+                }
+            }
+            long baseDelay=PopulationConfig.INTERVAL.get()*60000L;
+            double immMod = nationMods == null ? 0.0
+                    : (nationMods.value(dev.zeorez.historicalnations.ideology.ModifierType.IMMIGRATION_ATTRACTIVENESS)
+                    + nationMods.value(dev.zeorez.historicalnations.ideology.ModifierType.CITIZEN_SATISFACTION) * 0.5);
+            long delay = Math.abs(immMod) < 1e-6 ? baseDelay
+                    : Math.max(60_000L, Math.round(baseDelay / Math.max(0.65, Math.min(1.45, 1.0 + immMod))));
             long due=data.nextArrival.computeIfAbsent(id,k->data.onlineMillis-ms+delay);
             if(data.onlineMillis<due || !room(data,id)) continue;
             var points=available(server,data,id,Use.ARRIVAL);
@@ -183,7 +244,14 @@ public final class PopulationService {
             if(!level.addFreshEntity(child)) break;
             register(level,child,first.town,bed,UUID.randomUUID());
             a.setAge(6000); b.setAge(6000);
-            first.breedAfter=second.breedAfter=data.onlineMillis+60000L*PopulationConfig.BREED.get();
+            long baseBreed = 60000L * PopulationConfig.BREED.get();
+            var wReg = WorldRegistry.get(level.getServer());
+            UUID natId = wReg.getTownNation(first.town).map(n -> n.id()).orElse(null);
+            double satMod = natId == null ? 0.0 : dev.zeorez.historicalnations.ideology.NationalModifierEngine.get(wReg, natId)
+                    .value(dev.zeorez.historicalnations.ideology.ModifierType.CITIZEN_SATISFACTION);
+            long breedDelay = Math.abs(satMod) < 1e-6 ? baseBreed
+                    : Math.max(60_000L, Math.round(baseBreed / Math.max(0.75, Math.min(1.30, 1.0 + satMod * 0.5))));
+            first.breedAfter=second.breedAfter=data.onlineMillis+breedDelay;
             level.broadcastEntityEvent(child,(byte)12);
             break;
         }

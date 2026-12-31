@@ -69,6 +69,9 @@ final class IndustryTest {
                     .filter(f -> f.name.equals("Kumanovo Steel Works")).findFirst().orElseThrow();
             check(kumanovo.sector == Sector.METALLURGY, "Persisted factory sector");
             check(kumanovo.ownership == Ownership.MUNICIPAL, "Persisted municipal ownership");
+            check(kumanovo.approval == Approval.APPROVED && kumanovo.approvedLand.equals(kumanovo.land.keySet()),
+                    "Persisted admin approval");
+            check(!FactoryApproval.holdsPower(s.server.overworld(), new BlockPos(baseX, 80, baseZ)), "Approved power after restart");
             check(kumanovo.total() >= 4, "Persisted verified total production: " + kumanovo.total());
             check(kumanovo.recent(24) >= 4, "Persisted 24h production: " + kumanovo.recent(24));
             check(kumanovo.recent(168) >= 4, "Persisted 7d production: " + kumanovo.recent(168));

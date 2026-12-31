@@ -1,0 +1,69 @@
+{
+  "id": "NATIONALISM",
+  "enabled": true,
+  "sortOrder": 7,
+  "colorHex": "#3E6247",
+  "accentHex": "#D9BC73",
+  "iconId": "nationalism",
+  "neutralIconId": "nationalism",
+  "titleKey": "hn.ideology.nationalism.title",
+  "descKey": "hn.ideology.nationalism.desc",
+  "characteristicsKeys": [
+    "hn.ideology.nationalism.char1",
+    "hn.ideology.nationalism.char2",
+    "hn.ideology.nationalism.char3"
+  ],
+  "advantagesKeys": [
+    "hn.ideology.nationalism.adv1",
+    "hn.ideology.nationalism.adv2"
+  ],
+  "disadvantagesKeys": [
+    "hn.ideology.nationalism.dis1",
+    "hn.ideology.nationalism.dis2"
+  ],
+  "compatibleGovernments": [
+    "PRESIDENTIAL_REPUBLIC",
+    "PARLIAMENTARY_REPUBLIC",
+    "CONSTITUTIONAL_MONARCHY",
+    "ONE_PARTY_STATE",
+    "MILITARY_GOVERNMENT"
+  ],
+  "defaultGovernment": "PRESIDENTIAL_REPUBLIC",
+  "defaultEconomicModel": "NATIONAL_PROTECTIONIST",
+  "defaultElectionPolicies": {
+    "PRESIDENTIAL_REPUBLIC": "MANDATORY",
+    "PARLIAMENTARY_REPUBLIC": "MANDATORY",
+    "CONSTITUTIONAL_MONARCHY": "MANDATORY",
+    "ONE_PARTY_STATE": "OPTIONAL",
+    "MILITARY_GOVERNMENT": "DISABLED"
+  },
+  "defaultPolicies": {
+    "ECONOMIC_OWNERSHIP": "NATIONAL_PROTECTIONIST",
+    "TRADE_POLICY": "PROTECTIONIST",
+    "INDUSTRIAL_POLICY": "PUBLIC_WORKS_PRIORITY",
+    "AGRICULTURAL_POLICY": "DOMESTIC_FOOD_SELF_SUFFICIENCY"
+  },
+  "modifiers": {
+    "industrialProductionEfficiency": 0.08,
+    "agriculturalProductivity": 0.10,
+    "militaryRecruitmentCapacity": 0.08,
+    "constructionEfficiency": 0.06,
+    "tradeEfficiency": -0.12,
+    "immigrationAttractiveness": -0.10,
+    "diplomaticFlexibility": -0.08,
+    "agriculturalCropGrowth": 0.10,
+    "agriculturalHarvestYield": 0.10,
+    "livestockProductivity": 0.05,
+    "npcFarmerEfficiency": 0.05
+  },
+  "baseReformDurationHistDays": 15,
+  "baseReformCooldownHistDays": 30,
+  "baseReformStabilityCost": 12,
+  "requiresParliamentApproval": true,
+  "requiresReferendum": false,
+  "requiresPartyCongress": false,
+  "restrictCompetitiveElectionsInOneParty": false,
+  "maxAllianceSlotDelta": 0,
+  "diplomaticGroup": "NATIONALIST",
+  "hostileIdeologyGroups": []
+}

@@ -1,0 +1,70 @@
+{
+  "id": "AGRARIANISM",
+  "enabled": true,
+  "sortOrder": 8,
+  "colorHex": "#5D7A32",
+  "accentHex": "#E0C572",
+  "iconId": "agrarianism",
+  "neutralIconId": "agrarianism",
+  "titleKey": "hn.ideology.agrarianism.title",
+  "descKey": "hn.ideology.agrarianism.desc",
+  "characteristicsKeys": [
+    "hn.ideology.agrarianism.char1",
+    "hn.ideology.agrarianism.char2",
+    "hn.ideology.agrarianism.char3"
+  ],
+  "advantagesKeys": [
+    "hn.ideology.agrarianism.adv1",
+    "hn.ideology.agrarianism.adv2"
+  ],
+  "disadvantagesKeys": [
+    "hn.ideology.agrarianism.dis1",
+    "hn.ideology.agrarianism.dis2"
+  ],
+  "compatibleGovernments": [
+    "PRESIDENTIAL_REPUBLIC",
+    "PARLIAMENTARY_REPUBLIC",
+    "CONSTITUTIONAL_MONARCHY",
+    "ABSOLUTE_MONARCHY",
+    "ONE_PARTY_STATE"
+  ],
+  "defaultGovernment": "PARLIAMENTARY_REPUBLIC",
+  "defaultEconomicModel": "AGRARIAN_RURAL",
+  "defaultElectionPolicies": {
+    "PRESIDENTIAL_REPUBLIC": "MANDATORY",
+    "PARLIAMENTARY_REPUBLIC": "MANDATORY",
+    "CONSTITUTIONAL_MONARCHY": "MANDATORY",
+    "ABSOLUTE_MONARCHY": "DISABLED",
+    "ONE_PARTY_STATE": "OPTIONAL"
+  },
+  "defaultPolicies": {
+    "ECONOMIC_OWNERSHIP": "AGRARIAN_RURAL",
+    "TRADE_POLICY": "FREE_TRADE",
+    "AGRICULTURAL_POLICY": "AGRARIAN_SPECIALIZATION_RURAL_DEV",
+    "POLITICAL_PARTY_RULES": "MULTIPARTY_FREE"
+  },
+  "modifiers": {
+    "agriculturalCropGrowth": 0.30,
+    "agriculturalHarvestYield": 0.25,
+    "livestockProductivity": 0.30,
+    "npcFarmerEfficiency": 0.25,
+    "animalBreedingCooldown": -0.20,
+    "agriculturalFuelConsumption": -0.15,
+    "agriculturalInfrastructureCost": -0.20,
+    "irrigationInfrastructureCost": -0.15,
+    "agriculturalExportAdminCost": -0.15,
+    "industrialProductionEfficiency": -0.10,
+    "militaryIndustrialEfficiency": -0.10,
+    "heavyIndustrialConstructionCost": 0.10
+  },
+  "baseReformDurationHistDays": 14,
+  "baseReformCooldownHistDays": 30,
+  "baseReformStabilityCost": 10,
+  "requiresParliamentApproval": true,
+  "requiresReferendum": false,
+  "requiresPartyCongress": false,
+  "restrictCompetitiveElectionsInOneParty": false,
+  "maxAllianceSlotDelta": 0,
+  "diplomaticGroup": "AGRARIAN",
+  "hostileIdeologyGroups": []
+}

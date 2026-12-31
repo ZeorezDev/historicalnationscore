@@ -87,8 +87,13 @@ public final class FactoryRegistry {
         IDLE,
         INACTIVE,
         SUSPENDED,
+        UNAPPROVED,
+        PENDING_APPROVAL,
+        REJECTED,
         UNKNOWN
     }
+
+    public enum Approval { DRAFT, PENDING, APPROVED, REJECTED }
 
     public enum MachineState {
         OPERATIONAL,
@@ -158,6 +163,16 @@ public final class FactoryRegistry {
         public String dimension = "";
         public int anchorX, anchorZ;
         public final Map<UUID, String> land = new LinkedHashMap<>();
+        public Approval approval = Approval.DRAFT;
+        /** Parcels an admin has reviewed; only these receive power. */
+        public final Set<UUID> approvedLand = new LinkedHashSet<>();
+        /** Parcels covered by the open request. */
+        public final Set<UUID> requestedLand = new LinkedHashSet<>();
+        @Nullable public UUID requestedBy;
+        public String reviewReason = "";
+        public boolean reviewApproved;
+        /** The requester has not been told the latest decision yet. */
+        public boolean reviewNotice;
         public final Map<UUID, Role> staff = new LinkedHashMap<>();
         public final Map<UUID, Map<Permission, Boolean>> permissionOverrides = new LinkedHashMap<>();
         public final CompoundTag contracts = new CompoundTag();
@@ -312,6 +327,13 @@ public final class FactoryRegistry {
 
         public FactoryStatus computeStatus() {
             if (suspended) return FactoryStatus.SUSPENDED;
+            if (approvedLand.isEmpty() && FactoryApproval.required()) {
+                return switch (approval) {
+                    case PENDING -> FactoryStatus.PENDING_APPROVAL;
+                    case REJECTED -> FactoryStatus.REJECTED;
+                    default -> FactoryStatus.UNAPPROVED;
+                };
+            }
             long now = System.currentTimeMillis();
             long windowMs = 3600000L * TerritoryConfig.INDUSTRY_ACTIVE_FACTORY_WINDOW_HOURS.get();
             if (lastProduction > 0 && now - lastProduction >= 0 && now - lastProduction < windowMs) {
@@ -415,6 +437,8 @@ public final class FactoryRegistry {
     public boolean unlink(Factory f, UUID parcelId) {
         if (f.land.size() <= 1) return false; // Must retain at least one land parcel (use /factory delete instead)
         if (f.land.remove(parcelId) == null) return false;
+        f.approvedLand.remove(parcelId);
+        f.requestedLand.remove(parcelId);
         parcels.remove(parcelId);
         changed();
         return true;
@@ -471,6 +495,7 @@ public final class FactoryRegistry {
     public void changed() {
         setDirty();
         IndustryBridge.invalidatePermissions();
+        FactoryApproval.invalidate();
     }
 
     public void record(Factory f, String recipe, Map<String, Long> outputs, @Nullable UUID nation, String machine) {
@@ -499,6 +524,12 @@ public final class FactoryRegistry {
         f.lastProduction = now;
         f.total += count;
         setDirty();
+    }
+
+    private static ListTag uuidList(Collection<UUID> ids) {
+        ListTag out = new ListTag();
+        for (UUID id : ids) out.add(NbtUtils.createUUID(id));
+        return out;
     }
 
     public CompoundTag save(CompoundTag root) {
@@ -534,6 +565,13 @@ public final class FactoryRegistry {
                 permTag.put(uid.toString(), pMap);
             });
             n.put("land", land);
+            n.putString("approval", f.approval.name());
+            n.put("approvedLand", uuidList(f.approvedLand));
+            n.put("requestedLand", uuidList(f.requestedLand));
+            if (f.requestedBy != null) n.putUUID("requestedBy", f.requestedBy);
+            n.putString("reviewReason", f.reviewReason);
+            n.putBoolean("reviewApproved", f.reviewApproved);
+            n.putBoolean("reviewNotice", f.reviewNotice);
             n.put("staff", staff);
             n.put("invitations", invites);
             n.put("permOverrides", permTag);
@@ -602,6 +640,14 @@ public final class FactoryRegistry {
                 f.land.put(parcel, land.getString(key));
                 parcels.put(parcel, f);
             }
+            // Factories saved before approvals existed load as DRAFT and need a request like any other.
+            try { f.approval = Approval.valueOf(n.getString("approval")); } catch (IllegalArgumentException ignored) {}
+            for (Tag id : n.getList("approvedLand", Tag.TAG_INT_ARRAY)) f.approvedLand.add(NbtUtils.loadUUID(id));
+            for (Tag id : n.getList("requestedLand", Tag.TAG_INT_ARRAY)) f.requestedLand.add(NbtUtils.loadUUID(id));
+            if (n.hasUUID("requestedBy")) f.requestedBy = n.getUUID("requestedBy");
+            f.reviewReason = n.getString("reviewReason");
+            f.reviewApproved = n.getBoolean("reviewApproved");
+            f.reviewNotice = n.getBoolean("reviewNotice");
             for (String key : staff.getAllKeys()) {
                 try { f.staff.put(UUID.fromString(key), Role.valueOf(staff.getString(key))); } catch (IllegalArgumentException ignored) {}
             }

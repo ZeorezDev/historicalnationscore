@@ -170,7 +170,7 @@ public final class FactoryNetwork {
                 ))
                 .consumerMainThread((pkt, ctx) -> {
                     ServerPlayer sender = ctx.get().getSender();
-                    if (sender != null && permit(sender)) {
+                    if (sender != null && permit(sender) && !dev.zeorez.historicalnations.property.Justice.refuse(sender)) {
                         handleAction(sender, pkt);
                     }
                 })

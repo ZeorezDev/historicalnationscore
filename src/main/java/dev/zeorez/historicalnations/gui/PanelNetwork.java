@@ -33,7 +33,8 @@ public final class PanelNetwork {
         void write(FriendlyByteBuf b) { q.write(b); b.writeUUID(citizen); b.writeEnum(order); }
         void apply(ServerPlayer player) {
             if(player==null || player.hasDisconnected() || !permit(player) || q.target()==null
-                    || q.view()!=View.TOWN_WORKFORCE && q.view()!=View.NATION_WORKFORCE) return;
+                    || q.view()!=View.TOWN_WORKFORCE && q.view()!=View.NATION_WORKFORCE
+                    || dev.zeorez.historicalnations.property.Justice.refuse(player)) return;
             var budget=limits.get(player);
             if(q.serial()<=budget.lastAction) return;
             budget.lastAction=q.serial();

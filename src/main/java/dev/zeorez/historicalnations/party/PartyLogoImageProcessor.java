@@ -249,6 +249,19 @@ public final class PartyLogoImageProcessor {
             throw new LogoValidationException(RejectReason.MALFORMED_IMAGE, "Missing decoded source");
         }
         int size = Math.max(64, Math.min(512, targetSize));
+        return renderCanvas(source, rawParams, size, size);
+    }
+
+    public static NormalizedLogo renderFlag(DecodedSource source, CropParams crop, int longestEdge)
+            throws LogoValidationException {
+        double scale = Math.min(1, Math.max(64, Math.min(512, longestEdge)) /
+                (double)Math.max(source.width(), source.height()));
+        return renderCanvas(source, crop, Math.max(1, (int)Math.round(source.width() * scale)),
+                Math.max(1, (int)Math.round(source.height() * scale)));
+    }
+
+    private static NormalizedLogo renderCanvas(DecodedSource source, CropParams rawParams, int width, int height)
+            throws LogoValidationException {
         CropParams params = (rawParams == null ? CropParams.DEFAULT_FIT : rawParams).clamped();
 
         int srcW = source.width();
@@ -256,25 +269,25 @@ public final class PartyLogoImageProcessor {
 
         // Preserve original aspect ratio strictly: uniform scale in X and Y!
         double baseScale = params.fitEntireImage()
-                ? Math.min((double) size / (double) srcW, (double) size / (double) srcH)
-                : Math.max((double) size / (double) srcW, (double) size / (double) srcH);
+                ? Math.min((double) width / (double) srcW, (double) height / (double) srcH)
+                : Math.max((double) width / (double) srcW, (double) height / (double) srcH);
         double finalScale = baseScale * params.zoom();
         double drawW = srcW * finalScale;
         double drawH = srcH * finalScale;
 
-        double centerX = (size / 2.0) + (params.panX() * size);
-        double centerY = (size / 2.0) + (params.panY() * size);
+        double centerX = (width / 2.0) + (params.panX() * width);
+        double centerY = (height / 2.0) + (params.panY() * height);
         int dx = (int) Math.round(centerX - (drawW / 2.0));
         int dy = (int) Math.round(centerY - (drawH / 2.0));
         int dw = Math.max(1, (int) Math.round(drawW));
         int dh = Math.max(1, (int) Math.round(drawH));
 
         // Fresh TYPE_INT_ARGB canvas guarantees 0 ancillary metadata chunks and full 8-bit alpha preservation
-        BufferedImage canvas = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
+        BufferedImage canvas = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
         Graphics2D g2 = canvas.createGraphics();
         try {
             g2.setComposite(AlphaComposite.Clear);
-            g2.fillRect(0, 0, size, size);
+            g2.fillRect(0, 0, width, height);
             g2.setComposite(AlphaComposite.SrcOver);
             g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
             g2.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
@@ -294,7 +307,7 @@ public final class PartyLogoImageProcessor {
         }
         byte[] pngBytes = baos.toByteArray();
         String sha256 = sha256Hex(pngBytes);
-        return new NormalizedLogo(source.format(), srcW, srcH, size, pngBytes, sha256, canvas);
+        return new NormalizedLogo(source.format(), srcW, srcH, Math.max(width, height), pngBytes, sha256, canvas);
     }
 
     /** Full server-side / one-shot validation + normalization pipeline. */

@@ -36,8 +36,38 @@ public final class CivicCommands {
         return branch;
     }
     public static void register(CommandDispatcher<CommandSourceStack> d) {
-        var p=page("politics",View.GOVERNMENT);
-        for(String v:List.of("info","government","ideology")) p.then(page(v,View.GOVERNMENT));
+        var p = literal("politics").executes(ctx -> {
+            ServerPlayer sp = ctx.getSource().getPlayerOrException();
+            if (dev.zeorez.historicalnations.ideology.IdeologyNetwork.openOnClient(
+                    sp, dev.zeorez.historicalnations.ideology.IdeologyNetwork.ScreenMode.OVERVIEW, null)) return 1;
+            return PanelNetwork.open(sp, View.GOVERNMENT, null) ? 1 : 0;
+        });
+        p.then(literal("overview").executes(ctx -> {
+            ServerPlayer sp = ctx.getSource().getPlayerOrException();
+            if (dev.zeorez.historicalnations.ideology.IdeologyNetwork.openOnClient(
+                    sp, dev.zeorez.historicalnations.ideology.IdeologyNetwork.ScreenMode.OVERVIEW, null)) return 1;
+            return PanelNetwork.open(sp, View.GOVERNMENT, null) ? 1 : 0;
+        }));
+        p.then(literal("ideology").executes(ctx -> {
+            ServerPlayer sp = ctx.getSource().getPlayerOrException();
+            if (dev.zeorez.historicalnations.ideology.IdeologyNetwork.openOnClient(
+                    sp, dev.zeorez.historicalnations.ideology.IdeologyNetwork.ScreenMode.IDEOLOGY_SELECTOR, null)) return 1;
+            return PanelNetwork.open(sp, View.GOVERNMENT, null) ? 1 : 0;
+        }));
+        p.then(literal("policies").executes(ctx -> {
+            ServerPlayer sp = ctx.getSource().getPlayerOrException();
+            if (dev.zeorez.historicalnations.ideology.IdeologyNetwork.openOnClient(
+                    sp, dev.zeorez.historicalnations.ideology.IdeologyNetwork.ScreenMode.POLICIES, null)) return 1;
+            return PanelNetwork.open(sp, View.GOVERNMENT, null) ? 1 : 0;
+        }));
+        p.then(action("preference", "preference", true));
+        p.then(action("policy", "policy", true));
+        for(String v:List.of("info","government")) p.then(literal(v).executes(ctx -> {
+            ServerPlayer sp = ctx.getSource().getPlayerOrException();
+            if (dev.zeorez.historicalnations.ideology.IdeologyNetwork.openOnClient(
+                    sp, dev.zeorez.historicalnations.ideology.IdeologyNetwork.ScreenMode.OVERVIEW, null)) return 1;
+            return PanelNetwork.open(sp, View.GOVERNMENT, null) ? 1 : 0;
+        }));
         p.then(literal("stations").executes(c->{
             var player=c.getSource().getPlayerOrException();var w=WorldRegistry.get(player.server);
             var town=w.getPlayerTown(player.getUUID()).orElse(null);
@@ -53,7 +83,17 @@ public final class CivicCommands {
         var party=buildPartyBranch("party");
         p.then(party);
         d.register(buildPartyBranch("party"));
-        for(String v:List.of("setup","reform","official","heir","appoint","abdicate","resign")) p.then(action(v,v,!v.equals("resign") && !v.equals("abdicate")));
+        for(String v:List.of("setup","reform","official","heir","appoint","abdicate","resign")) {
+            var br = action(v,v,!v.equals("resign") && !v.equals("abdicate"));
+            if (v.equals("setup") || v.equals("reform")) {
+                br.executes(ctx -> {
+                    ServerPlayer sp = ctx.getSource().getPlayerOrException();
+                    return dev.zeorez.historicalnations.ideology.IdeologyNetwork.openOnClient(
+                            sp, dev.zeorez.historicalnations.ideology.IdeologyNetwork.ScreenMode.IDEOLOGY_SELECTOR, null) ? 1 : 0;
+                });
+            }
+            p.then(br);
+        }
         p.then(action("resign","resign",true));
         var admin=page("admin",View.POLITICS_ADMIN).requires(src->src.hasPermission(3));
         admin.then(page("election",View.POLITICS_ADMIN)).then(page("government",View.POLITICS_ADMIN));
@@ -108,6 +148,17 @@ public final class CivicCommands {
                     }
                 }
                 else if(op.equals("run")) election(p,w,n.id(),false,book.requireOffice(n.id()),op,value,now);
+                else if(op.equals("preference")) {
+                    dev.zeorez.historicalnations.ideology.PoliticalMetricsEngine.setPlayerPreference(w, n.id(), actor, value.trim());
+                }
+                else if(op.equals("policy")) {
+                    String[] parts = value.trim().split("\\s+", 2);
+                    check(parts.length == 2, "Usage: /politics policy <DOMAIN> <OPTION>");
+                    var dom = dev.zeorez.historicalnations.ideology.IdeologyModels.PolicyDomain.parse(parts[0]);
+                    String res = dev.zeorez.historicalnations.ideology.PoliticalReformService.enactOrProposePolicy(
+                            p.server, w, n, actor, false, dom, parts[1]);
+                    p.sendSystemMessage(Component.literal("Policy result: " + res));
+                }
                 else government(p,w,n,op,value,now);
             }
             w.setDirty();
@@ -229,33 +280,42 @@ public final class CivicCommands {
             check(w.isPlayerCitizenOfNation(heir,n.id()),"The heir must be a citizen.");
             s.putUUID("monarch",heir); s.remove("heir");
             if(g==Government.ABSOLUTE_MONARCHY) { s.putUUID("executive",heir); s.putLong("installed",now); }
+            dev.zeorez.historicalnations.chronicle.ChronicleService.onRoyalSuccession(w, n, actor, heir, "Abdication");
+            dev.zeorez.historicalnations.ideology.NationalModifierEngine.invalidate(n.id());
             return;
         }
         if(op.equals("resign")) {
             check(!s.contains("election"),"An election is active.");
             UUID next=g==Government.ABSOLUTE_MONARCHY && s.hasUUID("heir")?s.getUUID("heir"):w.getTownById(n.capitalTown()).orElseThrow().mayor();
+            boolean holdsBallots = dev.zeorez.historicalnations.ideology.ElectionPolicyResolver.isElectionAllowed(
+                    w, n.id(), dev.zeorez.historicalnations.ideology.ElectionPolicyResolver.primaryKindFor(w, n.id(), g));
             if(!value.isBlank()) {
-                check(g.ballots(),"Use the designated succession procedure.");
+                check(holdsBallots,"Use the designated succession procedure.");
                 next=UUID.fromString(value);
                 check(!next.equals(actor),"Choose another citizen as interim leader.");
             }
             check(w.isPlayerCitizenOfNation(next,n.id()),"Choose a citizen as successor.");
-            if(g.ballots()) {
+            if(holdsBallots) {
                 check(PoliticsConfig.ELECTIONS.get(),"Elections disabled.");
                 start(s,now);
             } else check(!next.equals(actor),"Appoint a successor first.");
             s.putUUID("executive",next);
             if(g==Government.ABSOLUTE_MONARCHY) s.putUUID("monarch",next);
             if(g==Government.ABSOLUTE_MONARCHY) s.remove("heir");
-            s.putLong("installed",now); return;
+            s.putLong("installed",now);
+            dev.zeorez.historicalnations.chronicle.ChronicleService.onGovernmentResigned(w, n, actor, next);
+            dev.zeorez.historicalnations.ideology.NationalModifierEngine.invalidate(n.id());
+            return;
         }
         UUID target=UUID.fromString(value);
         check(!target.equals(actor) && w.isPlayerCitizenOfNation(target,n.id()),"Select another citizen.");
         if(op.equals("heir")) {
             check(monarch,"Only the monarch can choose an heir."); s.putUUID("heir",target);
+            dev.zeorez.historicalnations.ideology.NationalModifierEngine.invalidate(n.id());
         } else {
             check(g==Government.MILITARY_GOVERNMENT && !s.contains("election"),"Military appointment required.");
             s.putUUID("executive",target); s.putLong("installed",now);
+            dev.zeorez.historicalnations.ideology.NationalModifierEngine.invalidate(n.id());
         }
     }
     private static void admin(ServerPlayer p,WorldRegistry w,String op,String value) {
@@ -270,9 +330,15 @@ public final class CivicCommands {
         check(args.length==2 && !args[1].isBlank(),"A reason is required.");
         switch(op) {
             case "approve" -> {
-                check(s.contains("proposal") && (PoliticsConfig.WAR_REFORM.get() || !w.wars.isNationInOngoingWar(n.id())),"No eligible reform.");
-                String[] proposal=s.getString("proposal").split(" ");
-                w.politics.configure(n,p.getUUID(),Government.valueOf(proposal[0]),Ideology.valueOf(proposal[1]),true);
+                var st = w.politics.politicalState(n.id());
+                if (st.activeReform != null && st.activeReform.isActive()) {
+                    check(PoliticsConfig.WAR_REFORM.get() || !w.wars.isNationInOngoingWar(n.id()), "Reform during war disabled.");
+                    dev.zeorez.historicalnations.ideology.PoliticalReformService.adminApproveReform(p.server, w, n, p.getUUID(), true);
+                } else {
+                    check(s.contains("proposal") && (PoliticsConfig.WAR_REFORM.get() || !w.wars.isNationInOngoingWar(n.id())),"No eligible reform.");
+                    String[] proposal=s.getString("proposal").split(" ");
+                    w.politics.configure(n,p.getUUID(),Government.valueOf(proposal[0]),Ideology.valueOf(proposal[1]),true);
+                }
             }
             case "cancel" -> {
                 check(s.contains("election"),"No active election.");
@@ -285,7 +351,12 @@ public final class CivicCommands {
                     long seen=Math.max(s.getLong("installed"),w.politics.root.getCompound("lastSeen").getLong(leader.toString()));
                     check(p.server.getPlayerList().getPlayer(leader)==null && now-seen>=PoliticsConfig.INACTIVE.get()*24L*HOUR,"Leader inactivity threshold not reached.");
                 }
-                check(PoliticsConfig.ELECTIONS.get() && Government.valueOf(s.getString("government")).ballots(),"Government does not hold elections.");
+                Government govNow = Government.valueOf(s.getString("government"));
+                var eKind = govNow == Government.ONE_PARTY_STATE
+                        ? dev.zeorez.historicalnations.ideology.IdeologyModels.ElectionKind.INTERNAL_PARTY
+                        : dev.zeorez.historicalnations.ideology.IdeologyModels.ElectionKind.EXECUTIVE;
+                check(PoliticsConfig.ELECTIONS.get() && dev.zeorez.historicalnations.ideology.ElectionPolicyResolver.isElectionAllowed(w, n.id(), eKind),
+                        "Government does not hold elections under current election policy.");
                 check(PoliticsConfig.WAR.get() || !w.wars.isNationInOngoingWar(n.id()),"Elections deferred during war.");
                 check(!"ONE_PARTY_STATE".equals(s.getString("government")) || !s.getString("ruling").isEmpty(),"Designate an official party first.");
                 start(s,now);

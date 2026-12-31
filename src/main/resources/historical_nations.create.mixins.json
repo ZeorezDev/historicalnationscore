@@ -5,6 +5,8 @@
   "plugin": "dev.zeorez.historicalnations.compat.create.CreateMixinPlugin",
   "compatibilityLevel": "JAVA_17",
   "mixins": [
+    "KineticPowerGuard",
+    "KineticEfficiencyMixin",
     "MillingGuard",
     "CrushingGuard",
     "CrafterGuard",

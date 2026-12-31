@@ -17,7 +17,7 @@ public final class PartyLogoRenderer {
     public static final ResourceLocation IDEOLOGY_ATLAS =
             ResourceLocation.fromNamespaceAndPath(HistoricalNations.ID, "textures/gui/ideologies.png");
     public static final int IDEOLOGY_ICON_SIZE = 32;
-    public static final int IDEOLOGY_ATLAS_WIDTH = 32 * 9;
+    public static final int IDEOLOGY_ATLAS_WIDTH = 32 * 10;
 
     private PartyLogoRenderer() {}
 
@@ -36,15 +36,10 @@ public final class PartyLogoRenderer {
         }
     }
 
-    /** Renders the standalone 32x32 historical ideology icon scaled cleanly to {@code size x size}. */
+    /** Renders the standalone high-resolution Wikimedia ideology medallion scaled cleanly to {@code size x size}. */
     public static void drawIdeologyIcon(GuiGraphics gg, String ideologyName, int x, int y, int size) {
-        PartyColorUtil.IdeologyVisual vis = PartyColorUtil.visualFor(ideologyName);
-        int u = vis.atlasIndex() * IDEOLOGY_ICON_SIZE;
-        RenderSystem.enableBlend();
-        RenderSystem.defaultBlendFunc();
-        RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
-        gg.blit(IDEOLOGY_ATLAS, x, y, size, size, u, 0, IDEOLOGY_ICON_SIZE, IDEOLOGY_ICON_SIZE, IDEOLOGY_ATLAS_WIDTH, IDEOLOGY_ICON_SIZE);
-        RenderSystem.disableBlend();
+        String id = ideologyName == null || ideologyName.isBlank() ? "non_aligned" : ideologyName.trim().toLowerCase(java.util.Locale.ROOT);
+        IdeologyIcons.drawIcon(gg, id, IdeologyIcons.isUsingNeutralPack(), x, y, size);
     }
 
     /**

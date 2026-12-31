@@ -20,6 +20,7 @@ final class RegistryStorage {
         ListTag towns = new ListTag();
         for (Town town : registry.towns.values()) {
             CompoundTag row = identity(town.id(), town.name());
+            if (registry.townFlags.containsKey(town.id())) row.putString("FlagHash", registry.townFlags.get(town.id()));
             row.putUUID("Mayor", town.mayor());
             if (registry.deputy(town.id()) != null) row.putUUID("Deputy", registry.deputy(town.id()));
             row.putString("Description", registry.description(town.id()));
@@ -36,6 +37,7 @@ final class RegistryStorage {
         ListTag nations = new ListTag();
         for (Nation nation : registry.nations.values()) {
             CompoundTag row = identity(nation.id(), nation.name());
+            if (registry.nationFlags.containsKey(nation.id())) row.putString("FlagHash", registry.nationFlags.get(nation.id()));
             row.putUUID("Capital", nation.capitalTown());
             row.putInt("Color", registry.nationColor(nation.id()));
             Travel.policy(registry,new Travel.Target(true,nation.id())).save(row);
@@ -64,12 +66,14 @@ final class RegistryStorage {
         });
         root.put("Territories", territories);
         registry.properties.save(root);
+        registry.justice.save(root);
         root.put("Industry",registry.industry.save(new CompoundTag()));
+        registry.agriculture.save(root);
         registry.ledger.save(root);
         registry.trade.save(root);
         registry.wars.save(root);
         registry.shops.save(root);
-        root.put("Politics",registry.politics.root.copy());
+        root.put("Politics",registry.politics.saveToTag());
         registry.parliaments.save(root);
         registry.chronicle.save(root);
         CompoundTag notifPrefs = new CompoundTag();
@@ -130,6 +134,8 @@ final class RegistryStorage {
                 continue;
             }
             registry.towns.put(town.id(), town);
+            if (dev.zeorez.historicalnations.party.PartyLogoImageProcessor.isValidSha256Hex(row.getString("FlagHash")))
+                registry.townFlags.put(town.id(), row.getString("FlagHash"));
             registry.travelPolicies.put(new Travel.Target(false,town.id()),Travel.Policy.load(row));
             for (Tag item : row.getList("CityEvaluations", Tag.TAG_COMPOUND)) {
                 var review = CityEvaluation.load((CompoundTag) item);
@@ -167,6 +173,8 @@ final class RegistryStorage {
                 continue;
             }
             registry.nations.put(nation.id(), nation);
+            if (dev.zeorez.historicalnations.party.PartyLogoImageProcessor.isValidSha256Hex(row.getString("FlagHash")))
+                registry.nationFlags.put(nation.id(), row.getString("FlagHash"));
             registry.travelPolicies.put(new Travel.Target(true,nation.id()),Travel.Policy.load(row));
             registry.townNations.put(nation.capitalTown(), nation.id());
             if (row.contains("Color", Tag.TAG_INT)) {
@@ -227,14 +235,20 @@ final class RegistryStorage {
             }
         }
         registry.properties.load(root);
+        registry.justice.load(root);
         registry.industry.load(root.getCompound("Industry"));
         registry.ledger.load(root);
         registry.trade.load(root);
         registry.wars.load(root);
         registry.shops.load(root);
-        registry.politics.root=root.getCompound("Politics");
         registry.parliaments.load(root);
         registry.chronicle.load(root);
+        if (registry.politics.loadFromRoot(root.getCompound("Politics"))) {
+            missingMapMetadata = true;
+        }
+        if (registry.agriculture.load(root)) {
+            missingMapMetadata = true;
+        }
         CompoundTag notifPrefs = root.getCompound("NotificationPrefs");
         for (String key : notifPrefs.getAllKeys()) {
             try {

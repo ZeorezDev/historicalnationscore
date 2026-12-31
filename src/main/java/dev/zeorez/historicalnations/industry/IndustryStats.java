@@ -108,7 +108,7 @@ public final class IndustryStats {
 
         int indPlots = data.properties.countIndustrialPlots(townId);
         int indQuarters = data.properties.countIndustrialQuarters(townId);
-        long power = computeIndustrialPower(list);
+        long power = computeIndustrialPower(data, list);
 
         return new TownSummary(
                 townId, list.size(), active, idle, inactive, suspended,
@@ -163,7 +163,7 @@ public final class IndustryStats {
             for (int i = 0; i < 7; i++) daily7d[i] += d[i];
         }
 
-        long power = computeIndustrialPower(list);
+        long power = computeIndustrialPower(data, list);
         return new NationSummary(
                 nationId, list.size(), active, indChunks, indQuarters,
                 machines, operational, workers.size(),
@@ -172,23 +172,30 @@ public final class IndustryStats {
     }
 
     public static long computeIndustrialPower(Collection<Factory> factories) {
+        return computeIndustrialPower(null, factories);
+    }
+
+    public static long computeIndustrialPower(WorldRegistry data, Collection<Factory> factories) {
         if (factories == null || factories.isEmpty()) return 0L;
         int activeFactories = 0;
         int operationalMachines = 0;
         Set<Sector> activeSectors = EnumSet.noneOf(Sector.class);
-        Map<String, Long> recipeTotals7d = new HashMap<>();
+        Map<String, Double> recipeTotals7d = new HashMap<>();
+        double weightedActivePts = 0.0D;
 
         for (Factory f : factories) {
             if (f.suspended) continue;
+            double effMult = data == null ? 1.0D : dev.zeorez.historicalnations.ideology.NationalGameplayHooks.factoryEfficiencyMultiplier(data, f);
             if (f.computeStatus() == FactoryStatus.ACTIVE) {
                 activeFactories++;
+                weightedActivePts += 25.0D * effMult;
                 activeSectors.add(f.sector);
                 for (MachineRecord m : f.machines.values()) {
                     if (m.state == MachineState.OPERATIONAL) operationalMachines++;
                 }
             }
             for (var e : f.recentOutputsByRecipe(168).entrySet()) {
-                recipeTotals7d.merge(e.getKey(), e.getValue(), Long::sum);
+                recipeTotals7d.merge(e.getKey(), e.getValue() * effMult, Double::sum);
             }
         }
 
@@ -196,15 +203,15 @@ public final class IndustryStats {
             return 0L;
         }
 
-        double activePts = activeFactories * 25.0D;
+        double activePts = weightedActivePts;
         double diversityPts = activeSectors.size() * 20.0D;
         double infraPts = Math.min(operationalMachines, activeFactories * 16) * 1.5D;
 
         double threshold7d = Math.max(16L, TerritoryConfig.INDUSTRY_DAILY_RECIPE_DIMINISHING_THRESHOLD.get()) * 7.0D;
         double prodPts = 0.0D;
         for (var e : recipeTotals7d.entrySet()) {
-            long qty = e.getValue();
-            if (qty <= 0) continue;
+            double qty = e.getValue();
+            if (qty <= 0.0D) continue;
             double weight = isReversibleCompressionRecipe(e.getKey()) ? 0.15D : 1.0D;
             double linear = Math.min(qty, threshold7d) * 0.05D;
             double tail = qty > threshold7d ? 25.0D * Math.log1p((qty - threshold7d) / threshold7d) : 0.0D;

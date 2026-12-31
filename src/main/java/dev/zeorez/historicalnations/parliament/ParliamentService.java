@@ -942,6 +942,8 @@ public final class ParliamentService {
         parl.cabinet.ministers.clear();
         parl.recordAdminAudit(adminId, "DISSOLVE_PARLIAMENT", reason, before, "ALL_SEATS_VACATED");
         parl.recordHistory("ADMIN", "Parliament dissolved by server administrator: " + reason, adminId);
+        dev.zeorez.historicalnations.chronicle.ChronicleService.onParliamentDissolved(w, nation, adminId, reason);
+        dev.zeorez.historicalnations.ideology.NationalModifierEngine.invalidate(nation.id());
         w.parliaments.markLeadershipChanged();
     }
 

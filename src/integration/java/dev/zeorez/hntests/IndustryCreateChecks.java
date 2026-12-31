@@ -1,5 +1,7 @@
 package dev.zeorez.hntests;
 
+import com.mojang.logging.LogUtils;
+import com.simibubi.create.content.kinetics.base.KineticBlockEntity;
 import com.simibubi.create.content.kinetics.belt.transport.TransportedItemStack;
 import com.simibubi.create.content.kinetics.press.MechanicalPressBlockEntity;
 import dev.zeorez.historicalnations.compat.create.CreateEventHooks;
@@ -210,6 +212,8 @@ final class IndustryCreateChecks {
         check(press != null, "Real MechanicalPressBlockEntity created");
         check(s.a.getUUID().equals(CreateMachineOwnership.resolveOwner(level, posA, press)), "Persistent machine owner stamped");
 
+        checkApproval(s, level, book, kumanovo, press, baseX, baseZ, srcA, srcB, opSrc);
+
         var input = new TransportedItemStack(new ItemStack(Items.IRON_INGOT));
         var output = new ArrayList<ItemStack>();
         check(press.tryProcessOnBelt(input, output, true) && kumanovo.total() == 0,
@@ -293,6 +297,136 @@ final class IndustryCreateChecks {
         // Clean up test war so restart test verifies clean active factory
         data.wars.clearWarOccupations(war);
         war.state = WarModels.WarState.CONCLUDED;
+    }
+
+    /** Motor -> shaft -> millstone column; returns the shaft and the millstone. */
+    private static KineticBlockEntity[] powerLine(PrototypeServerTest.Suite s, ServerLevel level, BlockPos base) {
+        var up = net.minecraft.world.level.block.state.properties.BlockStateProperties.FACING;
+        level.setBlockAndUpdate(base, requireBlock("create:creative_motor").defaultBlockState()
+                .setValue(up, net.minecraft.core.Direction.UP));
+        level.setBlockAndUpdate(base.above(), requireBlock("create:shaft").defaultBlockState());
+        level.setBlockAndUpdate(base.above(2), requireBlock("create:millstone").defaultBlockState());
+        var line = new KineticBlockEntity[3];
+        for (int i = 0; i < 3; i++) {
+            BlockPos pos = base.above(i);
+            CreateEventHooks.stampAndIndex(level, pos, level.getBlockState(pos), s.a.getUUID());
+            line[i] = (KineticBlockEntity) level.getBlockEntity(pos);
+        }
+        tick(line);
+        check(line[1].getTheoreticalSpeed() != 0 && line[2].getTheoreticalSpeed() != 0, "Motor drives the shaft line");
+        return new KineticBlockEntity[]{line[1], line[2], line[0]};
+    }
+
+    private static void tick(KineticBlockEntity... line) {
+        for (int i = 0; i < 5; i++) for (var be : line) be.tick();
+    }
+
+    private static boolean fails(net.minecraft.server.MinecraftServer server, String command, CommandSourceStack src) {
+        try {
+            server.getCommands().getDispatcher().execute(command, src);
+            return false;
+        } catch (com.mojang.brigadier.exceptions.CommandSyntaxException expected) {
+            return true;
+        }
+    }
+
+    private static void checkApproval(PrototypeServerTest.Suite s, ServerLevel level, FactoryRegistry book, Factory f,
+            MechanicalPressBlockEntity press, int baseX, int baseZ, CommandSourceStack srcA, CommandSourceStack srcB,
+            CommandSourceStack opSrc) throws Exception {
+        var d = s.server.getCommands().getDispatcher();
+        BlockPos base = new BlockPos(baseX + 3, 80, baseZ + 3);
+        var line = powerLine(s, level, base);
+        check(f.approval == Approval.DRAFT && f.computeStatus() == FactoryStatus.UNAPPROVED, "New factory starts unapproved");
+        check(line[0].getSpeed() == 0 && line[1].getSpeed() == 0, "Unapproved factory has no power");
+        check(!press.tryProcessOnBelt(new TransportedItemStack(new ItemStack(Items.IRON_INGOT)), new ArrayList<>(), false)
+                && f.total() == 0, "Unapproved factory cannot process");
+        CreateMachineTracker.refreshFactoryMachines(s.server, f);
+        check(f.machines.values().stream().allMatch(m -> m.state == MachineState.BLOCKED), "Machines reported BLOCKED");
+
+        // What a client decodes from the sync packet must be stopped too, with an explanation
+        var copy = (KineticBlockEntity) ((net.minecraft.world.level.block.EntityBlock) line[1].getBlockState().getBlock())
+                .newBlockEntity(line[1].getBlockPos(), line[1].getBlockState());
+        copy.setLevel(level);
+        copy.readClient(line[1].getUpdateTag());
+        var tip = new ArrayList<net.minecraft.network.chat.Component>();
+        check(copy.getTheoreticalSpeed() != 0 && copy.getSpeed() == 0 && copy.addToTooltip(tip, false) && tip.size() == 2,
+                "Power hold and tooltip synced to clients");
+
+        // Power outside factories is untouched, unregistered industrial land is not a loophole
+        BlockPos far = new BlockPos(baseX + 32 + 3, 80, baseZ + 3);
+        s.a.setPos(baseX + 32, 80, baseZ);
+        var other = powerLine(s, level, far);
+        check(other[0].getSpeed() != 0, "Shaft on a residential plot keeps its power");
+        check(d.execute("plot set industrial", srcA) == 1, "Second plot industrial");
+        FactoryRegistry.get(s.server).changed();
+        tick(other);
+        check(other[0].getSpeed() == 0 && other[1].getSpeed() == 0, "Industrial plot without a factory has no power");
+
+        s.a.setPos(baseX, 80, baseZ);
+        s.b.setPos(baseX, 80, baseZ);
+        check(fails(s.server, "factory request", srcB), "Outsider cannot request approval");
+        check(fails(s.server, "hnc admin industry approve " + f.id, srcA), "Player cannot approve");
+        check(d.execute("factory request", srcA) == 1 && f.approval == Approval.PENDING, "Approval requested");
+        check(fails(s.server, "factory request", srcA), "Duplicate request refused");
+        tick(line);
+        check(line[1].getSpeed() == 0 && f.computeStatus() == FactoryStatus.PENDING_APPROVAL, "Pending factory has no power");
+        check(d.execute("hnc admin industry requests", opSrc) == 1, "Admin lists the request");
+
+        check(d.execute("hnc admin industry reject " + f.id + " Build a real hall", opSrc) == 1, "Admin rejects");
+        tick(line);
+        check(f.approval == Approval.REJECTED && f.reviewReason.equals("Build a real hall") && line[1].getSpeed() == 0,
+                "Rejected factory has no power");
+
+        check(d.execute("factory request", srcA) == 1, "Request again after rejection");
+        check(d.execute("hnc admin industry visit " + f.id, opSrc) == 1
+                && s.a.blockPosition().getX() >> 4 == baseX >> 4 && s.a.blockPosition().getZ() >> 4 == baseZ >> 4, "Admin visits");
+        s.a.setPos(baseX, 80, baseZ);
+        check(d.execute("hnc admin industry approve", opSrc) == 1 && f.approval == Approval.APPROVED, "Admin approves on site");
+        tick(line);
+        check(line[0].getSpeed() != 0 && line[1].getSpeed() != 0, "Power arrives by itself after approval");
+        check(fails(s.server, "factory request", srcA), "Approved factory needs no new request");
+
+        // Land added later needs its own review and never stops the reviewed part
+        s.a.setPos(baseX + 32, 80, baseZ);
+        check(d.execute("factory plot add " + f.id, srcA) == 1, "Extension linked");
+        tick(line); tick(other);
+        check(line[1].getSpeed() != 0 && other[1].getSpeed() == 0, "Extension waits, approved part runs: main=" + line[1].getSpeed() + "/" + line[1].getTheoreticalSpeed()
+                + " ext=" + other[1].getSpeed() + "/" + other[1].getTheoreticalSpeed() + " approved=" + f.approvedLand
+                + " land=" + f.land + " suspended=" + f.suspended + ":" + f.suspendedReason);
+        check(d.execute("factory request", srcA) == 1, "Extension requested");
+        check(d.execute("hnc admin industry reject " + f.id, opSrc) == 1, "Extension rejected");
+        tick(line); tick(other);
+        check(line[1].getSpeed() != 0 && other[1].getSpeed() == 0, "Rejected extension leaves approved part running");
+        check(d.execute("factory plot remove", srcA) == 1, "Extension unlinked");
+        for (int i = 2; i >= 0; i--) level.setBlockAndUpdate(far.above(i), Blocks.AIR.defaultBlockState());
+
+        // Suspension and later withdrawal both cut the power again
+        s.server.getPlayerList().op(s.a.getGameProfile()); // suspend/resume check the player, not the source
+        check(d.execute("hnc admin industry suspend " + f.id, opSrc) == 1, "Suspend");
+        tick(line);
+        check(line[1].getSpeed() == 0, "Suspended factory has no power");
+        check(d.execute("hnc admin industry resume " + f.id, opSrc) == 1, "Resume");
+        tick(line);
+        check(line[1].getSpeed() != 0, "Resumed factory has power");
+        s.server.getPlayerList().deop(s.a.getGameProfile());
+        check(d.execute("hnc admin industry reject " + f.id, opSrc) == 1, "Approval withdrawn");
+        tick(line);
+        check(line[1].getSpeed() == 0 && f.approvedLand.isEmpty(), "Withdrawn approval cuts power");
+        check(d.execute("hnc admin industry approve " + f.id, opSrc) == 1, "Approved again");
+        tick(line);
+        tick(press);
+        check(!press.isOverStressed() && line[1].getSpeed() != 0, "Second approval restores every machine");
+
+        // A buyer can register over the previous owner's stale factory
+        s.a.setPos(baseX + 16, 80, baseZ);
+        check(d.execute("factory create private Old Owner Works", srcA) == 1, "Old owner factory");
+        check(d.execute("plot forsale 0", srcA) == 1, "Factory plot listed");
+        s.b.setPos(baseX + 16, 80, baseZ);
+        check(d.execute("plot claim", srcB) == 1, "Factory plot sold");
+        check(d.execute("factory create private New Owner Works", srcB) == 1
+                && book.factories.values().stream().noneMatch(x -> x.name.equals("Old Owner Works")), "Buyer replaces stale factory");
+        s.a.setPos(baseX, 80, baseZ);
+        LogUtils.getLogger().info("HN FACTORY APPROVAL VERIFIED");
     }
 
     private static Block requireBlock(String id) {

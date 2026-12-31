@@ -61,9 +61,9 @@ final class WorldMapTest {
         check(Math.abs(calibrated.latitudeToBlockZ(44.81D) - (-9177)) <= 1, "Belgrade Z calibration");
         check(calibrated.formatGeo(7773, -8037).equals("39.24°N, 37.95°E"), "7773 -8037 geo readout");
 
-        int oldTownLimit = TerritoryConfig.LIMIT.get();
+        int oldTownLimit = TerritoryConfig.CLAIM_LIMIT_LEVEL_1.get();
         int oldOpacLimit = ServerConfig.CONFIG.maxPlayerClaims.get();
-        TerritoryConfig.LIMIT.set(64);
+        TerritoryConfig.CLAIM_LIMIT_LEVEL_1.set(64);
         ServerConfig.CONFIG.maxPlayerClaims.set(128);
         try {
             // 2. Found Belgrade (a), Kumanovo (b), Novi Sad (c) under Kingdom of Yugoslavia, plus Independent Town (d)
@@ -275,7 +275,7 @@ final class WorldMapTest {
             // 6. Scale & Compression Stress Benchmark (200 Nations, 1,000 Towns, 25,000 Claims) on an isolated registry
             verifyLargeScalePerformance();
         } finally {
-            TerritoryConfig.LIMIT.set(oldTownLimit);
+            TerritoryConfig.CLAIM_LIMIT_LEVEL_1.set(oldTownLimit);
             ServerConfig.CONFIG.maxPlayerClaims.set(oldOpacLimit);
         }
     }

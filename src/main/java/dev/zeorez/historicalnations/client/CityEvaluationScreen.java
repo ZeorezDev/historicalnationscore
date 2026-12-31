@@ -139,9 +139,11 @@ public final class CityEvaluationScreen extends Screen {
     }
     private static String identity(CompoundTag row) {
         String affiliation=row.getString("nation");
+        int claimLimit=row.contains("claimLimit")?row.getInt("claimLimit"):0;
+        String landText=claimLimit>0?row.getInt("claims")+"/"+claimLimit:Integer.toString(row.getInt("claims"));
         String base = (affiliation.isEmpty()?tr("independent").getString():affiliation)+"   ·   "+
                 tr("mayor").getString()+" "+row.getString("mayor")+"   ·   "+
-                tr("people").getString()+" "+row.getInt("population")+"   ·   "+tr("land").getString()+" "+row.getInt("claims");
+                tr("people").getString()+" "+row.getInt("population")+"   ·   "+tr("land").getString()+" "+landText;
         if (row.contains("registeredFactories")) {
             base += "   ·   Ind: " + row.getInt("industrialPlots") + "p / " + row.getInt("registeredFactories")
                     + "f (" + row.getInt("activeFactories") + " act)";
@@ -188,9 +190,12 @@ public final class CityEvaluationScreen extends Screen {
             number.setEditable(history==0); numbers[i]=number;
         }
         int half=(w-18)/2;
-        button(x+8,y+170,half,tr("choose_level",level(level)),()->{
+        int selectedLimit=dev.zeorez.historicalnations.TerritoryConfig.claimLimitForLevel(level);
+        Button levelButton=button(x+8,y+170,half,tr("choose_level",level(level),selectedLimit),()->{
             level=level%5+1;rebuildWidgets();
-        }).active=history==0;
+        });
+        levelButton.active=history==0;
+        levelButton.setTooltip(Tooltip.create(tr("level_claim_limit_tooltip",level(level),selectedLimit)));
         ratingButton=button(x+10+half,y+170,half,tr("final_rating",stars(rating)),()->{
             rating=rating%5+1;followSuggestion=rating==suggested();updateControls();
         });

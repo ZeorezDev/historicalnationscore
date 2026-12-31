@@ -19,6 +19,14 @@ abstract class PloughGuard {
         if (!CreateProtectionLogic.canContraptionActorAct(context, pos, "DESTROY", context.world.getBlockState(pos))
                 || !CreateProtectionLogic.canContraptionActorAct(context, pos.below(), "INTERACT", context.world.getBlockState(pos.below()))) {
             ci.cancel();
+            return;
+        }
+        if (context.world instanceof net.minecraft.server.level.ServerLevel sl) {
+            String cid = context.contraption != null && context.contraption.entity != null
+                    ? "create:plough:" + context.contraption.entity.getUUID()
+                    : "create:plough:" + pos.toShortString();
+            dev.zeorez.historicalnations.api.AgricultureApi.recordAgriculturalMachineActivity(
+                    sl, pos, cid, "CREATE", "Create Mechanical Plough");
         }
     }
 }

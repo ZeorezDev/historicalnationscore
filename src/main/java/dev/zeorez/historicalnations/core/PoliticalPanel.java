@@ -125,6 +125,16 @@ public final class PoliticalPanel {
         out.putUUID("subject",id); title(national?n.name():t.name());
         boolean office=national ? country!=null && country.id().equals(id) : home!=null && home.id().equals(id);
         out.putBoolean("office",office);
+        if ((q.view()==View.TOWN_OFFICE || q.view()==View.NATION_OFFICE) && data.canEditFlag(actor,id,national)) {
+            out.putBoolean("editFlag",true);
+            out.putInt("flagChunk",PoliticsConfig.logoChunkBytes());
+            out.putInt("flagBytes",PoliticsConfig.maxLogoUploadBytes());
+            out.putInt("flagW",PoliticsConfig.maxSourceImageWidth());
+            out.putInt("flagH",PoliticsConfig.maxSourceImageHeight());
+            out.putInt("flagSize",PoliticsConfig.normalizedLogoSize());
+            out.putBoolean("flagPng",PoliticsConfig.allowLogoPng());
+            out.putBoolean("flagJpeg",PoliticsConfig.allowLogoJpeg());
+        }
         out.putBoolean("ownNation",national && country!=null && country.id().equals(id));
         switch(q.view()) {
             case TOWN_OFFICE, NATION_OFFICE -> {
@@ -189,7 +199,8 @@ public final class PoliticalPanel {
                 field("mayor",name(t.mayor()));
                 field("deputy",data.deputy(id)==null?"@none":name(data.deputy(id)));
                 field("nation",parent==null?"@independent":parent.name());
-                field("people",""+data.members(id).size()); field("land",""+new TownTerritories(viewer.server).count(id));
+                field("people",""+data.members(id).size());
+                field("land", new TownTerritories(viewer.server).count(id) + " / " + data.townClaimLimit(id));
                 field("bank",funds(Ledger.Account.town(id),data.ledger.market.official(parent==null?null:parent.id())));
                 field("active_shops",""+data.shops.countActiveInTown(id));
                 field("shop_tax",data.shops.townSalesTax(id)+"%");
@@ -222,7 +233,21 @@ public final class PoliticalPanel {
                 if (dev.zeorez.historicalnations.industry.FactoryCommands.enabled()) rows.add(link(row("@industry", ">"),View.NATION_INDUSTRY,id));
                 rows.add(link(row("@history", ">"), View.NATION_HISTORY, id));
                 counts(); var capital=data.towns.get(n.capitalTown()); var towns=data.getNationTowns(id);
-                rows.add(link(row("Politics & Government",data.politics.office(id).getString("government")),View.GOVERNMENT,id));
+                var polOffice = data.politics.office(id);
+                String ideoId = data.politics.stateIdeology(id);
+                if (ideoId == null || ideoId.isBlank()) ideoId = "NON_ALIGNED";
+                String govRaw = polOffice.getString("government");
+                String govPart = govRaw.isBlank() ? "hn.ideology.confirm.unconfigured"
+                        : "hn.gov." + govRaw.toLowerCase(Locale.ROOT);
+                String ideoKey = "hn.ideology." + ideoId.toLowerCase(Locale.ROOT) + ".title";
+                int stabScore = dev.zeorez.historicalnations.ideology.PoliticalMetricsEngine.computeStability(viewer.server, data, id).score();
+                int legitScore = dev.zeorez.historicalnations.ideology.PoliticalMetricsEngine.computeLegitimacy(viewer.server, data, id).score();
+                var polRow = link(row("@government", "@tr:" + ideoKey + "|" + govPart + "|=>"), View.GOVERNMENT, id);
+                polRow.putUUID("openPoliticsOverview", id);
+                rows.add(polRow);
+                var ideoRow = row("@ideology", "@tr:" + ideoKey + "|hn.panel.stab_short=" + stabScore + "|hn.panel.legit_short=" + legitScore + "|=>");
+                ideoRow.putUUID("openIdeologySelector", id);
+                rows.add(ideoRow);
                 var parl = data.parliaments.getByNation(id);
                 String rulingPid = (parl != null && !parl.cabinet.rulingPartyId.isBlank())
                         ? parl.cabinet.rulingPartyId
@@ -266,6 +291,7 @@ public final class PoliticalPanel {
                 field("allies",allies.isEmpty()?"@none":String.join(", ",allies));
                 var activeWars=data.wars.ongoingWarsOfNation(id);
                 field("active_wars",activeWars.isEmpty()?"@none":""+activeWars.size());
+                for (var extra:NationInfoRegistry.collect(viewer.server,n)) field(extra.key(),extra.value());
             }
             default -> {}
         }
@@ -502,7 +528,7 @@ public final class PoliticalPanel {
             else {
                 String affiliation=memberOf==null ? data.getTownNation(e.id).map(Nation::name).orElse("@independent")
                         : memberOf.capitalTown().equals(e.id)?"@capital":"@member_town";
-                r=row(e.name,affiliation,leader,""+e.people, indSort ? indMetric : ""+e.claims);
+                r=row(e.name,affiliation,leader,""+e.people, indSort ? indMetric : e.claims + "/" + data.townClaimLimit(e.id));
             }
             var cells=r.getList("cells",Tag.TAG_STRING);
               var offer=Travel.inspect(viewer,new Travel.Target(national,e.id));

@@ -72,14 +72,26 @@ public final class MilitaryService {
 
     public record ClassOption(String key, String descriptionId, int cost, String currencyId) {}
     public static List<ClassOption> classes(ServerLevel level) {
+        return classes(level, null);
+    }
+
+    public static List<ClassOption> classes(ServerLevel level, UUID nationId) {
         var out = new ArrayList<ClassOption>();
         var currency = NativeRecruits.currency();
         boolean treasury = MilitaryConfig.HNC_FUNDING.get();
+        double milMaint = (treasury && nationId != null && level != null)
+                ? dev.zeorez.historicalnations.ideology.NationalModifierEngine.get(level.getServer(), nationId)
+                        .value(dev.zeorez.historicalnations.ideology.ModifierType.MILITARY_MAINTENANCE_EXPENDITURE)
+                : 0.0;
         for (var key : NativeRecruits.militaryKeys()) {
             var type = ForgeRegistries.ENTITY_TYPES.getValue(new ResourceLocation(key));
             int cost = NativeRecruits.cost(level, type);
             if (cost < 0) continue;
-            out.add(new ClassOption(key, type.getDescriptionId(), treasury ? cost * MilitaryConfig.FUNDING_PRICE.get() : cost,
+            int displayCost = treasury ? cost * MilitaryConfig.FUNDING_PRICE.get() : cost;
+            if (treasury && displayCost > 0 && Math.abs(milMaint) >= 1e-6) {
+                displayCost = (int) Math.max(1L, Math.round(displayCost * Math.max(0.65, Math.min(1.60, 1.0 + milMaint))));
+            }
+            out.add(new ClassOption(key, type.getDescriptionId(), displayCost,
                     treasury ? "" : currency.getItem().getDescriptionId()));
         }
         return out;
@@ -130,7 +142,12 @@ public final class MilitaryService {
         int cost = NativeRecruits.cost(level, type);
         if (cost < 0) return Result.fail("unknown_class");
         boolean treasury = MilitaryConfig.HNC_FUNDING.get() && !prepaid;
-        long treasuryCost = (long) cost * MilitaryConfig.FUNDING_PRICE.get();
+        long baseTreasuryCost = (long) cost * MilitaryConfig.FUNDING_PRICE.get();
+        double milMaint = dev.zeorez.historicalnations.ideology.NationalModifierEngine.get(world, nation.id())
+                .value(dev.zeorez.historicalnations.ideology.ModifierType.MILITARY_MAINTENANCE_EXPENDITURE);
+        long treasuryCost = (baseTreasuryCost <= 0 || Math.abs(milMaint) < 1e-6)
+                ? baseTreasuryCost
+                : Math.max(1L, Math.round(baseTreasuryCost * Math.max(0.65, Math.min(1.60, 1.0 + milMaint))));
         if (prepaid) {
             // already paid to the noble through the native trade
         } else if (treasury) {

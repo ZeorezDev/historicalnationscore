@@ -1,0 +1,65 @@
+{
+  "id": "NON_ALIGNED",
+  "enabled": true,
+  "sortOrder": 9,
+  "colorHex": "#67727A",
+  "accentHex": "#D4C6A3",
+  "iconId": "non_aligned",
+  "neutralIconId": "non_aligned",
+  "titleKey": "hn.ideology.non_aligned.title",
+  "descKey": "hn.ideology.non_aligned.desc",
+  "characteristicsKeys": [
+    "hn.ideology.non_aligned.char1",
+    "hn.ideology.non_aligned.char2",
+    "hn.ideology.non_aligned.char3"
+  ],
+  "advantagesKeys": [
+    "hn.ideology.non_aligned.adv1",
+    "hn.ideology.non_aligned.adv2"
+  ],
+  "disadvantagesKeys": [
+    "hn.ideology.non_aligned.dis1",
+    "hn.ideology.non_aligned.dis2"
+  ],
+  "compatibleGovernments": [
+    "PRESIDENTIAL_REPUBLIC",
+    "PARLIAMENTARY_REPUBLIC",
+    "CONSTITUTIONAL_MONARCHY",
+    "ABSOLUTE_MONARCHY",
+    "ONE_PARTY_STATE",
+    "MILITARY_GOVERNMENT"
+  ],
+  "defaultGovernment": "PRESIDENTIAL_REPUBLIC",
+  "defaultEconomicModel": "MIXED_ECONOMY",
+  "defaultElectionPolicies": {
+    "PRESIDENTIAL_REPUBLIC": "MANDATORY",
+    "PARLIAMENTARY_REPUBLIC": "MANDATORY",
+    "CONSTITUTIONAL_MONARCHY": "MANDATORY",
+    "ABSOLUTE_MONARCHY": "DISABLED",
+    "ONE_PARTY_STATE": "OPTIONAL",
+    "MILITARY_GOVERNMENT": "DISABLED"
+  },
+  "defaultPolicies": {
+    "ECONOMIC_OWNERSHIP": "MIXED_ECONOMY",
+    "TRADE_POLICY": "BALANCED_TARIFFS",
+    "TAXATION_POLICY": "BALANCED_TAXATION",
+    "INDUSTRIAL_POLICY": "MIXED_INDUSTRIAL",
+    "AGRICULTURAL_POLICY": "FLEXIBLE_AGRICULTURAL_POLICIES"
+  },
+  "modifiers": {
+    "diplomaticFlexibility": 0.12,
+    "tradeEfficiency": 0.05,
+    "nationalStability": 4.0,
+    "politicalReformDuration": -0.15
+  },
+  "baseReformDurationHistDays": 10,
+  "baseReformCooldownHistDays": 20,
+  "baseReformStabilityCost": 6,
+  "requiresParliamentApproval": true,
+  "requiresReferendum": false,
+  "requiresPartyCongress": false,
+  "restrictCompetitiveElectionsInOneParty": false,
+  "maxAllianceSlotDelta": 1,
+  "diplomaticGroup": "NEUTRAL",
+  "hostileIdeologyGroups": []
+}

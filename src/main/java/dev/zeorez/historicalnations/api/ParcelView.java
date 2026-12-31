@@ -19,6 +19,9 @@ public record ParcelView(UUID id, UUID town, ResourceLocation dimension, int chu
         boxes = List.copyOf(boxes);
     }
 
+    public String kind() { return type; }
+    public boolean isQuarter() { return !boxes.isEmpty(); }
+
     public record Box(int x1, int y1, int z1, int x2, int y2, int z2) {
         public static Box between(BlockPos a, BlockPos b) {
             return new Box(Math.min(a.getX(), b.getX()), Math.min(a.getY(), b.getY()), Math.min(a.getZ(), b.getZ()),
