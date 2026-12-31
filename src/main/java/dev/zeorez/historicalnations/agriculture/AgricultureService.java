@@ -82,6 +82,9 @@ public final class AgricultureService {
         meta.classifiedBy = actor;
         meta.migratedDefault = false;
         data.agriculture.parcelMeta.put(parcel.id(), meta);
+        var pg = data.propertyMarket.getOrCreate(parcel.id(), parcel.owner(), parcel.town(), "FARM");
+        pg.ownershipModel = dev.zeorez.historicalnations.property.PropertyOwnership.OwnershipModel.fromFarmEnterpriseType(targetType);
+        data.propertyMarket.markIndexDirty();
         AgricultureModifierEngine.invalidateAll();
         data.setDirty();
         return meta;
@@ -180,6 +183,10 @@ public final class AgricultureService {
 
         data.agriculture.enterprises.put(ent.id, ent);
         data.agriculture.parcelMeta.remove(initialParcel.id());
+        var pg = data.propertyMarket.getOrCreate(initialParcel.id(), initialParcel.owner(), initialParcel.town(), "FARM");
+        pg.ownershipModel = dev.zeorez.historicalnations.property.PropertyOwnership.OwnershipModel.fromFarmEnterpriseType(type);
+        pg.institutionId = ent.ownerId;
+        data.propertyMarket.markIndexDirty();
         data.agriculture.rebuildIndexes();
         AgricultureModifierEngine.invalidateAll();
         data.setDirty();

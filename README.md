@@ -1,4 +1,13 @@
-# Historical Nations Core — v14.3.1
+# Historical Nations Core — v14.4.0
+
+## İşlevsel Arsalar, Mülkiyet Modelleri, Kiralama ve Mülkiyet Pazarı
+
+Historical Nations Core, yeni bir arsa türü veya ikinci bir arazi çerçevesi eklemeden mevcut **13 arsa/3B quarter türünün tamamını** (`RESIDENTIAL`, `APARTMENT`, `SHOP`, `INDUSTRIAL`, `EMBASSY`, `INN`, `PUBLIC`, `ARENA`, `WILDS`, `BANK`, `JAIL`, `STATION`, `FARM`) işlevsel hale getirir ve ideolojiye bağlı mülkiyet politikalarıyla birleştirir:
+
+- **4 Mülkiyet Modeli (`PROPERTY_SYSTEM.md`):** `PRIVATE` (Özel), `MUNICIPAL` (Belediye), `STATE` (Devlet) ve `COLLECTIVE` (Kolektif — roller, izinler ve ortak hazine). Yasal mülkiyet, kiracılık ve kamu tahsisinden ayrılır; `FARM` ve `INDUSTRIAL` sistemleriyle tek paylaşımlı çözümleyici üzerinden eşgüdümlü çalışır.
+- **İdeolojik Mülkiyet Politikaları, Vergili Satışlar, Kiralamalar ve Kamu Konutları (`PROPERTY_MARKET_AND_RENTALS.md`):** 10 ideolojiye özel yapılandırılabilir satış/kira vergileri, yabancı satın alma/kiralama kuralları, kira tavanları, hükümet satış onayı ve 2 yeni Meclis politika alanı (`PROPERTY_OWNERSHIP_POLICY`, `HOUSING_RENTAL_POLICY`). İdeoloji değişimi asla özel mülke el koymaz; üst parsel satışı içindeki bağımsız 3B Quarter'ları devretmez. Kalıcı kira sözleşmeleri iade edilebilir `ESCROW` depozito, ödemesiz ek süre ve kira bitiminde güvenli eşya alma penceresi sunar; belediye/devlet/kolektif konutlar ücretsiz veya hazine destekli tahsis edilebilir.
+- **Evrensel Arsa Yönetimi ve Mülkiyet Pazarı:** `/plot gui` ve `/quarter gui` ile 8 sekmeli HOI4 tarzı yönetim ekranı; `/plot market`, kasaba ve ulus panoları üzerinden filtrelenebilir 5 sekmeli **Mülkiyet Pazarı** ve ışınlanmadan haritada konum gösterimi (`PoliticalMapScreen`).
+- **Mülkiyet Belgeleri:** [PROPERTY_SYSTEM.md](PROPERTY_SYSTEM.md) · [PROPERTY_MARKET_AND_RENTALS.md](PROPERTY_MARKET_AND_RENTALS.md) · [PROPERTY_TEST_REPORT.md](PROPERTY_TEST_REPORT.md)
 
 ## Tarımcılık (Agraryanizm), Tarımsal İdeolojiler ve Çiftlik Parseli Sistemi
 

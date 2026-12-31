@@ -119,6 +119,20 @@ public final class PoliticalMetricsEngine {
             }
         }
 
+        // 4b. Funded Operational PUBLIC Service Plots & Funded Public Housing (real treasury-backed)
+        if (dev.zeorez.historicalnations.property.PropertyConfig.allowPublicHousingSatisfaction()) {
+            int fundedPub = world.propertyMarket.countOperationalPublicFacilities(nationId);
+            if (fundedPub > 0) {
+                double maxBonusPts = Math.min(8.0, dev.zeorez.historicalnations.property.PropertyConfig.maxPublicServiceSatisfactionBonus() * 100.0);
+                double facBonus = Math.min(maxBonusPts, fundedPub * 1.5);
+                if (facBonus >= 0.5) {
+                    total += facBonus;
+                    factors.add(new MetricFactor("hn.metric.stab.funded_public_plots",
+                            String.valueOf(fundedPub), round1(facBonus)));
+                }
+            }
+        }
+
         // 5. Economic Performance (Treasury reserves & currency inflation)
         if (!world.isLedgerLocked()) {
             long treasury = world.nationTreasuryBalance(nationId, null);

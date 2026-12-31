@@ -19,7 +19,12 @@ final class PopulationSites {
     static boolean authorized(ServerLevel level, BlockPos pos, Designation d) {
         var land=PropertyBook.effectiveParcel(level.getServer(),level.dimension().location(),pos).orElse(null);
         if(land==null || !land.id().equals(d.parcel()) || !land.town().equals(d.town())) return false;
-        var town=WorldRegistry.get(level.getServer()).getTownById(land.town()).orElse(null);
+        var world=WorldRegistry.get(level.getServer());
+        if (d.use() == Use.BED) {
+            return dev.zeorez.historicalnations.property.PropertyBridge.canDesignateBed(
+                    world, land.town(), land.id(), land.owner(), land.type(), d.author());
+        }
+        var town=world.getTownById(land.town()).orElse(null);
         return town!=null && d.author().equals(land.owner()==null ? town.mayor() : land.owner());
     }
     static boolean safe(ServerLevel level, BlockPos pos) {
@@ -69,7 +74,7 @@ final class PopulationSites {
             return true;
         }
         if(old!=null || !valid(level,site,d)) return false;
-        if(use==Use.BED && (!land.type().equals("RESIDENTIAL") && !land.type().equals("APARTMENT")
+        if(use==Use.BED && (!land.type().equals("RESIDENTIAL") && !land.type().equals("APARTMENT") && !land.type().equals("INN")
                 || level.getBlockState(pos).getValue(BedBlock.OCCUPIED))) return false;
         if(use!=Use.BED && !WorldRegistry.get(level.getServer()).getTownById(land.town()).orElseThrow().mayor().equals(actor)) return false;
         if(use==Use.MEETING && !land.type().equals("PUBLIC")) return false;

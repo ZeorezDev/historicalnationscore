@@ -66,6 +66,7 @@ final class RegistryStorage {
         });
         root.put("Territories", territories);
         registry.properties.save(root);
+        registry.propertyMarket.save(root);
         registry.justice.save(root);
         root.put("Industry",registry.industry.save(new CompoundTag()));
         registry.agriculture.save(root);
@@ -247,6 +248,9 @@ final class RegistryStorage {
             missingMapMetadata = true;
         }
         if (registry.agriculture.load(root)) {
+            missingMapMetadata = true;
+        }
+        if (registry.propertyMarket.load(root)) {
             missingMapMetadata = true;
         }
         CompoundTag notifPrefs = root.getCompound("NotificationPrefs");

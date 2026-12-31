@@ -207,6 +207,9 @@ public final class PoliticalScreen extends Screen {
             } else if(isNat) {
                 tab(left+panelWidth-224,top+5,89,Component.translatable("hn.politics.btn.dashboard"),false,
                         ()->openIdeologyScreen(dev.zeorez.historicalnations.ideology.IdeologyNetwork.ScreenMode.OVERVIEW, subjectId));
+            } else {
+                tab(left+panelWidth-224,top+5,89,Component.translatable("hn.property.btn.market"),false,
+                        ()->PropertyClientBridge.requestOpenMarket(dev.zeorez.historicalnations.property.PropertyNetwork.MarketTab.FOR_SALE, subjectId, null, this));
             }
         }
         if(query.view()==View.GOVERNMENT) {

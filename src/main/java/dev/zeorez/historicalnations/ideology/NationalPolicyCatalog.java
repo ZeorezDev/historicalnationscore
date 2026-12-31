@@ -265,6 +265,52 @@ public final class NationalPolicyCatalog {
                 Map.of(),
                 Set.of(), Set.of(), 2);
 
+        // 12c. Property Ownership Policy (controls plot ownership models, sales, foreign ownership & oversight)
+        reg("FREE_PROPERTY_MARKET", PolicyDomain.PROPERTY_OWNERSHIP_POLICY,
+                Map.of(ModifierType.TRADE_EFFICIENCY, 0.03),
+                Set.of("LIBERALISM", "CONSERVATISM", "MONARCHISM", "AGRARIANISM", "NON_ALIGNED"),
+                Set.of(), 3);
+        reg("MIXED_PROPERTY_REGIME", PolicyDomain.PROPERTY_OWNERSHIP_POLICY,
+                Map.of(),
+                Set.of(), Set.of(), 2);
+        reg("COOPERATIVE_PUBLIC_PROPERTY", PolicyDomain.PROPERTY_OWNERSHIP_POLICY,
+                Map.of(ModifierType.CITIZEN_SATISFACTION, 0.02, ModifierType.ADMINISTRATIVE_COSTS, 0.02),
+                Set.of("SOCIAL_DEMOCRACY", "SOCIALISM", "COMMUNISM", "AGRARIANISM", "NON_ALIGNED"),
+                Set.of(), 3);
+        reg("SOCIALIST_PRODUCTIVE_CONTROL", PolicyDomain.PROPERTY_OWNERSHIP_POLICY,
+                Map.of(ModifierType.ADMINISTRATIVE_COSTS, 0.04, ModifierType.NATIONAL_STABILITY, 2.0),
+                Set.of("COMMUNISM", "SOCIALISM"),
+                Set.of(), 5);
+        reg("STATE_OVERSIGHT_PROPERTY", PolicyDomain.PROPERTY_OWNERSHIP_POLICY,
+                Map.of(ModifierType.ADMINISTRATIVE_COSTS, 0.03, ModifierType.NATIONAL_STABILITY, 1.0),
+                Set.of("FASCISM", "NATIONALISM", "MONARCHISM", "COMMUNISM", "NON_ALIGNED"),
+                Set.of(), 4);
+        reg("DOMESTIC_CITIZEN_PROPERTY", PolicyDomain.PROPERTY_OWNERSHIP_POLICY,
+                Map.of(ModifierType.NATIONAL_STABILITY, 2.0, ModifierType.IMMIGRATION_ATTRACTIVENESS, -0.04),
+                Set.of("NATIONALISM", "CONSERVATISM", "FASCISM", "MONARCHISM", "AGRARIANISM", "NON_ALIGNED"),
+                Set.of(), 3);
+        reg("AGRARIAN_LAND_PROTECTION", PolicyDomain.PROPERTY_OWNERSHIP_POLICY,
+                Map.of(ModifierType.AGRICULTURAL_PRODUCTIVITY, 0.03),
+                Set.of("AGRARIANISM", "CONSERVATISM", "SOCIAL_DEMOCRACY", "NON_ALIGNED"),
+                Set.of(), 3);
+
+        // 12d. Housing & Rental Market Policy (controls rent caps, tenant protection & public/free housing)
+        reg("UNREGULATED_RENTAL_MARKET", PolicyDomain.HOUSING_RENTAL_POLICY,
+                Map.of(),
+                Set.of("LIBERALISM", "CONSERVATISM", "MONARCHISM", "NATIONALISM", "AGRARIANISM", "NON_ALIGNED"),
+                Set.of(), 2);
+        reg("TENANT_PROTECTION_RENT_CAPS", PolicyDomain.HOUSING_RENTAL_POLICY,
+                Map.of(ModifierType.CITIZEN_SATISFACTION, 0.02, ModifierType.ADMINISTRATIVE_COSTS, 0.02),
+                Set.of(), Set.of(), 3);
+        reg("PUBLIC_SUBSIDIZED_HOUSING", PolicyDomain.HOUSING_RENTAL_POLICY,
+                Map.of(ModifierType.CITIZEN_SATISFACTION, 0.04, ModifierType.GOVERNMENT_EXPENDITURE, 0.04),
+                Set.of("SOCIAL_DEMOCRACY", "SOCIALISM", "COMMUNISM", "MONARCHISM", "CONSERVATISM", "NON_ALIGNED"),
+                Set.of(), 3);
+        reg("UNIVERSAL_FREE_HOUSING", PolicyDomain.HOUSING_RENTAL_POLICY,
+                Map.of(ModifierType.CITIZEN_SATISFACTION, 0.05, ModifierType.IMMIGRATION_ATTRACTIVENESS, 0.04, ModifierType.GOVERNMENT_EXPENDITURE, 0.06),
+                Set.of("COMMUNISM", "SOCIALISM", "SOCIAL_DEMOCRACY", "NON_ALIGNED"),
+                Set.of(), 4);
+
         // 13. Military Service Policy (mirrors ServiceLaw ids; actual law change routes through MilitaryService!)
         reg("VOLUNTEER_ONLY", PolicyDomain.MILITARY_SERVICE_POLICY,
                 Map.of(ModifierType.CITIZEN_SATISFACTION, 0.03, ModifierType.MILITARY_MAINTENANCE_EXPENDITURE, -0.05),
@@ -379,6 +425,28 @@ public final class NationalPolicyCatalog {
             case TRADE_POLICY -> "BALANCED_TARIFFS";
             case INDUSTRIAL_POLICY -> "MIXED_INDUSTRIAL";
             case AGRICULTURAL_POLICY -> "FLEXIBLE_AGRICULTURAL_POLICIES";
+            case PROPERTY_OWNERSHIP_POLICY -> {
+                String id = def == null ? "NON_ALIGNED" : def.id();
+                yield switch (id) {
+                    case "LIBERALISM" -> "FREE_PROPERTY_MARKET";
+                    case "SOCIAL_DEMOCRACY" -> "COOPERATIVE_PUBLIC_PROPERTY";
+                    case "SOCIALISM", "COMMUNISM" -> "SOCIALIST_PRODUCTIVE_CONTROL";
+                    case "FASCISM" -> "STATE_OVERSIGHT_PROPERTY";
+                    case "NATIONALISM" -> "DOMESTIC_CITIZEN_PROPERTY";
+                    case "AGRARIANISM" -> "AGRARIAN_LAND_PROTECTION";
+                    default -> "MIXED_PROPERTY_REGIME";
+                };
+            }
+            case HOUSING_RENTAL_POLICY -> {
+                String id = def == null ? "NON_ALIGNED" : def.id();
+                yield switch (id) {
+                    case "LIBERALISM", "CONSERVATISM", "FASCISM", "NATIONALISM", "AGRARIANISM" -> "UNREGULATED_RENTAL_MARKET";
+                    case "SOCIAL_DEMOCRACY" -> "PUBLIC_SUBSIDIZED_HOUSING";
+                    case "SOCIALISM", "COMMUNISM" -> "UNIVERSAL_FREE_HOUSING";
+                    case "MONARCHISM" -> "PUBLIC_SUBSIDIZED_HOUSING";
+                    default -> "TENANT_PROTECTION_RENT_CAPS";
+                };
+            }
             case MILITARY_SERVICE_POLICY -> "VOLUNTEER_ONLY";
             case EMERGENCY_PROCEDURES -> "CONSTITUTIONAL_SAFEGUARDS";
             case ROYAL_SUCCESSION -> (gov == Politics.Government.CONSTITUTIONAL_MONARCHY || gov == Politics.Government.ABSOLUTE_MONARCHY)

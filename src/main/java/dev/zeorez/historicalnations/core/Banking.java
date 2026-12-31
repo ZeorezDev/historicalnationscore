@@ -86,4 +86,133 @@ public final class Banking implements EconomyApi {
         if (price == 0) ledger.record(from, to, 0, id.toString(), "free allocation " + property);
         else ledger.post(from, to, price, id.toString(), "property sale " + property);
     }
+
+    /**
+     * Atomically settles a property sale with optional municipal/national sale tax split.
+     * Pre-validates buyer total balance (price + tax) before debiting anything so partial transfers never occur.
+     */
+    public void settlePropertySale(
+            UUID buyerId,
+            WorldRegistry.AccountKind sellerKind,
+            UUID sellerAccountId,
+            long basePrice,
+            long saleTax,
+            @javax.annotation.Nullable WorldRegistry.AccountKind taxRecipientKind,
+            @javax.annotation.Nullable UUID taxRecipientId,
+            UUID parcelId,
+            String currency
+    ) {
+        var registry = data();
+        var ledger = registry.ledger;
+        String code = currency(currency);
+        require(basePrice >= 0 && saleTax >= 0, "bad_amount");
+        long total = Math.addExact(basePrice, saleTax);
+        var from = Account.player(buyerId).in(code);
+        var sellerAcc = mapAccount(sellerKind, sellerAccountId, code);
+        require(!from.equals(sellerAcc), "bad_amount");
+        if (total == 0L) {
+            ledger.record(from, sellerAcc, 0L, buyerId.toString(), "free allocation " + parcelId);
+            return;
+        }
+        require(ledger.balance(from) >= total, "insufficient_funds");
+        if (basePrice > 0L) {
+            ledger.checkTransfer(from, sellerAcc, basePrice);
+        }
+        Account taxAcc = (saleTax > 0L && taxRecipientKind != null && taxRecipientId != null)
+                ? mapAccount(taxRecipientKind, taxRecipientId, code) : null;
+        if (saleTax > 0L && taxAcc != null && !from.equals(taxAcc)) {
+            ledger.checkTransfer(from, taxAcc, saleTax);
+        }
+        if (basePrice > 0L) {
+            ledger.post(from, sellerAcc, basePrice, buyerId.toString(), "property sale " + parcelId);
+        }
+        if (saleTax > 0L && taxAcc != null && !from.equals(taxAcc)) {
+            ledger.post(from, taxAcc, saleTax, buyerId.toString(), "property sale tax " + parcelId);
+        }
+    }
+
+    /**
+     * Atomically collects a rental period payment (rent + optional tax) and optional initial escrow security deposit.
+     * Pre-validates total upfront so a tenant is NEVER left with negative balances or partially charged.
+     */
+    public void settleRentalPayment(
+            UUID tenantId,
+            WorldRegistry.AccountKind landlordKind,
+            UUID landlordAccountId,
+            long rentAmount,
+            long rentTax,
+            @javax.annotation.Nullable WorldRegistry.AccountKind taxRecipientKind,
+            @javax.annotation.Nullable UUID taxRecipientId,
+            long depositToEscrow,
+            UUID contractId,
+            UUID parcelId,
+            String currency,
+            String actorLabel
+    ) {
+        var registry = data();
+        var ledger = registry.ledger;
+        String code = currency(currency);
+        require(rentAmount >= 0L && rentTax >= 0L && depositToEscrow >= 0L, "bad_amount");
+        long total = Math.addExact(Math.addExact(rentAmount, rentTax), depositToEscrow);
+        var from = Account.player(tenantId).in(code);
+        var landlordAcc = mapAccount(landlordKind, landlordAccountId, code);
+        var escrowAcc = Account.escrow(contractId).in(code);
+        Account taxAcc = (rentTax > 0L && taxRecipientKind != null && taxRecipientId != null)
+                ? mapAccount(taxRecipientKind, taxRecipientId, code) : null;
+        require(ledger.balance(from) >= total, "insufficient_funds");
+        if (rentAmount > 0L && !from.equals(landlordAcc)) ledger.checkTransfer(from, landlordAcc, rentAmount);
+        if (rentTax > 0L && taxAcc != null && !from.equals(taxAcc)) ledger.checkTransfer(from, taxAcc, rentTax);
+        if (depositToEscrow > 0L) ledger.checkTransfer(from, escrowAcc, depositToEscrow);
+
+        String actor = actorLabel == null ? tenantId.toString() : actorLabel;
+        if (rentAmount > 0L && !from.equals(landlordAcc)) {
+            ledger.post(from, landlordAcc, rentAmount, actor, "property rent " + parcelId);
+        } else if (rentAmount == 0L) {
+            ledger.record(from, landlordAcc, 0L, actor, "property rent 0 " + parcelId);
+        }
+        if (rentTax > 0L && taxAcc != null && !from.equals(taxAcc)) {
+            ledger.post(from, taxAcc, rentTax, actor, "property rental tax " + parcelId);
+        }
+        if (depositToEscrow > 0L) {
+            ledger.post(from, escrowAcc, depositToEscrow, actor, "rental deposit escrow " + contractId);
+        }
+    }
+
+    /** Settles held rental escrow deposit on lease end: pays verified arrears to landlord and refunds remainder to tenant. */
+    public void releaseRentalEscrow(
+            UUID contractId,
+            UUID tenantId,
+            WorldRegistry.AccountKind landlordKind,
+            UUID landlordAccountId,
+            long forfeitForArrears,
+            String currency,
+            String actorLabel
+    ) {
+        var ledger = data().ledger;
+        String code = currency(currency);
+        var escrowAcc = Account.escrow(contractId).in(code);
+        long held = ledger.balance(escrowAcc);
+        if (held <= 0L) return;
+        long toLandlord = Math.max(0L, Math.min(held, forfeitForArrears));
+        long refund = held - toLandlord;
+        String actor = actorLabel == null ? "server" : actorLabel;
+        if (toLandlord > 0L) {
+            var landlordAcc = mapAccount(landlordKind, landlordAccountId, code);
+            ledger.post(escrowAcc, landlordAcc, toLandlord, actor, "rental arrears settlement " + contractId);
+        }
+        if (refund > 0L) {
+            var tenantAcc = Account.player(tenantId).in(code);
+            ledger.post(escrowAcc, tenantAcc, refund, actor, "rental deposit refund " + contractId);
+        }
+    }
+
+    private static Account mapAccount(WorldRegistry.AccountKind kind, UUID id, String code) {
+        return switch (kind) {
+            case PLAYER -> Account.player(id).in(code);
+            case TOWN -> Account.town(id).in(code);
+            case NATION -> Account.nation(id).in(code);
+            case ESCROW -> Account.escrow(id).in(code);
+            case COLLECTIVE -> Account.collective(id).in(code);
+        };
+    }
 }

@@ -179,7 +179,7 @@ public final class PrototypeServerTest {
             }
             return;
         }
-        if((phase.startsWith("bulk") || phase.startsWith("flag") || phase.startsWith("justice") || phase.startsWith("geo") || phase.startsWith("population") || phase.startsWith("military") || phase.startsWith("ideology") || phase.startsWith("agriculture") || java.util.Set.of("shopSetup","travelSetup","warSetup","industrySetup","industryRestart","industryAbsent","industryNetwork","parliamentSetup","parliamentRestart","parliamentNetwork","notifySetup","notifyRestart","chronicleSetup","chronicleRestart","chronicleNetwork","partyVisualSetup","partyVisualRestart","partyVisualNetwork").contains(phase))
+        if((phase.startsWith("bulk") || phase.startsWith("flag") || phase.startsWith("justice") || phase.startsWith("geo") || phase.startsWith("population") || phase.startsWith("military") || phase.startsWith("ideology") || phase.startsWith("agriculture") || phase.startsWith("property") || java.util.Set.of("shopSetup","travelSetup","warSetup","industrySetup","industryRestart","industryAbsent","industryNetwork","parliamentSetup","parliamentRestart","parliamentNetwork","notifySetup","notifyRestart","chronicleSetup","chronicleRestart","chronicleNetwork","partyVisualSetup","partyVisualRestart","partyVisualNetwork").contains(phase))
                 && server.getTickCount()<1200) {
             try { dev.zeorez.historicalnations.geography.Geography.get(server).atlas(); }
             catch(CommandSyntaxException loading){return;}
@@ -920,6 +920,7 @@ public final class PrototypeServerTest {
                 case "parliamentSetup", "parliamentRestart" -> ParliamentTest.run(suite, phase);
                 case "ideologySetup", "ideologyRestart" -> IdeologyServerTest.run(suite, phase);
                 case "agricultureSetup", "agricultureRestart" -> AgricultureServerTest.run(suite, phase);
+                case "propertySetup", "propertyRestart" -> PropertyServerTest.run(suite, phase);
                 case "notifySetup", "notifyRestart" -> TerritoryNotificationTest.run(suite, phase);
                 default -> throw new IllegalArgumentException("Unknown test phase " + phase);
             }

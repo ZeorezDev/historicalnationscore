@@ -49,8 +49,8 @@ public final class IdeologyEngineTest {
         assertRejectsJson("{\"id\":\"BAD_GOV\",\"compatibleGovernments\":[\"PRESIDENTIAL_REPUBLIC\"],\"defaultGovernment\":\"ABSOLUTE_MONARCHY\"}", "incompatible default gov");
         assertRejectsJson("{\"id\":\"BAD_HEX\",\"colorHex\":\"not-a-color\",\"compatibleGovernments\":[\"PRESIDENTIAL_REPUBLIC\"]}", "bad colorHex");
 
-        // 3. All 16 Policy Domains & Whitelisted Catalog (including AGRICULTURAL_POLICY)
-        check(PolicyDomain.values().length == 16, "Expected 16 policy domains");
+        // 3. All 18 Policy Domains & Whitelisted Catalog (including AGRICULTURAL, PROPERTY_OWNERSHIP & HOUSING_RENTAL policies)
+        check(PolicyDomain.values().length == 18, "Expected 18 policy domains");
         for (PolicyDomain dom : PolicyDomain.values()) {
             List<PolicyOption> opts = NationalPolicyCatalog.optionsFor(dom);
             check(opts.size() >= 3, "Domain " + dom + " should offer >= 3 options");

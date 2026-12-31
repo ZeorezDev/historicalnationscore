@@ -104,7 +104,17 @@ These configurable values represent the **final combined ideology-plus-enterpris
 
 ---
 
-## 5. Companion Mod Public APIs (`NationalModifierApi` & `AgricultureApi`)
+## 5. Ideological Property Market & Ownership Policies (2 Additional Legislative Domains)
+
+In addition to the 31 numeric modifier categories above, `NationalPolicyCatalog` now defines **18 total policy domains** (adding `PROPERTY_OWNERSHIP_POLICY` with 7 presets and `HOUSING_RENTAL_POLICY` with 4 presets) consumed by `PropertyPolicyEngine`:
+
+- **Ideological Property Policies:** Control allowed `OwnershipModel` (`PRIVATE`, `MUNICIPAL`, `STATE`, `COLLECTIVE`) per plot type, sale/rental eligibility, foreign purchase/rental rules, sale & rental taxes (including preferential agricultural tax rates under Agrarianism), optional rent caps, government sale approval, and free/public housing availability.
+- **Zero Confiscation & Zero Double-Stacking:** Changing ideology invalidates `PropertyPolicyEngine` immediately for future transactions without ever confiscating existing player property. `FARM` and `INDUSTRIAL` parcels synchronize their ownership model through `PropertyService.syncOwnershipConsistency` so ideological modifiers apply once via `AgricultureModifierEngine` and `NationalModifierEngine`.
+- **Funded Public Facilities & Public Housing:** Genuinely treasury-funded `PUBLIC` service plots and `SUBSIDIZED_HOUSING` allocations contribute bounded stability/satisfaction through `PoliticalMetricsEngine` (capped by `maxPublicServiceSatisfactionBonus`, default `+8%`). See `PROPERTY_SYSTEM.md` and `PROPERTY_MARKET_AND_RENTALS.md` for full tables.
+
+---
+
+## 6. Companion Mod Public APIs (`NationalModifierApi` & `AgricultureApi`)
 
 ```java
 // Read agricultural modifiers strictly at a world position (resolves PropertyBook.effectiveParcel)

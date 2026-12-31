@@ -115,7 +115,7 @@ public final class EconomyCommands {
         var data = WorldRegistry.get(c.getSource().getServer());
         return switch (kind) {
             case PLAYER -> Account.player(target(c));
-            case RESERVE -> throw new IllegalArgumentException("reserve");
+            case RESERVE, ESCROW, COLLECTIVE -> throw new IllegalArgumentException("reserved_account");
             case TOWN -> Account.town(data.namedTown(StringArgumentType.getString(c,"name")).id());
             case NATION -> Account.nation(data.namedNation(StringArgumentType.getString(c,"name")).id());
         };

@@ -10,7 +10,7 @@ import static dev.zeorez.historicalnations.core.WorldRegistry.require;
 
 /** Part of the registry snapshot, so a sale and its payment share a save boundary. */
 final class Ledger {
-    enum Kind { PLAYER, TOWN, NATION, RESERVE }
+    enum Kind { PLAYER, TOWN, NATION, RESERVE, ESCROW, COLLECTIVE }
     record Account(Kind kind, UUID id, String currency) {
         Account(Kind kind, UUID id) { this(kind, id, EconomyApi.REFERENCE); }
         Account in(String code) { return new Account(kind, id, code); }
@@ -18,6 +18,8 @@ final class Ledger {
         static Account player(UUID id) { return new Account(Kind.PLAYER, id); }
         static Account town(UUID id) { return new Account(Kind.TOWN, id); }
         static Account nation(UUID id) { return new Account(Kind.NATION, id); }
+        static Account escrow(UUID id) { return new Account(Kind.ESCROW, id); }
+        static Account collective(UUID id) { return new Account(Kind.COLLECTIVE, id); }
         @Override public String toString() { return kind + "/" + id + "/" + currency; }
     }
     static final int HISTORY_LIMIT = 32;
@@ -121,7 +123,7 @@ final class Ledger {
         checkTransfer(from, to, amount);
         if (from != null) state(from).balance -= amount;
         if (to != null) state(to).balance += amount;
-        if (reason.equals("payment") || reason.startsWith("property sale ")) {
+        if (reason.equals("payment") || reason.startsWith("property sale ") || reason.startsWith("property rent ")) {
             market.trade(from, amount);
         }
         record(from, to, amount, actor, reason);

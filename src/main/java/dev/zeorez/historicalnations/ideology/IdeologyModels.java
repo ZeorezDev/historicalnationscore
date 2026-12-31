@@ -72,6 +72,8 @@ public final class IdeologyModels {
         TRADE_POLICY(false),
         INDUSTRIAL_POLICY(false),
         AGRICULTURAL_POLICY(false),
+        PROPERTY_OWNERSHIP_POLICY(false),
+        HOUSING_RENTAL_POLICY(false),
         MILITARY_SERVICE_POLICY(false),
         EMERGENCY_PROCEDURES(true),
         ROYAL_SUCCESSION(true);

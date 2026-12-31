@@ -40,13 +40,18 @@ public final class ParcelProtection {
 
     private static final UUID CREATE_FALLBACK_FAKE_PLAYER = UUID.fromString("9e2faded-cafe-4ec2-c314-dad129ae971d");
 
-    private static boolean managed(Parcel p) {
-        return !p.boxes.isEmpty() || p.owner != null || !p.permissions.isEmpty() || !p.group.isEmpty()
-                || p.kind != Kind.RESIDENTIAL;
+    private static boolean managed(Parcel p, WorldRegistry data) {
+        if (!p.boxes.isEmpty() || p.owner != null || !p.permissions.isEmpty() || !p.group.isEmpty()
+                || p.kind != Kind.RESIDENTIAL) return true;
+        var g = data.propertyMarket.peek(p.id);
+        return g != null && (g.ownershipModel != PropertyOwnership.OwnershipModel.MUNICIPAL
+                || g.hasLiveRental()
+                || g.hasActiveAllocation(System.currentTimeMillis())
+                || (g.retrievalRental != null && g.retrievalRental.inRetrievalWindow(System.currentTimeMillis())));
     }
     private static UUID boundaryId(ServerLevel world, BlockPos pos) {
         var s = site(world, pos);
-        return s != null && (s.locked || managed(s.parcel)) ? s.parcel.id : null;
+        return s != null && (s.locked || managed(s.parcel, s.data)) ? s.parcel.id : null;
     }
     public static UUID effectiveParcelId(ServerLevel world, BlockPos pos) {
         var s = site(world, pos);
@@ -89,7 +94,7 @@ public final class ParcelProtection {
         var p = s.parcel;
         var home = s.data.getPlayerTown(id);
         boolean citizen = home.map(t -> t.id().equals(s.town)).orElse(false);
-        if (!managed(p)) {
+        if (!managed(p, s.data)) {
             return !enforceCitizenOnUnmanaged || citizen || id.equals(s.mayor);
         }
         boolean eligible = citizen || p.kind == Kind.EMBASSY && home.isPresent();
@@ -100,8 +105,6 @@ public final class ParcelProtection {
                 || state.is(Blocks.FARMLAND) || state.is(Blocks.PUMPKIN) || state.is(Blocks.MELON)
                 || state.is(Blocks.SUGAR_CANE) || state.is(Blocks.NETHER_WART) || state.is(Blocks.COCOA)
                 || dev.zeorez.historicalnations.compat.create.CreateCompat.isAllowedOnFarmParcel(state))) return false;
-        if (construction && p.kind == Kind.WILDS && !(state.is(BlockTags.LOGS) || state.is(BlockTags.LEAVES)
-                || state.is(BlockTags.SAPLINGS) || state.is(BlockTags.FLOWERS))) return false;
 
         Boolean factoryAccess = dev.zeorez.historicalnations.industry.IndustryBridge.delegate()
                 .evaluateFactoryParcelAccess(level, s.data, s.town, p.id, pos, id, action.name(), state);
@@ -114,6 +117,13 @@ public final class ParcelProtection {
             if (Boolean.FALSE.equals(farmAccess)) return false;
             if (Boolean.TRUE.equals(farmAccess)) return true;
         }
+
+        Boolean propAccess = PropertyBridge.evaluatePropertyAccess(level, s.data, s.town, p, pos, id, action, state);
+        if (Boolean.FALSE.equals(propAccess)) return false;
+        if (Boolean.TRUE.equals(propAccess)) return true;
+
+        if (construction && p.kind == Kind.WILDS && !(state.is(BlockTags.LOGS) || state.is(BlockTags.LEAVES)
+                || state.is(BlockTags.SAPLINGS) || state.is(BlockTags.FLOWERS))) return false;
 
         if (isOwnerOrMayor) return true;
         var group = isTrusted ? Group.TRUSTED : citizen ? Group.CITIZEN : Group.OUTSIDER;
@@ -214,7 +224,12 @@ public final class ParcelProtection {
         Site b = site(target.serverLevel(),target.blockPosition());
         boolean inArena = a != null && a.parcel.kind == Kind.ARENA;
         boolean targetInArena = b != null && b.parcel.kind == Kind.ARENA;
-        if ((inArena || targetInArena) && !(inArena && targetInArena && a.parcel.id.equals(b.parcel.id))) e.setCanceled(true);
+        if (inArena || targetInArena) {
+            if (!(inArena && targetInArena && a.parcel.id.equals(b.parcel.id))
+                    || !PropertyBridge.allowsArenaCombat(a.data, a.parcel, attacker.getUUID(), target.getUUID())) {
+                e.setCanceled(true);
+            }
+        }
     }
     @SubscribeEvent public static void explosions(ExplosionEvent.Detonate e) {
         if (e.getLevel() instanceof ServerLevel l) e.getAffectedBlocks().removeIf(p -> boundaryId(l,p) != null);

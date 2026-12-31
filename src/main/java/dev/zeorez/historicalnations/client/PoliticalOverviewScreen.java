@@ -240,6 +240,17 @@ public final class PoliticalOverviewScreen extends Screen {
             rightAnchor = backX;
         }
 
+        if (data.hasUUID("nationId")) {
+            int propW = 74;
+            int propX = rightAnchor - propW - 4;
+            boolean propHov = !pickingPreference && mouseX >= propX && mouseX < propX + propW && mouseY >= closeY && mouseY < closeY + 18;
+            drawBtn(gg, propX, closeY, propW, 18, Component.translatable("hn.property.btn.market"), propHov, false, false);
+            UUID nid = data.getUUID("nationId");
+            if (!pickingPreference) clicks.add(new RectAction(propX, closeY, propW, 18, () ->
+                    PropertyClientBridge.requestOpenMarket(dev.zeorez.historicalnations.property.PropertyNetwork.MarketTab.FOR_SALE, null, nid, this)));
+            rightAnchor = propX;
+        }
+
         String histDate = data.getString("histDateStr");
         if (!histDate.isEmpty()) {
             int dw = font.width(histDate);

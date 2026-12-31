@@ -16,6 +16,8 @@ import java.util.regex.Pattern;
 public final class WorldRegistry extends SavedData implements HistoricalNationsApi {
     public final dev.zeorez.historicalnations.property.PropertyBook properties =
             new dev.zeorez.historicalnations.property.PropertyBook(this);
+    public final dev.zeorez.historicalnations.property.PropertyMarketBook propertyMarket =
+            new dev.zeorez.historicalnations.property.PropertyMarketBook(this);
     public final dev.zeorez.historicalnations.property.JusticeBook justice =
             new dev.zeorez.historicalnations.property.JusticeBook(this);
     public final dev.zeorez.historicalnations.war.WarBook wars =
@@ -134,10 +136,30 @@ public final class WorldRegistry extends SavedData implements HistoricalNationsA
         ledger.post(from, to, amount, actor, reason);
     }
 
-    public enum AccountKind { PLAYER, TOWN, NATION }
+    public enum AccountKind { PLAYER, TOWN, NATION, ESCROW, COLLECTIVE }
+
+    public long accountBalance(AccountKind kind, UUID id, String currency) {
+        require(kind != null && id != null, "bad_amount");
+        String code = (currency == null || currency.isBlank())
+                ? (kind == AccountKind.NATION ? ledger.market.official(id)
+                : (kind == AccountKind.TOWN ? officialTownCurrency(id) : dev.zeorez.historicalnations.api.EconomyApi.REFERENCE))
+                : ledger.currency(currency);
+        Ledger.Account acc = toLedgerAccount(kind, id, code);
+        return ledger.balance(acc);
+    }
+
+    private Ledger.Account toLedgerAccount(AccountKind kind, UUID id, String code) {
+        return switch (kind) {
+            case PLAYER -> Ledger.Account.player(id).in(code);
+            case TOWN -> Ledger.Account.town(id).in(code);
+            case NATION -> Ledger.Account.nation(id).in(code);
+            case ESCROW -> Ledger.Account.escrow(id).in(code);
+            case COLLECTIVE -> Ledger.Account.collective(id).in(code);
+        };
+    }
 
     /**
-     * Strictly transfers existing currency balances between Player, Town, or Nation accounts
+     * Strictly transfers existing currency balances between Player, Town, Nation, Escrow, or Collective accounts
      * with full ledger validation and audit history. Never permits minting or burning (null endpoints rejected).
      */
     public void transferFunds(AccountKind fromKind, UUID fromId, AccountKind toKind, UUID toId,
@@ -153,21 +175,13 @@ public final class WorldRegistry extends SavedData implements HistoricalNationsA
             code = switch (fromKind) {
                 case NATION -> ledger.market.official(fromId);
                 case TOWN -> officialTownCurrency(fromId);
-                case PLAYER -> dev.zeorez.historicalnations.api.EconomyApi.REFERENCE;
+                default -> dev.zeorez.historicalnations.api.EconomyApi.REFERENCE;
             };
         } else {
             code = ledger.currency(currency);
         }
-        Ledger.Account from = switch (fromKind) {
-            case PLAYER -> Ledger.Account.player(fromId).in(code);
-            case TOWN -> Ledger.Account.town(fromId).in(code);
-            case NATION -> Ledger.Account.nation(fromId).in(code);
-        };
-        Ledger.Account to = switch (toKind) {
-            case PLAYER -> Ledger.Account.player(toId).in(code);
-            case TOWN -> Ledger.Account.town(toId).in(code);
-            case NATION -> Ledger.Account.nation(toId).in(code);
-        };
+        Ledger.Account from = toLedgerAccount(fromKind, fromId, code);
+        Ledger.Account to = toLedgerAccount(toKind, toId, code);
         ledger.post(from, to, amount, actor == null ? "system" : actor, reason == null ? "transfer" : reason);
     }
 
@@ -178,12 +192,21 @@ public final class WorldRegistry extends SavedData implements HistoricalNationsA
                 ? (fromKind == AccountKind.NATION ? ledger.market.official(fromId)
                 : (fromKind == AccountKind.TOWN ? officialTownCurrency(fromId) : dev.zeorez.historicalnations.api.EconomyApi.REFERENCE))
                 : ledger.currency(currency);
-        Ledger.Account from = switch (fromKind) {
-            case PLAYER -> Ledger.Account.player(fromId).in(code);
-            case TOWN -> Ledger.Account.town(fromId).in(code);
-            case NATION -> Ledger.Account.nation(fromId).in(code);
-        };
+        Ledger.Account from = toLedgerAccount(fromKind, fromId, code);
         ledger.post(from, null, amount, actor == null ? "system" : actor, reason == null ? "upkeep" : reason);
+    }
+
+    public List<String> registeredCurrencies() {
+        List<String> out = new ArrayList<>();
+        out.add(dev.zeorez.historicalnations.api.EconomyApi.REFERENCE);
+        if (!ledger.locked()) {
+            for (String code : ledger.market.currencies.keySet()) {
+                if (code != null && !code.isBlank() && !out.contains(code)) {
+                    out.add(code);
+                }
+            }
+        }
+        return out;
     }
     public UUID mapId() { return mapId; }
     public void demographicsChanged() { mapDirty = true; }
@@ -301,6 +324,7 @@ public final class WorldRegistry extends SavedData implements HistoricalNationsA
             }
             dev.zeorez.historicalnations.industry.IndustryBridge.onChunkPropertyChanged(null, this, location);
             dev.zeorez.historicalnations.agriculture.AgricultureBridge.onChunkPropertyChanged(null, this, location);
+            dev.zeorez.historicalnations.property.PropertyBridge.onTerritoryAnnexed(this, location, old.town(), newTerritory.town());
         }
         dev.zeorez.historicalnations.chronicle.ChronicleService.onTerritoryLinked(this, location, newTerritory, true);
         setDirty();

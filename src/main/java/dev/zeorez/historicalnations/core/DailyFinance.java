@@ -82,6 +82,7 @@ public final class DailyFinance {
             }
         }
         settleAgricultureEconomy(server, data, ledger);
+        dev.zeorez.historicalnations.property.PropertyService.settleDailyPropertyEconomy(server, data, day);
     }
 
     /**

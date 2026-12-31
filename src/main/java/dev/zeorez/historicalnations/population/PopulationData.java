@@ -142,6 +142,28 @@ public final class PopulationData extends SavedData {
         if(citizen.home!=null) residents.put(citizen.home,citizen.id);
         setDirty();
     }
+    public int countParcelBeds(UUID parcelId) {
+        if (parcelId == null) return 0;
+        int count = 0;
+        for (Designation d : sites.values()) {
+            if (d.use() == Use.BED && parcelId.equals(d.parcel())) count++;
+        }
+        return count;
+    }
+
+    public int countParcelResidents(UUID parcelId) {
+        if (parcelId == null) return 0;
+        int count = 0;
+        for (var e : residents.entrySet()) {
+            Designation d = sites.get(e.getKey());
+            if (d != null && d.use() == Use.BED && parcelId.equals(d.parcel())) {
+                Citizen c = citizens.get(e.getValue());
+                if (c != null && c.state != State.DECEASED) count++;
+            }
+        }
+        return count;
+    }
+
     public record Counts(int citizens,int beds) {}
     public Map<UUID,Counts> mapCounts() {
         var totals=new HashMap<UUID,Counts>();

@@ -178,8 +178,9 @@ final class AgricultureServerTest {
         moveAndCmd(f, pCom, comPlot1Pos, "plot set type farm");
         moveAndCmd(f, pCom, comPlot2Pos, "plot set type farm");
         moveAndCmd(f, pCom, comPlot3Pos, "plot set type farm");
-        moveAndCmd(f, pCom, comPlot3Pos, "plot forsale 0");
-        moveAndCmd(f, pComCit, comPlot3Pos, "plot claim");
+        // Pre-existing private farm (assigned by admin since Communism restricts new productive FARM sales by default)
+        pAdmin.setPos(comPlot3Pos.getX() + 0.5, comPlot3Pos.getY(), comPlot3Pos.getZ() + 0.5);
+        f.server.getCommands().getDispatcher().execute("plot set owner CommCitizen", pAdmin.createCommandSourceStack());
 
         // Create a 3D FARM quarter INSIDE the RESIDENTIAL plot (Plot 4): [x+2..x+6, 78..82, z+2..z+6]
         BlockPos q1 = new BlockPos((comCx << 4) + 2, 78, ((comCz + 1) << 4) + 2);

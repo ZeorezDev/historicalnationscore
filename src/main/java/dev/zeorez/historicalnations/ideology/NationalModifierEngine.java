@@ -35,11 +35,13 @@ public final class NationalModifierEngine {
         if (nationId == null) CACHE.clear();
         else CACHE.remove(nationId);
         dev.zeorez.historicalnations.agriculture.AgricultureModifierEngine.invalidateNation(nationId);
+        dev.zeorez.historicalnations.property.PropertyPolicyEngine.invalidate(nationId);
     }
 
     public static void invalidateAll() {
         CACHE.clear();
         dev.zeorez.historicalnations.agriculture.AgricultureModifierEngine.invalidateAll();
+        dev.zeorez.historicalnations.property.PropertyPolicyEngine.invalidateAll();
     }
 
     public static ComputedNationalModifiers get(MinecraftServer server, UUID nationId) {

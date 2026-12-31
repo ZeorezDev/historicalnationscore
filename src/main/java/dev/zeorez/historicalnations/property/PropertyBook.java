@@ -37,9 +37,10 @@ public final class PropertyBook {
                 "Plot " + key.x() + ", " + key.z(), Parcel.Kind.RESIDENTIAL)));
     }
     public void remove(Location loc) {
-        plots.remove(loc);
+        Plot removed = plots.remove(loc);
         dev.zeorez.historicalnations.industry.IndustryBridge.onChunkPropertyRemoved(registry, loc);
         dev.zeorez.historicalnations.agriculture.AgricultureBridge.onChunkPropertyRemoved(registry, loc);
+        PropertyBridge.onChunkPropertyRemoved(registry, loc, removed);
     }
 
     /** Verifies whether a chunk's plot/quarter records are healthy and safe to annex to another town. */
@@ -250,6 +251,7 @@ public final class PropertyBook {
         }
         dev.zeorez.historicalnations.industry.IndustryBridge.onPlayerDepartedProperty(registry, player);
         dev.zeorez.historicalnations.agriculture.AgricultureBridge.onPlayerDepartedProperty(registry, player);
+        PropertyBridge.onPlayerDeparted(registry, player);
     }
     private void revoke(Parcel p, UUID player) {
         if (player.equals(p.owner)) p.assign(null);

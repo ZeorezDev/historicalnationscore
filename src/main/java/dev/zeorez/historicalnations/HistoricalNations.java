@@ -39,6 +39,7 @@ public final class HistoricalNations {
         dev.zeorez.historicalnations.party.PartyBrandingNetwork.register();
         dev.zeorez.historicalnations.ideology.IdeologyNetwork.register();
         dev.zeorez.historicalnations.agriculture.AgricultureNetwork.register();
+        dev.zeorez.historicalnations.property.PropertyNetwork.register();
         net.minecraftforge.fml.DistExecutor.unsafeRunWhenOn(
                 net.minecraftforge.api.distmarker.Dist.CLIENT,
                 () -> dev.zeorez.historicalnations.client.MapClientInit::initClientNetwork);
@@ -46,6 +47,7 @@ public final class HistoricalNations {
         ModLoadingContext.get().registerConfig(ModConfig.Type.SERVER, TerritoryConfig.SPEC);
         MinecraftForge.EVENT_BUS.register(dev.zeorez.historicalnations.property.QuarterCommands.class);
         MinecraftForge.EVENT_BUS.register(dev.zeorez.historicalnations.property.ParcelProtection.class);
+        MinecraftForge.EVENT_BUS.register(dev.zeorez.historicalnations.property.PropertyBridge.class);
         MinecraftForge.EVENT_BUS.register(dev.zeorez.historicalnations.property.TerritoryNotifier.class);
         MinecraftForge.EVENT_BUS.register(dev.zeorez.historicalnations.war.WarProtection.class);
         MinecraftForge.EVENT_BUS.register(dev.zeorez.historicalnations.shop.ShopProtection.class);
@@ -71,6 +73,7 @@ public final class HistoricalNations {
         MinecraftForge.EVENT_BUS.addListener(TerritoryHooks::register);
         ModLoadingContext.get().registerConfig(ModConfig.Type.SERVER, dev.zeorez.historicalnations.core.PoliticsConfig.SPEC, "historical_nations-politics.toml");
         ModLoadingContext.get().registerConfig(ModConfig.Type.SERVER, dev.zeorez.historicalnations.agriculture.AgricultureConfig.SPEC, "historical_nations-agriculture.toml");
+        ModLoadingContext.get().registerConfig(ModConfig.Type.SERVER, dev.zeorez.historicalnations.property.PropertyConfig.SPEC, "historical_nations-property.toml");
         MinecraftForge.EVENT_BUS.addListener(dev.zeorez.historicalnations.core.Politics::tick);
         MinecraftForge.EVENT_BUS.addListener(dev.zeorez.historicalnations.ideology.PoliticalReformService::tick);
         MinecraftForge.EVENT_BUS.addListener(dev.zeorez.historicalnations.parliament.ParliamentService::tick);
@@ -81,6 +84,7 @@ public final class HistoricalNations {
             dev.zeorez.historicalnations.party.PartyBrandingNetwork.clearServerSessions();
             dev.zeorez.historicalnations.agriculture.AgricultureGameplayHooks.clearRuntimeCaches();
             dev.zeorez.historicalnations.agriculture.AgricultureModifierEngine.invalidateAll();
+            dev.zeorez.historicalnations.property.PropertyPolicyEngine.invalidateAll();
         });
         MinecraftForge.EVENT_BUS.addListener(dev.zeorez.historicalnations.core.CivicCommands::logout);
         dev.zeorez.historicalnations.compat.create.CreateCompat.init();
